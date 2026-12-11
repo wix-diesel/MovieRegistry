@@ -28,6 +28,14 @@ Web の公開設定が未登録の場合は、コンテナ起動時に設定す�
 
 UserManager の配置、DB 移行、Secret 更新は [Container Apps 運用手順](authentication/UserManagerACAOperations.md) を参照してください。
 
+## GHCR への公開が拒否された場合
+
+`Build and push image by digest` で `denied: permission_denied: read_package` が出た場合は、ログに表示された GHCR パッケージに対するリポジトリのアクセス権を確認してください。ジョブの `packages: write` に加えて、既存パッケージ側で Actions からの書き込みを許可する必要があります。
+
+1. パッケージ所有者の GitHub プロフィールから **Packages** を開き、対象パッケージの **Package settings → Manage Actions access** を開きます。
+2. **Add repository** から `wix-diesel/MovieRegistry` を追加し、ロールに **Write** を選びます。登録済みの場合はロールを確認します。`catalog-api`、`import-api`、`usermanager-api`、`web` の各パッケージを確認してください。
+3. MovieRegistry の **Actions → CI** で失敗した `main` の実行を開き、**Re-run all jobs** を選びます。すべての **Package** ジョブと **Publish verified image tags** の成功を確認します。
+
 ## UI のビルド設定
 
 通常の CI 公開で Web の接続先をビルド時に固定する場合は、GitHub の Settings → Secrets and variables → Actions → Variables に以下のリポジトリ変数を設定します。Vite は公開値を JavaScript に埋め込みます。

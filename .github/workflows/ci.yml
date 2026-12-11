@@ -306,6 +306,14 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}${{ matrix.tst && '-tst' || '' }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}${{ matrix.tst && '-tst' || '' }}
 
+      - name: Show GHCR recovery instructions when packaging fails
+        if: failure() && steps.build-image.outcome == 'failure'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          printf '::notice title=GHCR への公開::%s の push が permission_denied: read_package で失敗した場合は、パッケージの Manage Actions access で %s に Write を付与してください。手順: %s/%s/blob/%s/docs/ContainerPackaging.md#ghcr-への公開が拒否された場合\n' \
+            "$IMAGE" "$GITHUB_REPOSITORY" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+
       - name: Check image and record verified digest
         env:
           SERVICE: ${{ matrix.name }}
