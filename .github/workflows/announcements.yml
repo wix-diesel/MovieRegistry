@@ -8,7 +8,7 @@ on:
       - '.github/workflows/announcements.yml'
       - '.github/scripts/validate-announcements.mjs'
       - '.github/scripts/publish-announcements.sh'
-      - 'src/MovieRegistry.Web/src/announcements/indexData.ts'
+      - 'src/Web/MovieRegistry.Web/src/announcements/indexData.ts'
   push:
     branches: [main]
     paths:

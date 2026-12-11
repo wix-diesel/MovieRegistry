@@ -6,31 +6,28 @@ import re
 import subprocess
 from pathlib import Path
 
+WEB_DIR = "src/Web/MovieRegistry.Web/"
+SOLUTION = "MovieCollector.slnx"
 IMAGES = {
-    "catalog-api": ("src", "MovieRegistry.Catalog.API", ("src/MovieRegistry.ImageJobs/",)),
-    "import-api": ("src", "MovieRegistry.Import.API", ("src/MovieRegister.Core/",)),
-    "usermanager-api": ("src", "UserManager/UserManager.API", ()),
-    "web": ("src/MovieRegistry.Web", "", ()),
+    "catalog-api": (".", "src/CatalogService/CatalogServce.API", ("src/ImageProcessing/MovieRegistry.ImageJobs/",)),
+    "import-api": (".", "src/ImportService/MovieRegistry.Import.API", ("src/ImportService/MovieRegister.Core/",)),
+    "usermanager-api": (".", "src/UserManager/UserManager.API", ()),
+    "web": (WEB_DIR.rstrip("/"), "", ()),
 }
-API_DIRS = ("src/MovieCollector.Shared/", "src/MovieCollector.ServiceDefaults/")
-API_FILES = {
-    "src/.dockerignore",
-    "src/Directory.Build.props",
-    "src/Directory.Build.targets",
-    "src/Directory.Packages.props",
-    "src/global.json",
+API_DIRS = ("src/Shared/MovieCollector.Shared/", "src/Shared/MovieCollector.ServiceDefaults/")
+DOTNET_CONFIG_FILES = {
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "Directory.Packages.props",
+    "global.json",
 }
-WEB_DIR = "src/MovieRegistry.Web/"
+API_FILES = DOTNET_CONFIG_FILES | {".dockerignore"}
+SOURCE_DIRS = ("src/", "tests/", "tools/MovieSearcher/")
 SQL_WORKFLOW = ".github/workflows/usermanager-db.yml"
 USERMANAGER_API = "src/UserManager/UserManager.API/"
-MIGRATION_SQL_FILES = {
+MIGRATION_SQL_FILES = DOTNET_CONFIG_FILES | {
     SQL_WORKFLOW,
     ".github/scripts/ci_changes.py",
-    "global.json",
-    "src/global.json",
-    "src/Directory.Build.props",
-    "src/Directory.Build.targets",
-    "src/Directory.Packages.props",
     f"{USERMANAGER_API}UserManager.API.csproj",
     f"{USERMANAGER_API}Infrastructures/Repository/UserDbContext.cs",
     f"{USERMANAGER_API}Infrastructures/Repository/UserDbContextFactory.cs",
@@ -48,20 +45,19 @@ AUTH_CHANGED_LINES = (
     r"[[:alnum:]_]*(Firebase|EntraM2M|JwtBearer)[[:alnum:]_]*)([^[:alnum:]_]|$)"
 )
 NON_IMAGE_DIRS = (
-    "src/MovieRegistry.ImageConversion.Worker/",
-    "src/MovieRegistry.ImageProcessing/",
-    "src/MovieRegistry.Web/e2e/",
-    "src/MovieRegistry.Web/tests/",
+    "src/ImageProcessing/MovieRegistry.ImageConversion.Worker/",
+    "src/ImageProcessing/MovieRegistry.ImageProcessing/",
+    f"{WEB_DIR}e2e/",
+    f"{WEB_DIR}tests/",
 )
 NON_IMAGE_FILES = {
     "src/compose.local-firebase.yml",
-    "src/dockerbuild_firebase.ps1",
-    "src/MovieRegistry.Web/CHANGELOG.md",
-    "src/MovieRegistry.Web/README.md",
-    "src/MovieRegistry.Web/eslint.config.js",
-    "src/MovieRegistry.Web/playwright.config.ts",
-    "src/MovieRegistry.Web/vitest.config.ts",
-    "src/MovieRegistry.Web/vitest.setup.ts",
+    f"{WEB_DIR}CHANGELOG.md",
+    f"{WEB_DIR}README.md",
+    f"{WEB_DIR}eslint.config.js",
+    f"{WEB_DIR}playwright.config.ts",
+    f"{WEB_DIR}vitest.config.ts",
+    f"{WEB_DIR}vitest.setup.ts",
 }
 ALL_FILES = {
     ".dockerignore",
@@ -73,15 +69,10 @@ OTHER_DIRS = (
     "docs/",
     "specs/",
     "tools/",
-    "src/ChromeExtension/",
-    "src/IdentityMigration.CLI/",
-    "src/MovieCollector.AppHost/",
-    "src/MovieCollector.Tests/",
-    "src/MovieRegister.CLI/",
-    "src/MovieRegister.Tests/",
-    "src/MovieSearcher/",
-    "src/MovieSearcher.Tests/",
-    "src/UserManager/UserManager.Tests/",
+    "tests/",
+    "src/UserManager/IdentityMigration.CLI/",
+    "src/CatalogService/MovieCollector.AppHost/",
+    "src/ImportService/MovieRegister.CLI/",
 )
 OTHER_FILES = {
     ".github/dependabot.yml",
@@ -132,7 +123,7 @@ def changed_paths(before, *filters):
 
 def is_source_input(path):
     return (
-        path.startswith("src/")
+        (path.startswith(SOURCE_DIRS) or path in DOTNET_CONFIG_FILES or path == SOLUTION)
         and not path.startswith("src/.github/")
         and Path(path).suffix.lower() not in {".md", ".mdx"}
         and Path(path).name != ".gitignore"
@@ -152,7 +143,7 @@ def impact(paths):
             images.update(name for name in IMAGES if name.endswith("-api"))
             e2e = True
             continue
-        if path in {".github/workflows/e2e.yml", "src/MovieCollector.sln"} or path.startswith("src/MovieRegistry.E2EHost/"):
+        if path in {".github/workflows/e2e.yml", SOLUTION} or path.startswith("src/Web/MovieRegistry.E2EHost/"):
             e2e = True
             continue
         if path.startswith(NON_IMAGE_DIRS) or path in NON_IMAGE_FILES:
@@ -161,7 +152,7 @@ def impact(paths):
             e2e = True
             continue
         for name, (context, project, extra_dirs) in IMAGES.items():
-            folder = f"{context}/{project}" if project else context
+            folder = Path(context, project).as_posix()
             if path.startswith((folder + "/", *extra_dirs)):
                 images.add(name)
                 e2e = True
@@ -203,7 +194,7 @@ def main():
         {
             "name": name,
             "context": context,
-            "dockerfile": "/".join(filter(None, (context, project, "Dockerfile"))),
+            "dockerfile": Path(context, project, "Dockerfile").as_posix(),
             "changed": name in affected,
         }
         for name, (context, project, _) in IMAGES.items()
