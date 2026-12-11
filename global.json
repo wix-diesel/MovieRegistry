@@ -4,7 +4,7 @@
     "rollForward": "latestMinor"
   },
   "msbuild-sdks": {
-    "Azure.Functions.Sdk": "1.0.1",
+    "Azure.Functions.Sdk": "1.1.0",
     "Microsoft.Testing.Platform.MSBuild": "2.5.3"
   }
 }
