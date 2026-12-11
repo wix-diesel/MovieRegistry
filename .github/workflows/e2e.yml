@@ -1,0 +1,102 @@
+name: Playwright E2E
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'src/**'
+      - 'global.json'
+      - '.github/workflows/e2e.yml'
+      - '.github/scripts/ci_changes.py'
+      - '!**/*.md'
+      - '!**/*.mdx'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      firebase:
+        type: boolean
+        default: false
+
+concurrency:
+  group: playwright-e2e-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    if: ${{ !inputs.firebase || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Detect changed E2E inputs
+        id: impact
+        if: ${{ !inputs.firebase }}
+        run: python3 .github/scripts/ci_changes.py
+      - uses: actions/setup-dotnet@v6
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        with:
+          global-json-file: global.json
+      - uses: pnpm/action-setup@v6
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        with:
+          version: 10.22.0
+      - uses: actions/setup-node@v7
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        with:
+          node-version: '24.x'
+          cache: pnpm
+          cache-dependency-path: src/MovieRegistry.Web/pnpm-lock.yaml
+      - name: Install dependencies
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        working-directory: src/MovieRegistry.Web
+        run: pnpm install --frozen-lockfile
+      - name: Check E2E types
+        if: ${{ !inputs.firebase && steps.impact.outputs.e2e == 'true' }}
+        working-directory: src/MovieRegistry.Web
+        run: pnpm run test:e2e:types
+      - name: Install Chromium
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        working-directory: src/MovieRegistry.Web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build E2E host
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        working-directory: src/MovieRegistry.Web
+        run: dotnet build ../MovieRegistry.E2EHost -m:1 --nologo
+      - name: Run E2E
+        id: playwright
+        env:
+          PLAYWRIGHT_E2E_PREBUILT: 'true'
+        if: ${{ !inputs.firebase && steps.impact.outputs.e2e == 'true' }}
+        working-directory: src/MovieRegistry.Web
+        run: pnpm run test:e2e --max-failures=3
+      - name: Install Firebase CLI
+        if: inputs.firebase
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/firebase/firebase-tools/releases/download/v15.37.0/firebase-tools-linux \
+            -o "$RUNNER_TEMP/firebase"
+          echo "f646ce0464f8d501441c88013bcb369c433630951d920afdc8b7023dcce40319  $RUNNER_TEMP/firebase" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/firebase"
+          "$RUNNER_TEMP/firebase" --version
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Run Firebase Auth Emulator E2E
+        id: firebase
+        if: inputs.firebase
+        env:
+          PLAYWRIGHT_E2E_PREBUILT: 'true'
+        working-directory: src/MovieRegistry.Web
+        run: pnpm run test:e2e --config e2e/emulator/playwright.config.ts
+      - name: Upload Playwright report and traces
+        if: ${{ !cancelled() && (steps.playwright.outcome == 'failure' || steps.playwright.outcome == 'success' || steps.firebase.outcome == 'failure' || steps.firebase.outcome == 'success') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-results
+          path: |
+            src/MovieRegistry.Web/playwright-report/
+            src/MovieRegistry.Web/test-results/
+          retention-days: 14

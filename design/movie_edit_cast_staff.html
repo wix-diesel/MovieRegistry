@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>クレジットを編集 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-active="/movies">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen modal-screen"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="movies.html">映画</a><span data-icon="right" aria-hidden="true"></span><a href="movie_edit.html">映画を編集</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">クレジット</span></nav><section class="pane " >
+  <div class="pane-head"><h1>クレジットを追加・編集</h1></div>
+  <form class="stack" data-preview="プレビュー内でクレジットの入力内容を確認しました。" data-feedback-scope>
+  <div class="stack"><fieldset><legend>クレジット種別</legend>
+  <div class="choice" data-choice ><button type="button" aria-pressed="true" value="cast" aria-controls="cast-fields">キャスト</button><button type="button" aria-pressed="false" value="crew" aria-controls="crew-fields">スタッフ</button></div>
+</fieldset>
+  <label class="field">人物名<input value="" type="search" placeholder="人物名を検索"></label>
+  <div id="cast-fields"><label class="field">役名<input value="" placeholder="例 Sandy Williams"></label></div>
+  <div id="crew-fields" hidden><label class="field">役職<input value="" placeholder="例 Director"></label></div>
+  <p class="help">人物が未登録の場合は、<a class="table-link" href="person_new.html">人物を登録</a>から追加できます。</p>
+  <div class="form-footer"><a class="button quiet" href="movie_edit.html">キャンセル</a><button type="submit" class="button primary">クレジットを保存</button></div></div>
+  <p class="preview-status" role="status"></p>
+</form>
+</section></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

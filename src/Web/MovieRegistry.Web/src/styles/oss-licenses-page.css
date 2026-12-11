@@ -1,0 +1,129 @@
+.license-credits {
+  overflow-wrap: anywhere;
+}
+
+.license-credits p {
+  margin: 0;
+  color: var(--quiet);
+  font-size: .85rem;
+  line-height: 1.6;
+}
+
+.license-credits p a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.license-tmdb-credit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.license-tmdb-mark {
+  flex: 0 0 48px;
+}
+
+.license-tmdb-mark img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.oss-package-list {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.oss-package + .oss-package {
+  border-top: 1px solid var(--line);
+}
+
+.oss-package summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.oss-package summary::-webkit-details-marker {
+  display: none;
+}
+
+.oss-package summary:hover,
+.oss-package[open] summary {
+  background: var(--surface-strong);
+}
+
+.oss-package-title {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  font-weight: 650;
+}
+
+.oss-version,
+.oss-missing-text {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.oss-license-badge {
+  max-width: 40%;
+}
+
+.oss-chevron {
+  flex: none;
+  color: var(--muted);
+}
+
+.oss-package[open] .oss-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.oss-package-detail {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.oss-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.oss-detail-heading h3 {
+  margin: 0;
+  font-size: .9rem;
+}
+
+.oss-detail-heading .material-symbols-outlined {
+  margin-inline-start: 5px;
+  font-size: 14px;
+  vertical-align: middle;
+}
+
+.oss-license-text {
+  max-height: 360px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}

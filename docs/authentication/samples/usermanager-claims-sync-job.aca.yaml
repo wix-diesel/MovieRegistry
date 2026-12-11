@@ -1,0 +1,55 @@
+# 開発・検証用のサンプル。適用前にすべてのプレースホルダーを置き換える。
+name: usermanager-claims-sync
+location: <AZURE_REGION>
+identity:
+  type: UserAssigned
+  userAssignedIdentities:
+    "<IDENTITY_RESOURCE_ID>": {}
+properties:
+  environmentId: <CONTAINER_APPS_ENVIRONMENT_RESOURCE_ID>
+  configuration:
+    triggerType: Schedule
+    replicaTimeout: 130
+    replicaRetryLimit: 0
+    scheduleTriggerConfig:
+      cronExpression: "0 */6 * * *"
+      parallelism: 1
+      replicaCompletionCount: 1
+    secrets:
+      - name: usermanager-sql
+        keyVaultUrl: <TEST_SQL_CONNECTION_KEY_VAULT_SECRET_URI>
+        identity: <IDENTITY_RESOURCE_ID>
+      - name: firebase-admin
+        keyVaultUrl: <TEST_FIREBASE_SERVICE_ACCOUNT_KEY_VAULT_SECRET_URI>
+        identity: <IDENTITY_RESOURCE_ID>
+  template:
+    containers:
+      - name: usermanager-claims-sync
+        image: ghcr.io/<owner>/<repository>/usermanager-api:sha-<COMMIT_SHA>
+        command: ["dotnet", "UserManager.API.dll"]
+        args: ["claims-sync"]
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+        env:
+          - name: DOTNET_ENVIRONMENT
+            value: Testing
+          - name: ConnectionStrings__DefaultConnection
+            secretRef: usermanager-sql
+          - name: Firebase__ProjectId
+            value: <TEST_FIREBASE_PROJECT_ID>
+          - name: FirebaseAdmin__Enabled
+            value: "true"
+          - name: FirebaseAdmin__CredentialSource
+            value: ServiceAccountFile
+          - name: FirebaseAdmin__CredentialFile
+            value: /run/secrets/firebase-admin.json
+        volumeMounts:
+          - volumeName: firebase-credentials
+            mountPath: /run/secrets
+    volumes:
+      - name: firebase-credentials
+        storageType: Secret
+        secrets:
+          - secretRef: firebase-admin
+            path: firebase-admin.json

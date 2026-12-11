@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" role="img" aria-labelledby="title">
+  <title id="title">MovieRegistry — movie collection shelf</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f7f1e7"/><stop offset="1" stop-color="#eee4d4"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="600" rx="126" fill="url(#bg)"/>
+  <g fill="#202936" stroke="#202936" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Clapperboard body and striped hinge -->
+    <rect x="77" y="222" width="332" height="224" rx="18" stroke-width="10"/>
+    <g fill="#f7f1e7" stroke="none">
+      <path d="M93 237h50l-30 37H63z"/>
+      <path d="M174 237h49l-30 37h-49z"/>
+      <path d="M254 237h49l-30 37h-49z"/>
+      <path d="M334 237h49l-30 37h-49z"/>
+    </g>
+    <g transform="rotate(-18 71 221)">
+      <rect x="61" y="175" width="340" height="51" rx="15" stroke-width="5"/>
+      <g fill="#f7f1e7" stroke="none">
+        <path d="M82 185h45l25 31h-45z"/>
+        <path d="M164 185h45l25 31h-45z"/>
+        <path d="M246 185h45l25 31h-45z"/>
+        <path d="M328 185h40l22 31h-37z"/>
+      </g>
+    </g>
+    <!-- Play symbol -->
+    <path d="M181 321Q173 316 173 326V394Q173 404 182 399L247 362Q255 357 247 352Z" fill="#f7f1e7" stroke="none"/>
+    <!-- DVD cases -->
+    <g fill="#f7f1e7" stroke-width="15">
+      <rect x="399" y="160" width="55" height="286" rx="13"/>
+      <rect x="456" y="160" width="55" height="286" rx="13"/>
+      <rect x="513" y="190" width="43" height="256" rx="12"/>
+    </g>
+    <path d="M400 203h53M400 220h53M400 424h53M513 213h43" fill="none" stroke-width="12" stroke-linecap="butt"/>
+    <path d="M521 226h27v210h-27z" fill="#cd4138" stroke="none"/>
+    <!-- Shelf -->
+    <rect x="43" y="441" width="518" height="39" rx="16" fill="#f7f1e7" stroke-width="16"/>
+  </g>
+</svg>

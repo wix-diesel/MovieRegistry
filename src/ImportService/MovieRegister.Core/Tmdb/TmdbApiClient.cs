@@ -1,0 +1,141 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using MovieRegister.Options;
+using MovieRegister.Services;
+using MovieRegister.Tmdb.Dto;
+
+namespace MovieRegister.Tmdb;
+
+/// <summary>
+/// TMDB API クライアント。
+/// </summary>
+public sealed class TmdbApiClient
+{
+	private readonly HttpClient _httpClient;
+	private readonly IOptions<TmdbOptions> _options;
+	private readonly ILogger<TmdbApiClient> _logger;
+	private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web);
+
+	/// <summary>
+	/// <see cref="TmdbApiClient"/> の新しいインスタンスを生成する。
+	/// </summary>
+	public TmdbApiClient(HttpClient httpClient, IOptions<TmdbOptions> options, ILogger<TmdbApiClient> logger)
+	{
+		_httpClient = httpClient;
+		_options = options;
+		_logger = logger;
+	}
+
+	/// <summary>
+	/// コンテンツ（映画またはTV）の詳細を取得する。
+	/// </summary>
+	/// <param name="contentId">TMDB 上のコンテンツ ID。</param>
+	/// <param name="cancellationToken">キャンセル トークン。</param>
+	/// <param name="contentType">コンテンツ種別。</param>
+	public async Task<TmdbMovieResponse> GetMovieAsync(string contentId, CancellationToken cancellationToken, ExternalContentType contentType = ExternalContentType.Movie)
+	{
+		var query = new Dictionary<string, string?>
+		{
+			["append_to_response"] = "credits,images,external_ids",
+			["language"] = _options.Value.Language,
+			["include_image_language"] = "ja,en,null"
+		};
+		var endpoint = contentType == ExternalContentType.Tv ? "tv" : "movie";
+		try
+		{
+			return await SendAsync<TmdbMovieResponse>($"{endpoint}/{contentId}", query, cancellationToken);
+		}
+		catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+		{
+			throw new TmdbTitleNotFoundException(ex);
+		}
+	}
+
+	/// <summary>
+	/// 人物の詳細を取得する。
+	/// </summary>
+	public Task<TmdbPersonResponse> GetPersonAsync(int personId, CancellationToken cancellationToken)
+	{
+		var query = new Dictionary<string, string?>
+		{
+			["append_to_response"] = "images,external_ids",
+			["language"] = _options.Value.Language
+		};
+		return SendAsync<TmdbPersonResponse>($"person/{personId}", query, cancellationToken);
+	}
+
+	/// <summary>
+	/// 人物の翻訳一覧を取得する。
+	/// </summary>
+	public Task<TmdbPersonTranslationsResponse> GetPersonTranslationsAsync(int personId, CancellationToken cancellationToken)
+	{
+		return SendAsync<TmdbPersonTranslationsResponse>($"person/{personId}/translations", new Dictionary<string, string?>(), cancellationToken);
+	}
+
+	private async Task<TResponse> SendAsync<TResponse>(string relativePath, IReadOnlyDictionary<string, string?> query, CancellationToken cancellationToken)
+	{
+		var requestUri = BuildUri(relativePath, query);
+		_logger.LogInformation("TMDB へリクエスト: {Path}", requestUri.AbsolutePath);
+		using var response = await _httpClient.GetAsync(requestUri, cancellationToken);
+		response.EnsureSuccessStatusCode();
+		var payload = await response.Content.ReadFromJsonAsync<TResponse>(_jsonOptions, cancellationToken);
+		if (payload is null)
+		{
+			throw new InvalidOperationException("TMDB から有効なレスポンスを取得できませんでした。");
+		}
+
+		return payload;
+	}
+
+	private Uri BuildUri(string relativePath, IReadOnlyDictionary<string, string?> query)
+	{
+		var baseAddress = _httpClient.BaseAddress ?? throw new InvalidOperationException("TMDB ベース URL が設定されていません。");
+		var directory = new UriBuilder(baseAddress) { Path = baseAddress.AbsolutePath.TrimEnd('/') + "/" };
+		var baseUri = new Uri(directory.Uri, relativePath);
+		var queryPairs = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+		if (query is not null)
+		{
+			foreach (var pair in query)
+			{
+				if (!string.IsNullOrEmpty(pair.Value))
+				{
+					queryPairs[pair.Key] = pair.Value;
+				}
+			}
+		}
+
+		if (!string.IsNullOrWhiteSpace(_options.Value.ApiKey))
+		{
+			queryPairs["api_key"] = _options.Value.ApiKey;
+		}
+
+		if (queryPairs.Count == 0)
+		{
+			return baseUri;
+		}
+
+		var builder = new StringBuilder();
+		foreach (var pair in queryPairs)
+		{
+			if (builder.Length > 0)
+			{
+				builder.Append('&');
+			}
+
+			builder.Append(Uri.EscapeDataString(pair.Key));
+			builder.Append('=');
+			builder.Append(Uri.EscapeDataString(pair.Value ?? string.Empty));
+		}
+
+		var uriBuilder = new UriBuilder(baseUri)
+		{
+			Query = builder.ToString()
+		};
+
+		return uriBuilder.Uri;
+	}
+}

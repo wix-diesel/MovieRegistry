@@ -1,0 +1,19 @@
+.mbr-upload {
+  align-content: start;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+
+.mbr-upload--active {
+  border-color: var(--accent);
+  background: var(--surface-strong);
+}
+
+.mbr-history-table {
+  min-width: 590px;
+}
+
+.mbr-history-table .settings-chip {
+  white-space: nowrap;
+}

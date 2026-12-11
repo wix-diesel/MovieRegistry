@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>招待の確認 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/invite/accept" data-layout="auth">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen auth-screen screen-narrow"><div class="auth-layout">
+    <div class="auth-art"><img src="dark-refresh/media/velvet-still-3.jpg" class="" alt="" decoding="async"></div>
+    <section class="auth-content"><h1>招待の確認</h1>
+      <p class="screen-lead">招待されたアカウントであることを確認し、表示名を入力してください。</p>
+      <div class="stack"><form class="stack" data-preview="プレビュー内で利用申請を確認しました。" data-reveal="invitation-verification" data-feedback-scope>
+  <label class="field">表示名<input value="" required autocomplete="off"></label><div class="button-row"><button type="submit" class="button primary">利用を申請</button></div>
+  <p class="preview-status" role="status"></p>
+</form>
+  <div id="invitation-verification" hidden><section class="pane " >
+  <div class="pane-head"><h2>本人確認</h2></div>
+  <div class="stack"><p class="help">表示された本人確認番号を、既知の連絡先を使って招待した管理者に伝えてください。</p>
+  <p><code aria-label="本人確認番号の表示例">000000</code></p>
+  <form class="stack" data-preview="プレビュー内でメール確認を試しました。" data-feedback-scope>
+  <label class="field">メール確認コード<input value="" inputmode="numeric" autocomplete="off"></label><div class="button-row"><button type="submit" class="button quiet">メールを確認</button></div>
+  <p class="preview-status" role="status"></p>
+</form></div>
+</section></div>
+  <div class="button-row"><a class="button quiet" href="registration_pending.html">利用状況を確認</a><a class="button quiet" href="login.html">ログインへ</a></div></div>
+    </section>
+  </div></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

@@ -1,0 +1,132 @@
+.top-main {
+  display: grid;
+  align-content: start;
+  gap: clamp(23px, 4vw, 42px);
+}
+
+.theater-page > .top-main {
+  padding-top: calc(var(--header-height) + clamp(16px, 2.3vw, 27px));
+}
+
+.top-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  min-height: clamp(340px, 31vw, 467px);
+  padding: clamp(20px, 4.6vw, 65px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 75% 15%, #29243f, #141321 75%);
+}
+
+.top-hero-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  width: 84%;
+}
+
+.top-hero-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 43%;
+}
+
+.top-hero-art > [role="status"] {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  color: var(--quiet);
+  font-size: .8rem;
+}
+
+.top-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #10101a 4%, #11111bec 25%, #14111b82 58%, transparent 90%),
+    linear-gradient(0deg, #0d0d18bb, transparent 65%);
+}
+
+.top-hero-content {
+  width: min(100%, 660px);
+  overflow-wrap: anywhere;
+}
+
+.top-hero-label {
+  margin: 0 0 9px;
+  color: var(--accent);
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+.top-hero-original {
+  margin: 5px 0 0;
+  color: var(--quiet);
+  font-size: clamp(1rem, 2.5vw, 1.55rem);
+}
+
+.top-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 15px;
+  margin: 13px 0 19px;
+  padding: 0;
+  list-style: none;
+  color: var(--quiet);
+  font-size: .85rem;
+}
+
+.top-hero-content > a {
+  margin-top: 9px;
+}
+
+.top-page-title {
+  font-size: clamp(1.6rem, 4vw, 2.7rem);
+}
+
+.top-movie-scroller > * {
+  flex-basis: max(125px, calc((100% - 5 * 14px) / 6));
+  min-width: 0;
+}
+
+.top-people-scroller > * {
+  flex-basis: max(111px, calc((100% - 6 * 14px) / 7));
+  min-width: 0;
+}
+
+.top-people-scroller .catalog-person-tile {
+  height: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+
+.top-people-scroller .catalog-person-tile:hover {
+  border-color: var(--accent);
+}
+
+@media (max-width: 700px) {
+  .top-hero {
+    min-height: 315px;
+  }
+
+  .top-hero-art {
+    width: 100%;
+  }
+
+  .top-hero-art img {
+    object-position: 56% center;
+  }
+
+  .top-hero::after {
+    background: linear-gradient(0deg, #11111b 3%, #11111be8 28%, #11111b85 66%, #12121b19 95%);
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "Authentication": {
+    "Mode": "Firebase"
+  },
+  "Firebase": {
+    "ProjectId": "<FIREBASE_PROJECT_ID>",
+    "AllowedProviders": [
+      "google.com",
+      "microsoft.com"
+    ],
+    "ClockSkewSeconds": 30
+  },
+  "M2MClients": {
+    "Catalog": {
+      "BaseUrl": "https://collector.staging.example.invalid/internal/v1/catalog/",
+      "Instance": "https://login.microsoftonline.com/",
+      "TenantId": "<M2M_TENANT_ID>",
+      "ClientId": "<REGISTER_CALLER_CLIENT_ID>",
+      "ClientSecret": "",
+      "Scope": "<COLLECTOR_APP_ID_URI>/.default"
+    },
+    "UserAuthorization": {
+      "BaseUrl": "https://usermanager.staging.example.invalid/internal/v1/authorization/",
+      "Instance": "https://login.microsoftonline.com/",
+      "TenantId": "<M2M_TENANT_ID>",
+      "ClientId": "<REGISTER_CALLER_CLIENT_ID>",
+      "ClientSecret": "",
+      "Scope": "<USERMANAGER_APP_ID_URI>/.default"
+    }
+  },
+  "MovieRegisterApi": {
+    "UseInternalCatalog": true
+  },
+  "EntraM2M": {
+    "Instance": "https://login.microsoftonline.com/",
+    "TenantId": "<M2M_TENANT_ID>",
+    "ResourceClientId": "<REGISTER_RESOURCE_CLIENT_ID>",
+    "Audience": "<REGISTER_AUDIENCE_FROM_TOKEN>",
+    "TokenVersion": "<REGISTER_TOKEN_VERSION>",
+    "ValidIssuer": "<REGISTER_ISSUER_FROM_TOKEN>",
+    "RequiredIdtyp": "app",
+    "PermissionClientAllowlist": {
+      "ImportTask.Verify": [
+        "<COLLECTOR_CALLER_CLIENT_ID>"
+      ]
+    }
+  }
+}

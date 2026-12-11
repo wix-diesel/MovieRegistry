@@ -1,0 +1,63 @@
+import type { CreateImportTaskResponse, ImportTask, ImportTaskDetail } from '../models/importTask'
+import { httpClient } from './httpClient'
+import { buildApiUrl, registerApiBase } from './apiUrls'
+
+const registerUrl = (path: string): string =>
+  new URL(buildApiUrl(registerApiBase, path), window.location.origin).href
+
+/** 全インポートタスクを取得する（GET /api/v1/tasks） */
+export const fetchTasks = (signal?: AbortSignal): Promise<ImportTask[]> =>
+  httpClient.get<ImportTask[]>(registerUrl('/tasks'), true, signal)
+
+/** タスク詳細を取得する（GET /api/v1/tasks/{taskId}）。非GUID形式の場合は例外をスローする */
+export const fetchTaskDetail = (taskId: string): Promise<ImportTaskDetail> => {
+  const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (!GUID_PATTERN.test(taskId)) {
+    return Promise.reject(new Error('無効なタスクIDフォーマットです。'))
+  }
+  return httpClient.get<ImportTaskDetail>(registerUrl(`/tasks/${taskId}`))
+}
+
+/** 同一映画が既に登録されている場合の処理モード */
+export type DuplicateMode = 'Skip' | 'Update'
+
+/** TMDbから一括登録する作品種別 */
+export type ImportContentType = 'Movie' | 'Tv'
+
+/** テキスト入力でインポートタスクを作成する（POST /api/v1/movies/import/text） */
+export const createTaskFromIds = (
+  text: string,
+  duplicateMode: DuplicateMode = 'Skip',
+  contentType: ImportContentType = 'Movie',
+): Promise<CreateImportTaskResponse> =>
+  httpClient.post<CreateImportTaskResponse>(
+    registerUrl(`/movies/import/text?provider=Tmdb&duplicateMode=${duplicateMode}&contentType=${contentType}`),
+    { text },
+  )
+
+/** CSVファイルでインポートタスクを作成する（POST /api/v1/movies/import/csv/file） */
+export const createTaskFromCsv = (
+  file: File,
+  duplicateMode: DuplicateMode = 'Skip',
+  contentType: ImportContentType = 'Movie',
+): Promise<CreateImportTaskResponse> => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return httpClient.postForm<CreateImportTaskResponse>(
+    registerUrl(`/movies/import/csv/file?provider=Tmdb&duplicateMode=${duplicateMode}&contentType=${contentType}`),
+    formData,
+  )
+}
+
+/** JSONファイルでインポートタスクを作成する（POST /api/v1/movies/import/json/file） */
+export const createTaskFromJson = (
+  file: File,
+  duplicateMode: DuplicateMode = 'Skip',
+): Promise<CreateImportTaskResponse> => {
+  const formData = new FormData()
+  formData.append('file', file)
+  return httpClient.postForm<CreateImportTaskResponse>(
+    registerUrl(`/movies/import/json/file?duplicateMode=${duplicateMode}`),
+    formData,
+  )
+}

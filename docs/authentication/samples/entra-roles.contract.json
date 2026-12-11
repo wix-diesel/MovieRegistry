@@ -1,0 +1,52 @@
+{
+  "CollectorResource": {
+    "appRoles": [
+      {
+        "id": "<CATALOG_IMPORT_ROLE_ID>",
+        "value": "Catalog.Import",
+        "displayName": "Catalog.Import",
+        "description": "カタログ取り込み専用のアプリケーション権限。",
+        "allowedMemberTypes": [
+          "Application"
+        ],
+        "isEnabled": true
+      }
+    ]
+  },
+  "UserManagerResource": {
+    "appRoles": [
+      {
+        "id": "<USER_AUTHORIZATION_CHECK_ROLE_ID>",
+        "value": "UserAuthorization.Check",
+        "displayName": "UserAuthorization.Check",
+        "description": "人間の最新権限照会専用のアプリケーション権限。",
+        "allowedMemberTypes": [
+          "Application"
+        ],
+        "isEnabled": true
+      },
+      {
+        "id": "<CLAIMS_RECONCILE_ROLE_ID>",
+        "value": "Claims.Reconcile",
+        "displayName": "Claims.Reconcile",
+        "description": "DB所望値の再同期専用のアプリケーション権限。",
+        "allowedMemberTypes": [
+          "Application"
+        ],
+        "isEnabled": true
+      }
+    ]
+  },
+  "ResourceOptionalClaimsFragment": {
+    "optionalClaims": {
+      "accessToken": [
+        {
+          "name": "idtyp",
+          "source": null,
+          "essential": false,
+          "additionalProperties": []
+        }
+      ]
+    }
+  }
+}

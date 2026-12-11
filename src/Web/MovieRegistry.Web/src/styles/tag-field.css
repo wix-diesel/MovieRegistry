@@ -1,0 +1,105 @@
+/* タグ（チップ + フリーテキスト入力）の共通フィールド */
+.tag-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tag-field label {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #d3c5ac;
+}
+
+.tag-field-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px;
+  border: 1px solid #3f3f46;
+  border-radius: 4px;
+  background: #1b1b1b;
+}
+
+.tag-field-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 209, 101, 0.3);
+  border-radius: 4px;
+  background: rgba(255, 209, 101, 0.1);
+  color: #ffd165;
+  font-size: 12px;
+}
+
+.tag-field-chip button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #ffd165;
+  cursor: pointer;
+}
+
+.tag-field-chip .material-symbols-outlined {
+  font-size: 14px;
+}
+
+.tag-field-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 80px;
+}
+
+.tag-field-input-wrap input {
+  width: 100%;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: #e2e2e2;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.tag-field-input-wrap input:focus {
+  outline: none;
+  box-shadow: none;
+  border: none;
+}
+
+.tag-field-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 220px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid #3f3f46;
+  border-radius: 6px;
+  background: #2a2a2a;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.tag-field-suggestions button {
+  display: block;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: none;
+  color: #e2e2e2;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tag-field-suggestions button:hover {
+  background: #353535;
+  color: #ffd165;
+}

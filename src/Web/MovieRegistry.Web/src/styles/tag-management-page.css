@@ -1,0 +1,25 @@
+.tag-management-add-form {
+  align-items: end;
+}
+
+.tag-management-add-form label {
+  flex: 1 1 230px;
+}
+
+.tag-dialog {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  color: var(--text);
+}
+
+.tag-dialog::backdrop {
+  background: rgb(0 0 0 / .72);
+}
+
+.tag-dialog p {
+  margin: 0;
+}
+
+.tag-dialog-actions {
+  justify-content: flex-end;
+}

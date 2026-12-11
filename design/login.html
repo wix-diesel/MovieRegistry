@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ログイン | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/login" data-layout="auth">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen auth-screen screen-narrow"><div class="auth-layout">
+    <div class="auth-art"><img src="dark-refresh/media/velvet-still-3.jpg" class="" alt="" decoding="async"></div>
+    <section class="auth-content"><h1>Movie Registry</h1>
+      <p class="screen-lead">ログイン方法を選択してください。</p>
+      <div class="stack sign-in-options" data-feedback-scope>
+    <button type="button" class="google-sign-in" lang="en" data-open-dialog="provider-preview">
+      <img src="assets/google-sign-in-dark.png" width="180" height="40" alt="Sign in with Google">
+    </button>
+    <button type="button" class="button quiet" data-open-dialog="provider-preview">Microsoft でログイン</button>
+    <p class="help">招待を受けた方は、管理者から届いた招待リンクを開いてください。</p>
+  </div>
+  <dialog id="provider-preview" aria-labelledby="provider-preview-title"><form method="dialog">
+  <h2 id="provider-preview-title">ログイン</h2><p>認証は元の Movie Registry で行えます。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button><a class="button primary" href="http://localhost:8082/login" target="_blank" rel="noopener noreferrer">元のログイン画面を開く</a></div>
+</form></dialog>
+
+    </section>
+  </div></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

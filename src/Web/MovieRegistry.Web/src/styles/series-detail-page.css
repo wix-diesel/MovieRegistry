@@ -1,0 +1,65 @@
+.series-detail-hero {
+  position: relative;
+  display: grid;
+  align-content: end;
+  isolation: isolate;
+  min-height: clamp(180px, 32vw, 365px);
+  overflow: hidden;
+  padding: clamp(16px, 4vw, 42px);
+}
+
+.series-hero-image,
+.series-detail-hero::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.series-hero-image {
+  z-index: -2;
+  object-fit: cover;
+}
+
+.series-hero-poster {
+  object-fit: contain;
+  object-position: right;
+}
+
+.series-detail-hero:has(img:not([hidden]))::after {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(90deg, var(--surface), transparent), linear-gradient(0deg, var(--surface), transparent);
+}
+
+.series-hero-content {
+  max-width: 56rem;
+}
+
+.series-hero-count {
+  color: var(--accent);
+  font-size: .85rem;
+  margin: 0 0 8px;
+}
+
+.series-hero-description {
+  white-space: pre-line;
+}
+
+.series-hero-content .theater-button {
+  margin-top: 12px;
+}
+
+.series-detail-movies {
+  margin-top: 18px;
+  scroll-margin-top: calc(var(--header-height) + 12px);
+}
+
+.series-movies-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}

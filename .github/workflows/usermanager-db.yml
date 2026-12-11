@@ -1,0 +1,93 @@
+name: UserManager SQL Server
+
+on:
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'src/UserManager/**'
+      - 'src/IdentityMigration.CLI/**'
+      - 'src/MovieCollector.Tests/Integration/*IdentityMigration*'
+      - 'src/MovieCollector.Tests/Integration/*MovieWritesSqlServer*'
+      - 'src/MovieRegistry.Catalog.API/**'
+      - 'src/MovieRegistry.ImageJobs/**'
+      - 'src/MovieRegistry.Import.API/**'
+      - 'src/MovieRegister.Core/**'
+      - 'src/MovieRegister.Tests/Integration/*SqlServerTests.cs'
+      - 'src/Directory.*'
+      - 'src/MovieCollector.ServiceDefaults/**'
+      - 'src/MovieCollector.Shared/**'
+      - 'src/global.json'
+      - 'global.json'
+      - '.github/workflows/usermanager-db.yml'
+      - '.github/scripts/ci_changes.py'
+      - '!**/*.md'
+      - '!**/*.mdx'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  usermanager-sqlserver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_PID: Developer
+          # 隔離した使い捨てテスト DB 専用の値。本番資格情報は使用しない。
+          MSSQL_SA_PASSWORD: FixtureOnly_567_Strong!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'FixtureOnly_567_Strong!' -Q 'SELECT 1'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-start-period 30s
+          --health-retries 20
+    env:
+      USERMANAGER_TEST_SQLSERVER: 'Server=localhost,1433;Database=master;User Id=sa;Password=FixtureOnly_567_Strong!;Encrypt=true;TrustServerCertificate=true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Detect migration SQL inputs
+        id: impact
+        run: python3 .github/scripts/ci_changes.py
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Test UserManager including real SQL Server constraints
+        run: dotnet test src/UserManager/UserManager.Tests/UserManager.Tests.csproj --configuration Release --filter FullyQualifiedName~SqlServer --verbosity normal
+      - name: Test identity migration across SQL Server databases
+        env:
+          IDENTITY_MIGRATION_TEST_SQLSERVER: ${{ env.USERMANAGER_TEST_SQLSERVER }}
+        run: dotnet test src/MovieCollector.Tests/MovieCollector.Tests.csproj --configuration Release --filter FullyQualifiedName~SqlServerIdentityMigrationTests --verbosity normal
+      - name: Test Catalog movie transactions on SQL Server
+        env:
+          COLLECTOR_TEST_SQLSERVER: ${{ env.USERMANAGER_TEST_SQLSERVER }}
+        run: dotnet test src/MovieCollector.Tests/MovieCollector.Tests.csproj --configuration Release --filter FullyQualifiedName~SqlServerMovieWrite --verbosity normal
+      - name: Test Register SQL Server constraints
+        env:
+          REGISTER_TEST_SQLSERVER: ${{ env.USERMANAGER_TEST_SQLSERVER }}
+        run: dotnet test src/MovieRegister.Tests/MovieRegister.Tests.csproj --configuration Release --filter FullyQualifiedName~SqlServer --verbosity normal
+      - name: Generate reviewable migration SQL
+        if: steps.impact.outputs.migration_sql == 'true'
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.14
+          dotnet ef migrations script 20260613133811_ChangeUserPrimaryKeyToInternalGuid 20261117010000_AddFirebaseIdentityFoundation --idempotent --project src/UserManager/UserManager.API --context UserDbContext --output usermanager-identity.sql
+          dotnet ef migrations script 20261117010000_AddFirebaseIdentityFoundation 20261117022855_AddInvitationsAndClaimsSync --idempotent --project src/UserManager/UserManager.API --context UserDbContext --output usermanager-invitations-claims.sql
+      - uses: actions/upload-artifact@v7
+        if: steps.impact.outputs.migration_sql == 'true'
+        with:
+          name: usermanager-schema-migrations
+          path: |
+            usermanager-identity.sql
+            usermanager-invitations-claims.sql
+          retention-days: 7

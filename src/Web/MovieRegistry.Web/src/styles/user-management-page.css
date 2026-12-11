@@ -1,0 +1,255 @@
+.user-management-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1.5vw, 16px);
+  margin: 0;
+}
+
+.user-summary-card {
+  display: grid;
+  align-content: space-between;
+  gap: 8px;
+  padding: clamp(8px, 1.5vw, 18px);
+}
+
+.user-summary-card dt {
+  color: var(--quiet);
+  font-size: .82rem;
+}
+
+.user-summary-card dd {
+  margin: 0;
+  color: var(--accent);
+  font-size: clamp(1.55rem, 3.6vw, 2.6rem);
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.user-table-scroll .settings-table {
+  min-width: 880px;
+}
+
+.invitation-table-scroll .settings-table {
+  min-width: 740px;
+}
+
+:is(.user-table-scroll, .invitation-table-scroll) .settings-table td {
+  vertical-align: top;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 160px;
+}
+
+.user-cell__avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.user-cell__avatar--placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--surface-strong);
+}
+
+.user-cell__names,
+.user-sync-summary small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.user-cell__name {
+  display: block;
+  font-weight: 650;
+}
+
+.user-cell__email,
+.user-sync-summary small {
+  display: block;
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.user-table-scroll time {
+  white-space: nowrap;
+}
+
+#invitation-heading {
+  scroll-margin-top: calc(var(--header-height) + 16px);
+}
+
+.user-status {
+  white-space: nowrap;
+}
+
+:is(.user-status--active, .user-status--synced, .user-status--accepted) {
+  border-color: #35584e;
+  background: #172c29;
+  color: #a1e0c6;
+}
+
+:is(.user-status--pending, .user-status--pendingapproval, .user-status--pendingactivation, .user-status--suspended) {
+  border-color: #594b34;
+  background: #30291c;
+  color: #f6d99b;
+}
+
+:is(.user-status--error, .user-status--deleted, .user-status--expired, .user-status--revoked) {
+  border-color: #633d4c;
+  background: #32202b;
+  color: var(--danger);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 158px;
+}
+
+.row-actions .theater-button {
+  min-height: 32px;
+  padding: 4px 7px;
+  font-size: .76rem;
+}
+
+.settings-main .user-feedback {
+  color: var(--accent);
+}
+
+.settings-main .user-feedback--error {
+  color: var(--danger);
+}
+
+.invitation-toolbar {
+  align-items: end;
+}
+
+.invitation-verification {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.invitation-verification dt {
+  color: var(--quiet);
+  font-weight: 650;
+}
+
+.invitation-verification dd {
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+
+.invitation-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: .9rem;
+}
+
+.invitation-check input {
+  accent-color: var(--accent);
+}
+
+.theater-panel.user-dialog {
+  width: min(calc(100% - 32px), 560px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  color: var(--text);
+  overflow-y: auto;
+}
+
+.user-dialog::backdrop {
+  background: rgb(0 0 0 / 75%);
+}
+
+.user-dialog__header,
+.user-dialog__body,
+.user-dialog__footer {
+  padding: clamp(13px, 2.5vw, 24px);
+}
+
+.user-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.user-dialog__body {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.user-dialog__body p {
+  margin: 0;
+}
+
+.user-dialog__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.user-dialog-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.user-dialog-field label {
+  color: var(--quiet);
+  font-weight: 650;
+  font-size: .86rem;
+}
+
+.user-dialog-field :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.user-dialog-field__hint,
+.user-dialog__confirm-text,
+.user-sync-details dt {
+  color: var(--muted);
+}
+
+.user-dialog-field__hint {
+  font-size: .83rem;
+}
+
+.user-dialog .settings-notice {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.user-sync-details {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.user-sync-details dd {
+  margin: 0;
+}

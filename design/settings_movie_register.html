@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>映画一括登録 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/settings/movie-registration" data-active="/settings">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen "><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">映画一括登録</span></nav><header class="screen-head">
+  <div><h1>映画一括登録</h1><p class="screen-lead">TMDBの映画・人物IDを指定してカタログに登録します。</p></div>
+  <div class="preview-actions"><a class="button quiet" href="movie_new.html">映画を手動登録</a><a class="button quiet" href="owned_import.html">所有映画を一括登録</a></div>
+</header><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>登録内容</h2></div>
+  <form class="stack" data-preview="プレビュー内で登録ジョブの開始操作を確認しました。" data-feedback-scope>
+  <div class="stack"><fieldset><legend>登録対象</legend>
+  <div class="choice" data-choice ><button type="button" aria-pressed="true">映画</button><button type="button" aria-pressed="false">人物</button></div>
+</fieldset>
+  <div class="pane-grid equal"><label class="field">TMDB ID<textarea rows="5" placeholder="例 793, 157336"></textarea></label><label class="field">CSV / JSON ファイル<input value="" type="file" accept=".csv,.json"></label></div>
+  <fieldset><legend>同一データが見つかった場合</legend>
+  <div class="choice" data-choice ><button type="button" aria-pressed="true">スキップ</button><button type="button" aria-pressed="false">上書き</button></div>
+</fieldset>
+  <div class="button-row"><button type="submit" class="button primary">登録を開始</button></div></div>
+  <p class="preview-status" role="status"></p>
+</form>
+</section>
+  <section class="pane " data-feedback-scope>
+  <div class="pane-head"><h2>登録履歴</h2><button type="button" class="button quiet" data-feedback="プレビュー内で操作を確認しました。">更新</button></div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="登録ジョブの履歴"><table class="data-table">
+  <thead><tr><th scope="col">登録日時</th><th scope="col">処理完了日時</th><th scope="col">件数</th><th scope="col">ステータス</th><th scope="col">詳細</th></tr></thead>
+  <tbody><tr><td>2026/12/02 19:20</td><td>2026/12/02 19:22</td><td>12件</td><td><span class="status-chip good">処理完了</span></td><td><a class="table-link" href="settings_movie_register_result.html">結果を見る</a></td></tr>
+  <tr><td>2026/12/01 21:05</td><td>—</td><td>2件</td><td><span class="status-chip warn">処理待ち</span></td><td><a class="table-link" href="settings_movie_register_result.html">ジョブ詳細の例</a></td></tr></tbody>
+</table></div><nav class="pagination-preview" aria-label="ページ移動">
+  <button type="button" class="icon-button" disabled aria-label="前のページ"><span data-icon="left" aria-hidden="true"></span></button>
+  <button type="button" class="icon-button" aria-current="page" aria-label="1ページ目">1</button>
+  <button type="button" class="icon-button" disabled aria-label="次のページ"><span data-icon="right" aria-hidden="true"></span></button>
+</nav><p class="preview-status" role="status"></p>
+</section></div></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

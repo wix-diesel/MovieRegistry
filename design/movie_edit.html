@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>映画を編集 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/movies/1853/edit" data-active="/movies">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen editor"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="movies.html">映画</a><span data-icon="right" aria-hidden="true"></span><a href="movie_detail.html">ブルーベルベット</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">映画を編集</span></nav><header class="screen-head">
+  <div><h1>映画を編集</h1><p class="screen-lead">ブルーベルベット</p></div>
+
+</header><form class="stack" data-preview="プレビュー内で映画の入力内容を確認しました。" data-feedback-scope>
+  <div class="pane-grid form-side"><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>基本情報</h2></div>
+  <div class="fields"><label class="field">作品名<input value="ブルーベルベット" required></label>
+  <label class="field">原題<input value="Blue Velvet" ></label>
+  <label class="field">制作年<input value="1986" type="number" min="1800" max="2200"></label>
+  <label class="field">上映時間（分）<input value="120" type="number" min="0"></label>
+  <label class="field">制作国<input value="アメリカ合衆国" ></label>
+  <label class="field">使用言語<input value="英語" ></label>
+  <label class="field">ジャンル<input value="" placeholder="ジャンル名で検索"></label>
+  <label class="field">シリーズ<input value="" placeholder="シリーズ名で検索"></label>
+  <label class="field full-field">タグ<input value="" placeholder="タグ名で検索"></label></div>
+</section>
+  <section class="pane " >
+  <div class="pane-head"><h2>あらすじ</h2></div>
+  <label class="field">作品紹介<textarea rows="4">ノース・キャロライナ州ランバートン。製材が主産業ののどかな町で、大学生のジェフリーは、発作で倒れた父を病院に見舞った帰り道、野原で切り落とされた人間の片耳を見つける。デヴィッド・リンチ監督によるスリラー。</textarea></label>
+</section>
+  <section class="pane " >
+  <div class="pane-head"><h2>キャスト・スタッフ</h2><a class="button quiet" href="movie_edit_cast_staff.html"><span data-icon="plus" aria-hidden="true"></span>クレジットを追加</a></div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="キャストとスタッフ"><table class="data-table">
+  <thead><tr><th scope="col">区分</th><th scope="col">人物</th><th scope="col">役職・役名</th><th scope="col">操作</th></tr></thead>
+  <tbody><tr><td>スタッフ</td><td><a class="table-link" href="person_detail.html">デヴィッド・リンチ</a></td><td>Director / Writer</td><td><a class="button quiet" href="movie_edit_cast_staff.html">編集</a></td></tr>
+  <tr><td>キャスト</td><td>ローラ・ダーン</td><td>Sandy Williams</td><td><a class="button quiet" href="movie_edit_cast_staff.html">編集</a></td></tr>
+  <tr><td>キャスト</td><td>イザベラ・ロッセリーニ</td><td>Dorothy Vallens</td><td><a class="button quiet" href="movie_edit_cast_staff.html">編集</a></td></tr></tbody>
+</table></div>
+</section>
+  <section class="pane " >
+  <div class="pane-head"><h2>外部メタデータ</h2></div>
+  <div class="stack"><div class="table-scroll" tabindex="0" role="region" aria-label="外部メタデータ"><table class="data-table">
+  <thead><tr><th scope="col">サービス</th><th scope="col">識別子</th><th scope="col">操作</th></tr></thead>
+  <tbody><tr><td>TMDB</td><td>793</td><td><button type="button" class="button quiet" data-feedback="プレビュー内で操作を確認しました。">削除</button></td></tr></tbody>
+</table></div>
+  <div class="fields"><label class="field">サービス<select ><option value="TMDB">TMDB</option><option value="IMDb">IMDb</option><option value="Wikipedia">Wikipedia</option><option value="allcinema">allcinema</option><option value="オールムービー">オールムービー</option><option value="Rotten Tomatoes">Rotten Tomatoes</option><option value="Metacritic">Metacritic</option></select></label>
+  <label class="field">外部ID<input value="" placeholder="サービスでの作品ID"></label></div>
+  <div class="button-row"><button type="button" class="button quiet" data-feedback="プレビュー内で操作を確認しました。">外部IDを追加</button></div></div>
+</section></div><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>画像ギャラリー</h2></div>
+  <div class="media-tiles"><figure><img src="dark-refresh/media/velvet.jpg" class="" alt="" decoding="async"><figcaption>ポスター</figcaption></figure><figure><img src="dark-refresh/media/velvet-still-1.jpg" class="" alt="" decoding="async"><figcaption>場面写真</figcaption></figure></div><div class="stack"><label class="field">画像の種類<select ><option value="ポスター">ポスター</option><option value="場面写真">場面写真</option><option value="その他">その他</option></select></label>
+  <label class="field">画像のURL<input value="" type="url" placeholder="https://…"></label>
+  <label class="field">画像ファイル<input value="" type="file" accept="image/*"></label>
+  <div class="button-row"><button type="button" class="button quiet" data-feedback="プレビュー内で操作を確認しました。">画像を追加</button></div></div>
+</section>
+  <section class="pane danger-zone" >
+  <div class="pane-head"><h2>映画を削除</h2></div>
+  <p>削除前に対象の作品と関連情報を確認します。</p><div class="form-footer"><button type="button" class="button danger" data-open-dialog="delete-dialog">削除の確認</button></div>
+</section></div></div><div class="form-footer"><a class="button quiet" href="movie_detail.html">キャンセル</a><button type="submit" class="button primary">変更を保存</button></div>
+  <p class="preview-status" role="status"></p>
+</form><dialog id="delete-dialog" aria-labelledby="delete-dialog-title"><form method="dialog">
+  <h2 id="delete-dialog-title">映画の削除を確認</h2><p>対象作品は「ブルーベルベット」です。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button><a class="button quiet" href="movie_detail.html">作品詳細へ</a></div>
+</form></dialog></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

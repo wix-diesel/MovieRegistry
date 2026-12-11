@@ -1,0 +1,32 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="ARM" />
+    <Platform Name="ARM64" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="tests/MovieCollector.Tests/MovieCollector.Tests.csproj" />
+  <Project Path="tests/MovieRegister.Tests/MovieRegister.Tests.csproj" />
+  <Project Path="tests/MovieSearcher.Tests/MovieSearcher.Tests.csproj" />
+  <Project Path="tests/UserManager.Tests/UserManager.Tests.csproj" />
+  <Project Path="src/UserManager/IdentityMigration.CLI/IdentityMigration.CLI.csproj" />
+  <Project Path="src/CatalogService/MovieCollector.AppHost/MovieCollector.AppHost.csproj" />
+  <Project Path="src/Shared/MovieCollector.ServiceDefaults/MovieCollector.ServiceDefaults.csproj" />
+  <Project Path="src/Shared/MovieCollector.Shared/MovieCollector.Shared.csproj" />
+  <Project Path="src/ImportService/MovieRegister.CLI/MovieRegister.CLI.csproj" />
+  <Project Path="src/ImportService/MovieRegister.Core/MovieRegister.Core.csproj" />
+  <Project Path="src/CatalogService/CatalogServce.API/CatalogServce.API.csproj" />
+  <Project Path="src/Web/MovieRegistry.E2EHost/MovieRegistry.E2EHost.csproj" />
+  <Project Path="src/ImageProcessing/MovieRegistry.ImageConversion.Worker/MovieRegistry.ImageConversion.Worker.csproj" />
+  <Project Path="src/ImageProcessing/MovieRegistry.ImageJobs/MovieRegistry.ImageJobs.csproj" />
+  <Project Path="src/ImageProcessing/MovieRegistry.ImageProcessing/MovieRegistry.ImageProcessing.csproj" />
+  <Project Path="src/ImportService/MovieRegistry.Import.API/MovieRegistry.Import.API.csproj" />
+  <Project Path="src/Web/MovieRegistry.Web/MovieRegistry.Web.esproj">
+    <Platform Project="AnyCPU" />
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="tools/MovieSearcher/MovieSearcher.csproj" />
+  <Project Path="src/UserManager/UserManager.API/UserManager.API.csproj" />
+</Solution>

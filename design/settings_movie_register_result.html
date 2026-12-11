@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>映画一括登録結果 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-active="/settings">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen "><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span><a href="settings_movie_register.html">映画一括登録</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">ジョブ詳細</span></nav><header class="screen-head">
+  <div><h1>映画一括登録結果</h1><p class="screen-lead">ジョブの実行結果の表示例</p></div>
+  <div class="preview-actions"><a class="button quiet" href="settings_movie_register.html">ジョブ一覧へ</a></div>
+</header><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>実行概要</h2></div>
+  <dl class="metadata"><div><dt>ステータス</dt><dd><span class="status-chip good">処理完了</span></dd></div><div><dt>対象</dt><dd>映画</dd></div><div><dt>開始</dt><dd>2026/12/02 19:20</dd></div><div><dt>所要時間</dt><dd>2分</dd></div></dl>
+      <div class="detail-tiles"><div class="pane stat"><span>登録</span><strong>8</strong></div><div class="pane stat"><span>スキップ</span><strong>3</strong></div><div class="pane stat"><span>失敗</span><strong>1</strong></div></div>
+</section>
+  <section class="pane " >
+  <div class="pane-head"><h2>処理結果</h2></div>
+  <div class="stack"><fieldset><legend>表示対象</legend>
+  <div class="choice" data-choice ><button type="button" aria-pressed="true" value="all" aria-controls="task-all">すべて</button><button type="button" aria-pressed="false" value="failed" aria-controls="task-failed">失敗</button></div>
+</fieldset>
+  <div id="task-all"><div class="table-scroll" tabindex="0" role="region" aria-label="取込結果"><table class="data-table">
+  <thead><tr><th scope="col">入力ID</th><th scope="col">作品</th><th scope="col">状態</th><th scope="col">内訳</th></tr></thead>
+  <tbody><tr><td>793</td><td><span class="film-row"><img src="dark-refresh/media/velvet.jpg" class="" alt="" decoding="async"><span><a class="table-link" href="movie_detail.html">ブルーベルベット</a></span></span></td><td><span class="status-chip good">登録済み</span></td><td>—</td></tr>
+  <tr><td>346</td><td>七人の侍</td><td><span class="status-chip ">スキップ</span></td><td>登録済みのため</td></tr>
+  <tr><td>99999</td><td>—</td><td><span class="status-chip failure">失敗</span></td><td>作品が見つかりません</td></tr></tbody>
+</table></div></div>
+  <div id="task-failed" hidden><div class="table-scroll" tabindex="0" role="region" aria-label="失敗した結果"><table class="data-table">
+  <thead><tr><th scope="col">入力ID</th><th scope="col">状態</th><th scope="col">内訳</th></tr></thead>
+  <tbody><tr><td>99999</td><td><span class="status-chip failure">失敗</span></td><td>作品が見つかりません</td></tr></tbody>
+</table></div></div>
+  <nav class="pagination-preview" aria-label="ページ移動">
+  <button type="button" class="icon-button" disabled aria-label="前のページ"><span data-icon="left" aria-hidden="true"></span></button>
+  <button type="button" class="icon-button" aria-current="page" aria-label="1ページ目">1</button>
+  <button type="button" class="icon-button" disabled aria-label="次のページ"><span data-icon="right" aria-hidden="true"></span></button>
+</nav></div>
+</section></div></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

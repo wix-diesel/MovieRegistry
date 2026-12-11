@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>シリーズ詳細 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-active="/series">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen "><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="series.html">シリーズ</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">デヴィッド・リンチ監督作</span></nav><div class="stack"><section class="feature-frame"><img src="dark-refresh/media/velvet-still-3.jpg" class="feature-image" alt="" decoding="async">
+    <div><p class="eyebrow">シリーズ · 表示例</p><h1>デヴィッド・リンチ監督作</h1>
+    <p class="screen-lead">デヴィッド・リンチが監督を務めた作品を公開順でまとめたシリーズです。</p>
+    <div class="button-row"><a class="button quiet" href="series_edit.html"><span data-icon="edit" aria-hidden="true"></span>シリーズを編集</a></div></div>
+  </section>
+  <section class="pane" aria-labelledby="series-movies-title">
+    <div class="pane-head">
+      <h2 id="series-movies-title">映画一覧</h2>
+      <label class="field">並び順
+        <select data-series-sort aria-controls="series-movies">
+          <option value="sequence">シリーズ順</option>
+          <option value="year">公開年</option>
+          <option value="title">作品名</option>
+        </select>
+      </label>
+    </div>
+    <ul class="catalog-grid" id="series-movies">
+      <li data-sequence="1" data-year="1986" data-title="ブルーベルベット">
+        <a class="catalog-card" href="movie_detail.html">
+          <span class="movie-art"><img src="dark-refresh/media/velvet.jpg" alt="" decoding="async"></span>
+          <span class="catalog-info"><strong>ブルーベルベット</strong><small>1986年 · シリーズ順 1</small></span>
+        </a>
+      </li>
+      <li data-sequence="2" data-year="2001" data-title="マルホランド・ドライブ">
+        <div class="catalog-card">
+          <span class="movie-art missing-poster" role="img" aria-label="ポスター画像なし"><span data-icon="film" aria-hidden="true"></span></span>
+          <span class="catalog-info"><strong>マルホランド・ドライブ</strong><small>2001年 · シリーズ順 2</small></span>
+        </div>
+      </li>
+    </ul>
+  </section></div></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

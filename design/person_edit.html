@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>人物を編集 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/persons/5592/edit" data-active="/people">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen editor"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="people.html">人物</a><span data-icon="right" aria-hidden="true"></span><a href="person_detail.html">デヴィッド・リンチ</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">人物を編集</span></nav><header class="screen-head">
+  <div><h1>人物を編集</h1><p class="screen-lead">デヴィッド・リンチ</p></div>
+
+</header><form class="stack" data-preview="プレビュー内で人物の入力内容を確認しました。" data-feedback-scope>
+  <div class="pane-grid form-side"><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>基本情報</h2></div>
+  <div class="fields"><label class="field">人物名<input value="デヴィッド・リンチ" required></label>
+  <label class="field">英語名<input value="David Lynch" ></label>
+  <label class="field">生年月日<input value="1946-01-20" type="date"></label>
+  <label class="field">性別<select ><option value="男性">男性</option><option value="女性">女性</option><option value="その他">その他</option><option value="未設定">未設定</option></select></label>
+  <label class="field full-field">タグ<input value="監督" placeholder="タグ名で検索"></label></div>
+</section>
+  <section class="pane " >
+  <div class="pane-head"><h2>略歴</h2></div>
+  <label class="field">人物紹介<textarea rows="5">アメリカの映画監督・脚本家。『ブルーベルベット』などを手がけた。</textarea></label>
+</section></div><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>人物画像</h2></div>
+  <div class="media-tiles portrait-tiles"><figure><img src="dark-refresh/media/lynch.jpg" alt="" decoding="async"><figcaption>プロフィール画像</figcaption></figure></div><div class="stack">
+  <label class="field">画像のURL<input value="" type="url" placeholder="https://…"></label>
+  <label class="field">画像ファイル<input value="" type="file" accept="image/*"></label>
+  <div class="button-row"><button type="button" class="button quiet" data-feedback="プレビュー内で操作を確認しました。">画像を追加</button></div></div>
+</section>
+  <section class="pane danger-zone" >
+  <div class="pane-head"><h2>人物を削除</h2></div>
+  <p>削除前に出演・スタッフ作品との関連を確認します。</p><div class="form-footer"><button type="button" class="button danger" data-open-dialog="delete-dialog">削除の確認</button></div>
+</section></div></div><div class="form-footer"><a class="button quiet" href="person_detail.html">キャンセル</a><button type="submit" class="button primary">変更を保存</button></div>
+  <p class="preview-status" role="status"></p>
+</form><dialog id="delete-dialog" aria-labelledby="delete-dialog-title"><form method="dialog">
+  <h2 id="delete-dialog-title">人物の削除を確認</h2><p>対象人物は「デヴィッド・リンチ」です。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button><a class="button quiet" href="person_detail.html">人物詳細へ</a></div>
+</form></dialog></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

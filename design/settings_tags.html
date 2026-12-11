@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>タグ管理 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/settings/tags" data-active="/settings">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen screen-narrow"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">タグ管理</span></nav><header class="screen-head">
+  <div><h1>タグ管理</h1><p class="screen-lead">種別ごとにタグの追加・名称変更・削除ができます。タグは表示例です。</p></div>
+
+</header><section class="pane " >
+  <div class="pane-head"><h2>登録済みのタグ</h2></div>
+  <div class="stack"><fieldset><legend>タグ種別</legend>
+  <div class="choice" data-choice ><button type="button" aria-pressed="true" value="movie" aria-controls="movie-tags">映画タグ</button><button type="button" aria-pressed="false" value="person" aria-controls="person-tags">人物タグ</button></div>
+</fieldset>
+  <form class="stack" data-preview="プレビュー内でタグの追加操作を確認しました。" data-feedback-scope>
+  <div class="fields"><label class="field">新しいタグ名<input value="" required placeholder="タグ名"></label>
+  <div class="form-footer"><button type="submit" class="button primary">タグを追加</button></div></div>
+  <p class="preview-status" role="status"></p>
+</form>
+  <section id="movie-tags" >
+    <div class="table-scroll" tabindex="0" role="region" aria-label="タグ一覧"><table class="data-table">
+  <thead><tr><th scope="col">タグ名</th><th scope="col">関連データ</th><th scope="col">操作</th></tr></thead>
+  <tbody><tr><td>スリラー</td><td><a class="table-link" href="tagged_movies.html">3件</a></td><td><div class="button-row"><button type="button" class="button quiet" data-open-dialog="tag-dialog">編集</button><button type="button" class="button danger" data-open-dialog="tag-delete-dialog">削除</button></div></td></tr></tbody>
+</table></div>
+  </section>
+  <section id="person-tags" hidden>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="タグ一覧"><table class="data-table">
+  <thead><tr><th scope="col">タグ名</th><th scope="col">関連データ</th><th scope="col">操作</th></tr></thead>
+  <tbody><tr><td>監督</td><td><a class="table-link" href="tagged_people.html">3件</a></td><td><div class="button-row"><button type="button" class="button quiet" data-open-dialog="tag-dialog">編集</button><button type="button" class="button danger" data-open-dialog="tag-delete-dialog">削除</button></div></td></tr></tbody>
+</table></div>
+  </section></div>
+</section><dialog id="tag-dialog" aria-labelledby="tag-dialog-title"><h2 id="tag-dialog-title">タグ名を変更</h2>
+    <form class="stack" data-preview="プレビュー内で変更を確認しました。" data-feedback-scope>
+  <label class="field">新しいタグ名<input value="" required></label><div class="button-row"><button type="submit" class="button primary">変更を保存</button></div>
+  <p class="preview-status" role="status"></p>
+</form>
+    <form method="dialog" class="dialog-actions"><button class="button quiet">閉じる</button></form>
+  </dialog><dialog id="tag-delete-dialog" aria-labelledby="tag-delete-dialog-title"><form method="dialog">
+  <h2 id="tag-delete-dialog-title">タグの削除を確認</h2><p>対象のタグと関連作品を確認してください。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button></div>
+</form></dialog></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

@@ -1,0 +1,441 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Identity.Client;
+using Moq;
+using MovieRegistry.Catalog.API.Infrastructures.Repository;
+using MovieCollector.Shared.Authorization;
+using MovieCollector.Shared.Enums;
+using MovieRegistry.Import.API.Application.Background;
+using MovieRegistry.Import.API.Application.Services;
+using MovieRegistry.Import.API.Infrastructures;
+using MovieRegistry.Import.API.Infrastructures.Repository;
+using MovieRegister.Services;
+using static MovieCollector.Shared.Authorization.AuthorizationCheckContract;
+
+namespace MovieCollector.Tests.Integration;
+
+public sealed partial class InternalCatalogTests
+{
+    private System.Security.Cryptography.RSA FixtureKey => keys.First;
+    private const string RegisterCaller = "6e6d6268-dcc4-4c65-bfe0-577ffd37981c";
+    private const string UserManagerResource = "8ab39e07-fdd8-4157-8aae-d8dd9282a6a1";
+    private const string RegisterResource = "7bddc424-8f34-4e91-a1b1-265d1ab6eef0";
+
+    /// <summary>受付と再起動の間に剥奪や障害を発生させ、ペイロードを保持して書込み前に停止する。</summary>
+    [Theory]
+    [InlineData("demotion")]
+    [InlineData("suspension")]
+    [InlineData("stale-version")]
+    [InlineData("firebase-unavailable")]
+    [InlineData("usermanager-unavailable")]
+    [InlineData("allowed")]
+    public async Task RestoredHumanImportChecksCurrentAuthorization(string state)
+    {
+        using var fixture = new HumanImportFixture(this);
+        Guid taskId;
+        using (var beforeRestart = fixture.Register())
+        using (var client = Open(beforeRestart))
+        {
+            await InitializeAsync(beforeRestart);
+            taskId = await SubmitAsync(client);
+        }
+
+        fixture.State = state;
+        using var afterRestart = fixture.Register();
+        using var after = Open(afterRestart);
+        var task = await RunWorkerAsync(afterRestart, taskId);
+        var allowed = state == "allowed";
+        Assert.Equal(allowed ? ImportTaskStatus.Completed : ImportTaskStatus.Error, task.Status);
+        Assert.Equal(allowed ? (1, 1) : (0, 0), await fixture.CatalogCountsAsync());
+        Assert.Equal(allowed ? 5 : 1, fixture.TaskChecks);
+        Assert.Equal(!allowed, await HasStoredImportPayloadAsync(afterRestart, taskId));
+        Assert.False(Directory.Exists(fixture.PayloadRoot));
+    }
+
+    /// <summary>別のホストが Ready または期限切れの処理中タスクを再開し、登録済みの映画を重複登録しません。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestoredImportSkipsExistingMovieAndReplacesExpiredLease(bool expired)
+    {
+        using var fixture = new HumanImportFixture(this);
+        Guid taskId;
+        Guid staleLease = Guid.NewGuid();
+        using (var beforeRestart = fixture.Register())
+        using (var client = Open(beforeRestart))
+        {
+            await InitializeAsync(beforeRestart);
+            var first = await SubmitAsync(client);
+            Assert.Equal(ImportTaskStatus.Completed, (await RunWorkerAsync(beforeRestart, first)).Status);
+
+            taskId = await SubmitAsync(client);
+            if (expired)
+            {
+                var repository = beforeRestart.Services.GetRequiredService<IImportTaskRepository>();
+                Assert.True(await repository.TryStartAsync(taskId, staleLease, Ct));
+                await using var db = await beforeRestart.Services.GetRequiredService<IDbContextFactory<ImportTaskDbContext>>()
+                    .CreateDbContextAsync(Ct);
+                await db.ImportTasks.Where(t => t.TaskId == taskId).ExecuteUpdateAsync(update =>
+                    update.SetProperty(t => t.ProcessingLeaseExpiresAt, DateTime.UtcNow.AddMinutes(-1)), Ct);
+            }
+        }
+
+        using var afterRestart = fixture.Register();
+        using var after = Open(afterRestart);
+        var path = $"/api/v1/tasks/{taskId:D}";
+        using var owned = await Send(after, "GET", path, null, Token(firebase: true, firebaseRole: "Writer"));
+        Assert.Equal(HttpStatusCode.OK, owned.StatusCode);
+        Assert.True(await HasStoredImportPayloadAsync(afterRestart, taskId));
+
+        var task = await RunWorkerAsync(afterRestart, taskId);
+
+        Assert.Equal(ImportTaskStatus.Completed, task.Status);
+        Assert.Equal(1, task.SkipCount);
+        Assert.Equal(0, task.SuccessCount);
+        Assert.Equal((1, 1), await fixture.CatalogCountsAsync());
+        Assert.False(await HasStoredImportPayloadAsync(afterRestart, taskId));
+        Assert.False(Directory.Exists(fixture.PayloadRoot));
+    }
+
+    /// <summary>書込みの worker 側照会直後に剥奪されても、Collector の再照会でマスタ・映画の登録を止める。</summary>
+    [Fact]
+    public async Task CollectorDeniesRevocationAfterWorkerCheck()
+    {
+        using var fixture = new HumanImportFixture(this);
+        using var register = fixture.Register();
+        using var client = Open(register);
+        await InitializeAsync(register);
+        var taskId = await SubmitAsync(client);
+        fixture.BeforeCatalogWrite = () => fixture.State = "demotion";
+
+        var task = await RunWorkerAsync(register, taskId);
+
+        Assert.Equal(ImportTaskStatus.Error, task.Status);
+        Assert.Equal((0, 0), await fixture.CatalogCountsAsync());
+        Assert.Equal(3, fixture.TaskChecks);
+        Assert.True(await HasStoredImportPayloadAsync(register, taskId));
+    }
+
+    /// <summary>カタログの読取り・書込み用トークンを取得できない場合は後続アイテムを処理せず、ペイロードを保持する。</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task CatalogTokenFailureStopsHumanImport(int taskChecksBeforeFailure)
+    {
+        using var fixture = new HumanImportFixture(this) { FailCatalogTokenAfterTaskChecks = taskChecksBeforeFailure };
+        using var register = fixture.Register();
+        using var client = Open(register);
+        await InitializeAsync(register);
+        var taskId = await SubmitAsync(client, movieCount: 2);
+
+        var task = await RunWorkerAsync(register, taskId);
+
+        Assert.Equal(ImportTaskStatus.Error, task.Status);
+        Assert.Equal((0, 0), await fixture.CatalogCountsAsync());
+        Assert.Equal(taskChecksBeforeFailure, fixture.TaskChecks);
+        Assert.Equal(1, fixture.CatalogTokenFailures);
+        Assert.True(await HasStoredImportPayloadAsync(register, taskId));
+    }
+
+    /// <summary>直接の M2M 呼出しでも、文脈省略、偽の実行権、別 actor の追加、偽 caller を拒否する。</summary>
+    [Fact]
+    public async Task DirectCatalogWritesCannotBypassHumanTaskBinding()
+    {
+        using var fixture = new HumanImportFixture(this);
+        using var register = fixture.Register();
+        using var client = Open(register);
+        await InitializeAsync(register);
+        var taskId = await SubmitAsync(client);
+        var repository = register.Services.GetRequiredService<IImportTaskRepository>();
+        var lease = Guid.NewGuid();
+        Assert.True(await repository.TryStartAsync(taskId, lease, Ct));
+        var valid = new ImportTaskContext(taskId, lease).ToString();
+
+        Assert.Equal(HttpStatusCode.Forbidden, await fixture.WriteAsync(RegisterCaller, null));
+        Assert.Equal(HttpStatusCode.Forbidden, await fixture.WriteAsync(RegisterCaller, new ImportTaskContext(taskId, Guid.NewGuid()).ToString()));
+        Assert.Equal(HttpStatusCode.BadRequest, await fixture.WriteAsync(RegisterCaller, $"{valid}.{Guid.NewGuid():D}"));
+        Assert.Equal(HttpStatusCode.BadRequest, await fixture.WriteAsync(Caller, valid));
+        Assert.Equal(HttpStatusCode.Forbidden, await fixture.WriteAsync(Guid.NewGuid().ToString("D"), valid));
+        using var fakeCallback = new HttpRequestMessage(HttpMethod.Post, ImportTaskContext.Route + "/check");
+        fakeCallback.Headers.Authorization = new("Bearer", Token(ApplicationPermissions.ImportTaskVerify, RegisterCaller, audience: RegisterResource));
+        fakeCallback.Headers.Add(ImportTaskContext.HeaderName, valid);
+        using var response = await client.SendAsync(fakeCallback, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        using var forgedActor = new HttpRequestMessage(HttpMethod.Post, ImportTaskContext.Route + "/check")
+        {
+            Content = JsonContent.Create(new { actorId = Guid.NewGuid() })
+        };
+        forgedActor.Headers.Authorization = new("Bearer", Token(ApplicationPermissions.ImportTaskVerify, Caller, audience: RegisterResource));
+        forgedActor.Headers.Add(ImportTaskContext.HeaderName, valid);
+        using var rejectedActor = await client.SendAsync(forgedActor, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, rejectedActor.StatusCode);
+        Assert.Equal(0, fixture.TaskChecks);
+
+        fixture.State = "suspension";
+        Assert.Equal(HttpStatusCode.Forbidden, await fixture.WriteAsync(RegisterCaller, valid));
+        fixture.State = "usermanager-unavailable";
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await fixture.WriteAsync(RegisterCaller, valid));
+        Assert.Equal((0, 0), await fixture.CatalogCountsAsync());
+        Assert.Equal(HttpStatusCode.Created, await fixture.WriteAsync(Caller, null));
+        Assert.Equal((0, 1), await fixture.CatalogCountsAsync());
+        Assert.Equal(2, fixture.TaskChecks);
+    }
+
+    private async Task<Guid> SubmitAsync(HttpClient client, int movieCount = 1)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/movies/import/json")
+        {
+            Content = JsonContent.Create(Enumerable.Range(596, movieCount).Select(id => new
+            {
+                title = $"認可テスト映画{id}",
+                genres = new[] { "認可テストジャンル" },
+                externalIds = new[] { new { provider = "Tmdb", externalId = $"{id}" } }
+            }))
+        };
+        request.Headers.Authorization = new("Bearer", Token(firebase: true, firebaseRole: "Writer"));
+        using var response = await client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<AcceptedImport>(Ct))!.TaskId;
+    }
+
+    private static HttpClient Open(RegisterImportFactory factory) =>
+        factory.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+    private static async Task InitializeAsync(RegisterImportFactory factory)
+    {
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ImportTaskDbContext>>().CreateDbContextAsync(Ct);
+        await db.Database.EnsureCreatedAsync(Ct);
+    }
+
+    private static async Task<bool> HasStoredImportPayloadAsync(RegisterImportFactory factory, Guid taskId)
+    {
+        await using var db = await factory.Services.GetRequiredService<IDbContextFactory<ImportTaskDbContext>>().CreateDbContextAsync(Ct);
+        return await db.Database.SqlQuery<int>($"SELECT COUNT(*) AS [Value] FROM [ImportPayloads] WHERE [TaskId] = {taskId}")
+            .SingleAsync(Ct) == 1;
+    }
+
+    private static async Task<MovieRegistry.Import.API.Domain.Entities.ImportTask> RunWorkerAsync(RegisterImportFactory factory, Guid taskId)
+    {
+        using var worker = ActivatorUtilities.CreateInstance<MovieImportBackgroundService>(factory.Services);
+        await worker.StartAsync(Ct);
+        var repository = factory.Services.GetRequiredService<IImportTaskRepository>();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (true)
+            {
+                var task = await repository.GetAsync(taskId, timeout.Token);
+                if (task is { Status: ImportTaskStatus.Completed or ImportTaskStatus.Error })
+                    return task;
+                await Task.Delay(25, timeout.Token);
+            }
+        }
+        finally
+        {
+            await worker.StopAsync(Ct);
+        }
+    }
+
+    private static void AddTarget(IDictionary<string, string?> settings, string target, string route, string caller, string audience)
+    {
+        var prefix = "M2MClients:" + target + ":";
+        settings[prefix + "BaseUrl"] = $"https://localhost{route.TrimEnd('/')}/";
+        settings[prefix + "TenantId"] = Tenant;
+        settings[prefix + "ClientId"] = caller;
+        settings[prefix + "ClientSecret"] = "fixture";
+        settings[prefix + "Scope"] = $"api://{audience}/.default";
+    }
+
+    private static void UseServiceToken(IServiceCollection services, string target, string token, Action? beforeAcquire = null)
+    {
+        var provider = new Mock<IEntraIdTokenProvider>();
+        provider.Setup(value => value.GetAccessTokenAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        {
+            beforeAcquire?.Invoke();
+            return token;
+        });
+        services.AddKeyedSingleton<IEntraIdTokenProvider>(target, provider.Object);
+    }
+
+    private sealed record AcceptedImport(Guid TaskId);
+
+    private sealed class HumanImportFixture : IDisposable
+    {
+        private readonly InternalCatalogTests _tests;
+        private readonly string _root = Directory.CreateTempSubdirectory("human-import-").FullName;
+        private readonly CatalogHost _catalog;
+        private RegisterImportFactory? _register;
+        private int _taskChecks;
+        private int _catalogTokenFailures;
+        internal string PayloadRoot => Path.Combine(_root, "payloads");
+        internal string State { get; set; } = "allowed";
+        internal int TaskChecks => _taskChecks;
+        internal int CatalogTokenFailures => _catalogTokenFailures;
+        internal int? FailCatalogTokenAfterTaskChecks { get; init; }
+        internal Action? BeforeCatalogWrite { get; set; }
+
+        internal HumanImportFixture(InternalCatalogTests tests)
+        {
+            _tests = tests;
+            _catalog = tests.CreateHost(services =>
+            {
+                UseServiceToken(services, "ImportTaskAuthorization", tests.Token(
+                    ApplicationPermissions.ImportTaskVerify, Caller, audience: RegisterResource));
+                services.AddHttpClient("ImportTaskAuthorization")
+                    .ConfigurePrimaryHttpMessageHandler(() => _register!.Server.CreateHandler());
+            }, humanImport: true);
+        }
+
+        internal RegisterImportFactory Register()
+        {
+            var checkToken = _tests.Token(ApplicationPermissions.UserAuthorizationCheck, RegisterCaller, audience: UserManagerResource);
+            return _register = new RegisterImportFactory(this, _tests.FixtureKey, services =>
+            {
+                UseServiceToken(services, "Catalog", _tests.Token(caller: RegisterCaller), () =>
+                {
+                    if (FailCatalogTokenAfterTaskChecks is { } threshold && TaskChecks >= threshold)
+                    {
+                        Interlocked.Increment(ref _catalogTokenFailures);
+                        throw new MsalServiceException("invalid_client", "テスト用のトークン取得失敗です。");
+                    }
+                });
+                services.AddHttpClient("Catalog").ConfigurePrimaryHttpMessageHandler(() =>
+                    new FixtureTransport(_catalog.Factory.Server.CreateHandler(), request =>
+                    {
+                        if (request.Method != HttpMethod.Get) BeforeCatalogWrite?.Invoke();
+                    }));
+                UseServiceToken(services, "UserAuthorization", checkToken);
+                services.AddHttpClient("UserAuthorization").ConfigurePrimaryHttpMessageHandler(() =>
+                    new CheckTaskTransport(this, checkToken));
+            });
+        }
+
+        internal async Task<(int Movies, int Genres)> CatalogCountsAsync()
+        {
+            using var scope = _catalog.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
+            return (await db.Movies.CountAsync(Ct), await db.Genres.CountAsync(Ct));
+        }
+
+        internal async Task<HttpStatusCode> WriteAsync(string caller, string? taskContext)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Prefix + "genres") { Content = JsonContent.Create("認可テスト") };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _tests.Token(caller: caller));
+            if (taskContext is not null) request.Headers.Add(ImportTaskContext.HeaderName, taskContext);
+            using var response = await _catalog.Client.SendAsync(request, Ct);
+            return response.StatusCode;
+        }
+
+        public void Dispose()
+        {
+            _catalog.Dispose();
+            Directory.Delete(_root, true);
+        }
+
+        internal sealed class CheckTaskTransport(HumanImportFixture fixture, string token) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Assert.True(request.Headers.Authorization?.Parameter == token, "Register 専用の照会資格情報が必要です。");
+                var isTask = request.RequestUri!.AbsolutePath == Route + "/check-task";
+                var allowed = true;
+                if (isTask)
+                {
+                    Interlocked.Increment(ref fixture._taskChecks);
+                    var saved = await request.Content!.ReadFromJsonAsync<TaskAuthorizationCheckRequest>(cancellationToken);
+                    Assert.NotNull(saved);
+                    Assert.Equal(Guid.Parse(Resource), saved.ActorId);
+                    Assert.Equal(1, saved.Version);
+                    Assert.Equal(ImportExecute, saved.Action);
+                    if (fixture.State == "usermanager-unavailable") throw new HttpRequestException();
+                    if (fixture.State == "firebase-unavailable") return new(HttpStatusCode.ServiceUnavailable);
+                    allowed = fixture.State == "allowed";
+                }
+                else
+                {
+                    Assert.Equal(Route + "/check", request.RequestUri.AbsolutePath);
+                    var submit = await request.Content!.ReadFromJsonAsync<AuthorizationCheckRequest>(cancellationToken);
+                    Assert.Equal(ImportSubmit, submit!.Action);
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new AuthorizationCheckDecision(allowed, allowed ? Allowed : Denied,
+                        allowed ? 1 : null, Guid.NewGuid()))
+                };
+            }
+        }
+
+        private sealed class FixtureTransport(HttpMessageHandler inner, Action<HttpRequestMessage> onSend) : DelegatingHandler(inner)
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                onSend(request);
+                return base.SendAsync(request, cancellationToken);
+            }
+        }
+
+        internal string DatabasePath => Path.Combine(_root, "register.db");
+    }
+
+    private sealed class RegisterImportFactory(HumanImportFixture fixture, System.Security.Cryptography.RSA key,
+        Action<IServiceCollection> configure) : WebApplicationFactory<MovieRegistry.Import.API.Program>
+    {
+        private static Dictionary<string, string?> Settings()
+        {
+            var settings = new Dictionary<string, string?>
+            {
+                ["Firebase:ProjectId"] = "catalog-tests",
+                ["MovieRegisterApi:UseInternalCatalog"] = "true",
+                ["ConnectionStrings:ImportTasks"] = "Server=unused;Database=fixture;Trusted_Connection=True",
+                ["Migrations:RunOnStartup"] = "false",
+                ["EntraM2M:Instance"] = "https://login.microsoftonline.com/", ["EntraM2M:TenantId"] = Tenant,
+                ["EntraM2M:ResourceClientId"] = RegisterResource, ["EntraM2M:Audience"] = RegisterResource,
+                ["EntraM2M:TokenVersion"] = "2.0", ["EntraM2M:ValidIssuer"] = Issuer, ["EntraM2M:RequiredIdtyp"] = "app",
+                ["EntraM2M:PermissionClientAllowlist:" + ApplicationPermissions.ImportTaskVerify + ":0"] = Caller,
+            };
+            AddTarget(settings, "Catalog", Prefix, RegisterCaller, Resource);
+            AddTarget(settings, "UserAuthorization", Route, RegisterCaller, UserManagerResource);
+            return settings;
+        }
+
+        protected override IHost CreateHost(IHostBuilder builder)
+        {
+            builder.ConfigureHostConfiguration(configuration => configuration.AddInMemoryCollection(Settings()));
+            return base.CreateHost(builder);
+        }
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(Settings()));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IHostedService>();
+                services.RemoveAll<ImportTaskDbContext>();
+                services.RemoveAll<DbContextOptions<ImportTaskDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<ImportTaskDbContext>>();
+                services.RemoveAll<IDbContextFactory<ImportTaskDbContext>>();
+                services.AddDbContextFactory<ImportTaskDbContext>(options =>
+                    options.UseSqlite($"Data Source={fixture.DatabasePath};Pooling=False"));
+                services.Configure<PayloadStorageOptions>(options => options.BasePath = fixture.PayloadRoot);
+                services.AddHttpClient("FirebaseSigningKeys")
+                    .ConfigurePrimaryHttpMessageHandler(() => new FirebaseKeysTransport(key));
+                services.Configure<JwtBearerOptions>(EntraM2MDefaults.AuthenticationScheme,
+                    options => options.Backchannel = new HttpClient(new MetadataTransport(key)));
+                configure(services);
+            });
+        }
+    }
+}

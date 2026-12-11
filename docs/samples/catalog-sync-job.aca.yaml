@@ -1,0 +1,38 @@
+# 適用前にプレースホルダーを検証環境の値へ置き換える。
+name: catalog-tmdb-review-score
+location: <AZURE_REGION>
+identity:
+  type: UserAssigned
+  userAssignedIdentities:
+    "<IDENTITY_RESOURCE_ID>": {}
+properties:
+  environmentId: <CONTAINER_APPS_ENVIRONMENT_RESOURCE_ID>
+  configuration:
+    triggerType: Schedule
+    replicaTimeout: 900
+    replicaRetryLimit: 0
+    scheduleTriggerConfig:
+      cronExpression: "0 1 * * *"
+      parallelism: 1
+      replicaCompletionCount: 1
+    secrets:
+      - name: catalog-sql
+        keyVaultUrl: <SQL_CONNECTION_KEY_VAULT_SECRET_URI>
+        identity: <IDENTITY_RESOURCE_ID>
+      - name: tmdb-api-key
+        keyVaultUrl: <TMDB_API_KEY_KEY_VAULT_SECRET_URI>
+        identity: <IDENTITY_RESOURCE_ID>
+  template:
+    containers:
+      - name: catalog-tmdb-review-score
+        image: ghcr.io/<owner>/<repository>/catalog-api:sha-<COMMIT_SHA>
+        command: ["dotnet", "CatalogServce.API.dll"]
+        args: ["sync", "tmdb-review-score"]
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: ConnectionStrings__DefaultConnection
+            secretRef: catalog-sql
+          - name: Tmdb__ApiKey
+            secretRef: tmdb-api-key

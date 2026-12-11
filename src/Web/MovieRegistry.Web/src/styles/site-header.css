@@ -1,0 +1,235 @@
+.site-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.site-header-inner,
+.site-header-tools,
+.site-navigation {
+  display: flex;
+  align-items: center;
+}
+
+.site-header-inner {
+  min-height: calc(var(--header-height) - 1px);
+  gap: clamp(10px, 2vw, 28px);
+}
+
+.site-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 1.12rem;
+  font-weight: 750;
+  letter-spacing: -.025em;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.site-brand-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 35px;
+  height: 35px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.site-navigation {
+  gap: clamp(9px, 1.35vw, 21px);
+}
+
+.site-navigation a {
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: .8rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.site-navigation a:hover,
+.site-navigation a[aria-current],
+.site-header-tools [aria-current] {
+  color: var(--accent);
+}
+
+.site-header-tools {
+  flex: none;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.site-header .site-menu-button,
+.site-header .site-search-button {
+  display: none;
+}
+
+.site-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding-inline: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.site-search:focus-within {
+  border-color: var(--accent);
+}
+
+.site-search button,
+.site-search input {
+  color: var(--quiet);
+  background: transparent;
+  border: 0;
+}
+
+.site-search button {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.site-search button > span {
+  font-size: 20px;
+}
+
+.site-search input {
+  width: clamp(105px, 11vw, 155px);
+  padding: 4px 0;
+  font: inherit;
+  font-size: .82rem;
+}
+
+.site-search input::placeholder {
+  color: var(--muted);
+}
+
+.site-account {
+  position: relative;
+}
+
+.site-account-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 7px;
+}
+
+.site-account-menu {
+  position: absolute;
+  inset: calc(100% + 8px) 0 auto auto;
+  width: min(180px, calc(100vw - 2 * var(--page-gutter)));
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #0007;
+}
+
+.site-account-menu :is(a, button) {
+  display: block;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: .84rem;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-account-menu :is(a, button):hover {
+  background: var(--surface-strong);
+}
+
+.site-account-menu button {
+  color: var(--danger);
+}
+
+@media (max-width: 950px) {
+  .site-header .site-menu-button {
+    display: inline-flex;
+  }
+
+  .site-navigation {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    max-height: calc(100dvh - var(--header-height));
+    overflow: auto;
+    padding: 8px var(--page-gutter);
+    border-block: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: 0 8px 24px #0007;
+  }
+
+  .site-navigation[data-open="true"] {
+    display: grid;
+    gap: 3px;
+  }
+
+  .site-navigation a {
+    padding: 9px;
+    border-radius: 6px;
+  }
+
+  .site-navigation a[aria-current],
+  .site-navigation a:hover {
+    background: var(--surface-strong);
+  }
+}
+
+@media (max-width: 560px) {
+  .site-search,
+  .site-brand-symbol {
+    display: none;
+  }
+
+  .site-header .site-search-button {
+    display: inline-flex;
+  }
+
+  .site-search[data-open="true"] {
+    display: flex;
+    position: absolute;
+    inset: calc(100% + 7px) var(--page-gutter) auto;
+    padding: 7px;
+    box-shadow: 0 8px 24px #0007;
+  }
+
+  .site-search input {
+    width: 100%;
+  }
+
+  .site-brand {
+    font-size: 1rem;
+  }
+}
+
+.site-announcements {
+  position: relative;
+}
+
+.site-announcements-dot {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}

@@ -1,0 +1,81 @@
+import { Navigate, useLocation } from 'react-router-dom'
+import type { PropsWithChildren } from 'react'
+import { useAuth } from '../../auth/AuthProvider'
+import { ADMIN_ROLES, READER_ROLES, WRITER_ROLES, hasAnyRole } from '../../auth/roles'
+import { useUserProfile } from '../../contexts/UserProfileContext'
+import { ForbiddenPanel, ProfileAccessNotice } from './ProfileAccessNotice'
+import { safeReturnPath } from './returnPath'
+
+export const RequireAuth = ({ children }: PropsWithChildren) => {
+  const { isAuthenticated, isLoading } = useAuth()
+  const location = useLocation()
+
+  if (isLoading) {
+    return null
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: safeReturnPath(location.pathname) }} />
+  }
+
+  return <>{children}</>
+}
+
+export const RedirectIfAuth = ({ children }: PropsWithChildren) => {
+  const { isAuthenticated, isLoading } = useAuth()
+
+  if (isLoading) {
+    return null
+  }
+
+  return isAuthenticated ? null : <>{children}</>
+}
+
+/** 指定したロールのいずれかを保持する場合のみ children を表示するガード */
+const RequireRole = ({ allowed, current = false, children }: PropsWithChildren<{
+  allowed: readonly string[]
+  current?: boolean
+}>) => {
+  const { roles, isLoading, appUserId, claimsVersion } = useAuth()
+  const { user, status } = useUserProfile()
+
+  if (isLoading) {
+    return null
+  }
+
+  if (roles.length === 0) {
+    return <Navigate to="/registration-pending" replace />
+  }
+
+  if (!hasAnyRole(roles, allowed)) {
+    return <ForbiddenPanel />
+  }
+
+  if (current) {
+    if (status === 'missing') return <Navigate to="/invite/accept" replace />
+    if (status !== 'ready') return <ProfileAccessNotice />
+    if (user?.userId.toLowerCase() !== appUserId?.toLowerCase() ||
+        user?.status !== 'Active' || !hasAnyRole(user.role ? [user.role] : [], allowed) ||
+        user.claimsSync?.status !== 'Synced' ||
+        user.claimsSync.desiredVersion !== claimsVersion || user.claimsSync.syncedVersion !== claimsVersion) {
+      return <ForbiddenPanel />
+    }
+  }
+
+  return <>{children}</>
+}
+
+/** 参照権限（User / Writer / Admin）を要求するガード */
+export const RequireReader = ({ children }: PropsWithChildren) => (
+  <RequireRole allowed={READER_ROLES}>{children}</RequireRole>
+)
+
+/** 編集権限（Writer / Admin）を要求するガード */
+export const RequireWriter = ({ children }: PropsWithChildren) => (
+  <RequireRole allowed={WRITER_ROLES} current>{children}</RequireRole>
+)
+
+/** 管理者権限（Admin）を要求するガード */
+export const RequireAdmin = ({ children }: PropsWithChildren) => (
+  <RequireRole allowed={ADMIN_ROLES} current>{children}</RequireRole>
+)

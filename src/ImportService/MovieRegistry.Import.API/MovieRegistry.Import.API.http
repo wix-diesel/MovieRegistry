@@ -1,0 +1,6 @@
+@MovieRegistry.Import.API_HostAddress = http://localhost:5198
+
+GET {{MovieRegistry.Import.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

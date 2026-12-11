@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <Sdk Name="Aspire.AppHost.Sdk" Version="9.3.1" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>47137425-2290-44f9-a2c6-87fade4b12d1</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <!-- Aspire が使用するホスティング・テレメトリ依存のバージョンを維持する。 -->
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CatalogServce.API\CatalogServce.API.csproj" />
+    <ProjectReference Include="..\..\ImportService\MovieRegistry.Import.API\MovieRegistry.Import.API.csproj" />
+    <ProjectReference Include="..\..\UserManager\UserManager.API\UserManager.API.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,184 @@
+using System.Threading.RateLimiting;
+using Azure.Storage.Blobs;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using UserManager.API.Application.Interfaces;
+using UserManager.API.Application.Mappers;
+using UserManager.API.Application.Services;
+using UserManager.API.Cli;
+using UserManager.API.Infrastructure.Authorization;
+using UserManager.API.Infrastructure.Firebase;
+using UserManager.API.Infrastructure.Storage;
+using UserManager.API.Infrastructures.Repository;
+
+namespace UserManager.API;
+
+public class Program
+{
+    /// <summary>HTTP API または一回限りの Claims 同期を実行する。</summary>
+    public static async Task<int> Main(string[] args)
+    {
+        if (args is [ClaimsSyncJob.Command, ..])
+            return await ClaimsSyncJob.RunAsync(args[1..]);
+
+        var builder = WebApplication.CreateBuilder(args);
+        builder.AddServiceDefaults();
+
+        builder.Services.AddFirebaseUserAdmin(builder.Configuration, builder.Environment);
+        var firebaseAdminEnabled = builder.Configuration.GetValue<bool>("FirebaseAdmin:Enabled");
+        var invitationRegistrationEnabled = builder.Configuration.GetValue<bool>("InvitationRegistration:Enabled");
+        if (invitationRegistrationEnabled && !firebaseAdminEnabled)
+            throw new InvalidOperationException("招待申請には Firebase 管理の有効化が必要です。");
+        var invitationApprovalEnabled = invitationRegistrationEnabled &&
+            builder.Configuration.GetValue<bool>("InvitationApproval:Enabled");
+        builder.Services.AddControllers().UseAdminUsersMode(firebaseAdminEnabled, invitationRegistrationEnabled,
+                invitationApprovalEnabled)
+            .AddInternalAuthorization(builder.Configuration);
+
+        builder.Services.AddOpenApi();
+        builder.Services.AddOpenApiDocumentWithBearer("UserManager API");
+
+        // CORS設定をappsettingsから読み込み登録
+        builder.Services.AddConfiguredCors(builder.Configuration);
+
+        RegisterServices(builder, firebaseAdminEnabled);
+        if (invitationRegistrationEnabled)
+            AddInvitationRegistration(builder.Services);
+
+        if (invitationApprovalEnabled)
+            builder.Services.AddScoped<InvitationApprovalService>();
+
+        var app = builder.Build();
+
+        // 開発・検証環境に限り設定に従って移行する。
+        if (ShouldRunMigrations(app.Configuration, app.Environment))
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
+            db.Database.Migrate();
+        }
+
+        app.MapDefaultEndpoints();
+        // ACA のプローブはプロセスの応答だけを確認する。
+        if (!app.Environment.IsDevelopment())
+        {
+            app.MapHealthChecks("/alive", new HealthCheckOptions
+            {
+                Predicate = check => check.Tags.Contains("live")
+            }).AllowAnonymous();
+        }
+
+        if (app.Environment.IsDevelopment())
+        {
+            app.UseSwaggerUiWithRootRedirect();
+        }
+
+        app.UseHttpsRedirection();
+        app.UseCors();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        if (invitationRegistrationEnabled)
+            app.UseRateLimiter();
+        app.MapControllers();
+
+        await app.RunAsync();
+        return 0;
+    }
+
+    internal static bool ShouldRunMigrations(IConfiguration configuration, IHostEnvironment environment)
+    {
+        var enabled = configuration.GetValue("Migrations:RunOnStartup", false);
+        if (enabled && !environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
+            throw new InvalidOperationException("本番環境では起動時のDB Migrationを実行できません。明示的な保守工程で適用してください。");
+        return enabled;
+    }
+
+    internal static string? ConfigureSqlConnectionPool(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
+        var builder = new SqlConnectionStringBuilder(connectionString);
+        if (!builder.ShouldSerialize("Max Pool Size"))
+            builder.MaxPoolSize = Math.Max(10, builder.MinPoolSize);
+        return builder.ConnectionString;
+    }
+
+    private static void AddInvitationRegistration(IServiceCollection services)
+    {
+        services.AddScoped<InvitationActivationService>();
+        services.AddScoped<InvitationRegistrationService>();
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("InvitationRegistration", context =>
+            {
+                var issuer = context.User.FindFirst("iss")?.Value;
+                var uid = context.User.FindFirst("sub")?.Value;
+                var endpoint = context.GetEndpoint()?.DisplayName;
+                return RateLimitPartition.GetFixedWindowLimiter((issuer, uid, endpoint), _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                });
+            });
+            options.OnRejected = async (rejected, ct) =>
+            {
+                var context = rejected.HttpContext;
+                context.Response.Headers.CacheControl = "no-store";
+                if (rejected.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                    context.Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString(
+                        System.Globalization.CultureInfo.InvariantCulture);
+                await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests,
+                    extensions: new Dictionary<string, object?>
+                    {
+                        ["code"] = "invitation_rate_limited",
+                        ["traceId"] = context.TraceIdentifier
+                    }).ExecuteAsync(context);
+            };
+        });
+    }
+
+    private static void RegisterServices(WebApplicationBuilder builder, bool firebaseAdminEnabled)
+    {
+        builder.Services.AddFirebaseCurrentAuthorization(builder.Configuration);
+        if (firebaseAdminEnabled)
+        {
+            builder.Services.AddScoped<FirebaseAdminUserService>();
+            builder.Services.AddScoped<FirebaseAdminInvitationService>();
+            builder.Services.AddOptions<AdminInvitationOptions>()
+                .BindConfiguration("AdminInvitations")
+                .Validate(options => options.DefaultExpiresInHours > 0 && options.HasValidOrigin(),
+                    "招待の既定期限または公開オリジンが不正です。")
+                .ValidateOnStart();
+        }
+
+        AddDatabase(builder.Services, builder.Configuration);
+
+        builder.Services.AddScoped<IUserRepository, UserRepository>();
+        builder.Services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();
+        builder.Services.AddScoped<IUserInvitationRepository, UserInvitationRepository>();
+        builder.Services.AddScoped<UserManagementUnitOfWork>();
+        builder.Services.AddScoped<IUserManagementUnitOfWork>(sp => sp.GetRequiredService<UserManagementUnitOfWork>());
+        builder.Services.AddScoped<IUserService, UserService>();
+        builder.Services.AddScoped<UserMapper>();
+
+        builder.Services.AddScoped<IUserAuditLogRepository, UserAuditLogRepository>();
+        builder.Services.AddScoped<AdminUserMapper>();
+
+        var blobConnStr = builder.Configuration["BlobStorage:ConnectionString"];
+        var containerName = builder.Configuration["BlobStorage:ContainerName"] ?? "thumbnails";
+        // Azurite との互換性のため、サポート済みの最新安定バージョンを明示指定する
+        var blobOptions = new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04);
+        builder.Services.AddSingleton(new BlobServiceClient(blobConnStr, blobOptions));
+        builder.Services.AddScoped<IThumbnailStorageService>(sp =>
+            new AzureThumbnailStorageService(sp.GetRequiredService<BlobServiceClient>(), containerName));
+    }
+
+    internal static void AddDatabase(IServiceCollection services, IConfiguration configuration)
+    {
+        var connectionString = ConfigureSqlConnectionPool(configuration.GetConnectionString("DefaultConnection"));
+        services.AddDbContext<UserDbContext>(options => options.UseSqlServer(connectionString));
+        services.AddScoped<IClaimsSyncStateRepository, ClaimsSyncStateRepository>();
+    }
+}
+

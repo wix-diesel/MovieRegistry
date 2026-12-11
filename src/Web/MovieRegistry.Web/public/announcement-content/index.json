@@ -1,0 +1,28 @@
+[
+  {
+    "id": "2026-12-06-001",
+    "title": "映画検索機能を改善しました",
+    "publishedAt": "2026-12-06T09:00:00+09:00",
+    "category": "feature",
+    "important": false,
+    "summary": "検索結果を確認しやすくしました。",
+    "file": "articles/2026-12-06-001.md"
+  },
+  {
+    "id": "2026-12-01-001",
+    "title": "システムメンテナンスのお知らせ",
+    "publishedAt": "2026-12-01T09:00:00+09:00",
+    "category": "maintenance",
+    "important": true,
+    "summary": "システムメンテナンスを実施します。",
+    "file": "articles/2026-12-01-001.md"
+  },
+  {
+    "id": "2026-11-25-001",
+    "title": "コレクション表示の不具合を修正しました",
+    "publishedAt": "2026-11-25T09:00:00+09:00",
+    "category": "bugfix",
+    "important": false,
+    "file": "articles/2026-11-25-001.md"
+  }
+]

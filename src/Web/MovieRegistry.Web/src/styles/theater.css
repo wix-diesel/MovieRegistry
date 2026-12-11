@@ -1,0 +1,269 @@
+.theater-width {
+  width: min(100% - 2 * var(--page-gutter), var(--content-width));
+  margin-inline: auto;
+}
+
+.theater-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.theater-page > main {
+  flex: 1;
+  min-width: 0;
+  padding-top: var(--header-height);
+}
+
+.theater-page :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+.site-header :is(a, button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.theater-skip-link {
+  position: fixed;
+  top: 8px;
+  left: var(--page-gutter);
+  z-index: 51;
+  transform: translateY(calc(-100% - 16px));
+}
+
+.theater-skip-link:focus {
+  transform: none;
+}
+
+.theater-icon-button,
+.theater-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: .83rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.theater-icon-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--quiet);
+  background: transparent;
+}
+
+.theater-button {
+  min-height: 40px;
+}
+
+.theater-icon-button:hover:not(:disabled),
+.theater-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.theater-button-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.theater-button-primary:hover:not(:disabled) {
+  filter: brightness(1.10);
+}
+
+.theater-button[aria-pressed="true"] {
+  background: var(--surface-strong);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.theater-button:disabled,
+.theater-icon-button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.theater-button .material-symbols-outlined,
+.theater-icon-button .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.theater-title {
+  margin: 0;
+  font-size: clamp(1.9rem, 5vw, 4.25rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.theater-panel {
+  min-width: 0;
+  padding: clamp(13px, 2vw, 23px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+:where(.theater-page) h2,
+.theater-page .tile-scroller-header-title h2 {
+  margin: 0;
+  font-size: clamp(1.1rem, 2.1vw, 1.6rem);
+  font-weight: 730;
+  line-height: 1.35;
+  letter-spacing: -.025em;
+}
+
+.theater-section-link {
+  color: var(--accent);
+  font-size: .82rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.theater-section-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.catalog-tile {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.catalog-tile-poster {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  aspect-ratio: var(--poster-ratio);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) - 3px);
+  background: var(--surface-strong);
+  color: var(--muted);
+}
+
+.catalog-tile-poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.movie-poster img {
+  object-fit: contain;
+}
+
+.catalog-tile-poster > .material-symbols-outlined {
+  font-size: clamp(1.65rem, 4vw, 2.4rem);
+}
+
+.catalog-tile:hover h3 {
+  color: var(--accent);
+}
+
+.catalog-tile:hover .catalog-tile-poster {
+  border-color: var(--accent);
+}
+
+.catalog-tile h3 {
+  margin: 3px 0 0;
+  font-size: .91rem;
+  line-height: 1.4;
+}
+
+.catalog-tile p {
+  margin: 0;
+  font-size: .78rem;
+  color: var(--muted);
+}
+
+.theater-page .tile-scroller {
+  margin: 0;
+  min-width: 0;
+}
+
+.theater-page .tile-scroller-header {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+
+.theater-page .tile-scroller-header-actions,
+.theater-page .tile-scroller-nav {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.theater-page .tile-scroller-button {
+  border-color: var(--line);
+  color: var(--quiet);
+  border-radius: 8px;
+  padding: 5px;
+}
+
+.theater-page .tile-scroller-button:hover:not(:disabled) {
+  background: var(--surface-strong);
+}
+
+.theater-page .tile-scroller-button .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.theater-page .tile-scroller-container {
+  gap: 14px;
+  margin: 0 -4px;
+  padding: 4px 4px 12px;
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+  scroll-padding-inline: 4px;
+  will-change: auto;
+}
+
+.theater-page .tile-scroller-container:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.theater-page :is(.tile-scroller-loading, .tile-scroller-empty, .tile-scroller-error) {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+.theater-page .tile-scroller-error {
+  color: var(--danger);
+}
+
+.site-footer {
+  margin-top: clamp(36px, 6vw, 72px);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.site-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-block: 24px;
+  color: var(--text);
+}

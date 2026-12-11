@@ -1,0 +1,113 @@
+.ownership-import-section,
+.ownership-import-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.ownership-import-section + .ownership-import-section {
+  margin-top: 16px;
+}
+
+.ownership-import h2,
+.ownership-import p {
+  margin: 0;
+}
+
+.ownership-import .collection-heading p {
+  margin-top: 8px;
+}
+
+.ownership-import textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.ownership-import-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ownership-import-summary {
+  font-weight: 600;
+}
+
+.ownership-import-table-wrap {
+  max-height: 36rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ownership-import-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+.ownership-import-table th,
+.ownership-import-table td {
+  padding: 9px clamp(6px, 1.5vw, 12px);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.ownership-import-table th {
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.ownership-import-table th:first-child {
+  width: 3.5rem;
+}
+
+.ownership-import-table th:last-child {
+  width: 32%;
+}
+
+.ownership-import-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ownership-import-table a {
+  color: var(--accent);
+}
+
+.ownership-import-table small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.ownership-import-table input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ownership-status-Added,
+.ownership-status-AlreadyOwned {
+  color: #a1e0c6;
+  border-color: #35584e;
+  background: #172c29;
+}
+
+.ownership-status-NotFound,
+.ownership-status-Duplicate {
+  color: #f6d99b;
+  border-color: #594b34;
+  background: #30291c;
+}
+
+.ownership-status-Invalid,
+.ownership-status-Ambiguous {
+  color: #ffb4c5;
+  border-color: #633d4c;
+  background: #32202b;
+}

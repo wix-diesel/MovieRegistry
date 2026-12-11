@@ -1,0 +1,35 @@
+.user-profile-columns {
+  align-items: start;
+}
+
+@media (min-width: 621px) {
+  .user-profile-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(235px, .55fr);
+  }
+}
+
+.user-profile-portrait {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-strong);
+  color: var(--muted);
+}
+
+.user-profile-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.user-profile-portrait .material-symbols-outlined {
+  font-size: 36px;
+}
+
+.user-profile-actions {
+  justify-content: flex-end;
+}

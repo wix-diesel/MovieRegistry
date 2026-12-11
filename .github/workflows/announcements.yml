@@ -1,0 +1,102 @@
+name: Announcements
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'announcements/**'
+      - '.github/workflows/announcements.yml'
+      - '.github/scripts/validate-announcements.mjs'
+      - '.github/scripts/publish-announcements.sh'
+      - 'src/MovieRegistry.Web/src/announcements/indexData.ts'
+  push:
+    branches: [main]
+    paths:
+      - 'announcements/**'
+  workflow_dispatch:
+    inputs:
+      destination:
+        description: 配信先
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - run: node .github/scripts/validate-announcements.mjs
+
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.destination == 'prod' && 'announcements-prod' || 'announcements-dev' }}
+    concurrency:
+      group: announcements-${{ github.event_name == 'workflow_dispatch' && inputs.destination == 'prod' && 'prod' || 'dev' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - name: Validate content and check publishing configuration
+        id: content
+        env:
+          ANNOUNCEMENTS_AZURE_CLIENT_ID: ${{ vars.ANNOUNCEMENTS_AZURE_CLIENT_ID }}
+          ANNOUNCEMENTS_AZURE_TENANT_ID: ${{ vars.ANNOUNCEMENTS_AZURE_TENANT_ID }}
+          ANNOUNCEMENTS_AZURE_SUBSCRIPTION_ID: ${{ vars.ANNOUNCEMENTS_AZURE_SUBSCRIPTION_ID }}
+          ANNOUNCEMENTS_STORAGE_ACCOUNT: ${{ vars.ANNOUNCEMENTS_STORAGE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/main
+          if [[ "$(git rev-parse HEAD:announcements)" != "$(git rev-parse FETCH_HEAD:announcements)" ]]; then
+            echo '::notice::main に新しい原稿があるため配信を省略します。'
+            exit 0
+          fi
+          node .github/scripts/validate-announcements.mjs > "$RUNNER_TEMP/announcement-files"
+
+          required=(
+            ANNOUNCEMENTS_AZURE_CLIENT_ID
+            ANNOUNCEMENTS_AZURE_TENANT_ID
+            ANNOUNCEMENTS_AZURE_SUBSCRIPTION_ID
+            ANNOUNCEMENTS_STORAGE_ACCOUNT
+          )
+          missing=()
+          for name in "${required[@]}"; do
+            if [[ -z "${!name-}" ]]; then
+              missing+=("$name")
+            fi
+          done
+
+          if [[ "$GITHUB_EVENT_NAME" == push && ${#missing[@]} -eq ${#required[@]} ]]; then
+            echo '::warning::announcements-dev の配信設定が未登録のため、DEV への自動配信を省略します。'
+            exit 0
+          fi
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::配信先の GitHub Environment に変数を設定してください: ${missing[*]}"
+            exit 1
+          fi
+
+          echo 'publish=true' >> "$GITHUB_OUTPUT"
+      - uses: azure/login@v2
+        if: steps.content.outputs.publish == 'true'
+        with:
+          client-id: ${{ vars.ANNOUNCEMENTS_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.ANNOUNCEMENTS_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.ANNOUNCEMENTS_AZURE_SUBSCRIPTION_ID }}
+      - name: Upload content and then the index
+        if: steps.content.outputs.publish == 'true'
+        env:
+          AZURE_STORAGE_ACCOUNT: ${{ vars.ANNOUNCEMENTS_STORAGE_ACCOUNT }}
+        run: bash .github/scripts/publish-announcements.sh "$RUNNER_TEMP/announcement-files"

@@ -1,0 +1,41 @@
+version: 2
+updates:
+  # NuGet パッケージの更新
+  - package-ecosystem: "nuget"
+    directory: "/src"
+    schedule:
+      interval: "weekly"
+    groups:
+      # minor/patch はまとめて1つのPRを作成
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # major は個別PRとなる（groupsに含まれないため自動的に1つずつ作成）
+
+  # フロントエンド pnpm パッケージの更新
+  - package-ecosystem: "npm"
+    directory: "/src/MovieRegistry.Web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      # minor/patch はまとめて1つのPRを作成
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # major は個別PRとなる（groupsに含まれないため自動的に1つずつ作成）
+
+  # GitHub Actions の更新
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      # minor/patch はまとめて1つのPRを作成
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # major は個別PRとなる（groupsに含まれないため自動的に1つずつ作成）

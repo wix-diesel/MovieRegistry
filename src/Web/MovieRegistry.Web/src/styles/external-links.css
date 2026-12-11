@@ -1,0 +1,114 @@
+/* 外部サービスリンクの共通スタイル。映画詳細・人物詳細で共有する */
+
+.external-link-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.external-link-actions .external-link-icon {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.external-link-actions .external-link-icon .icon-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--surface-strong);
+}
+
+.external-link-actions .external-link-icon .icon-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.external-link-actions .external-link-icon:hover {
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.external-link-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.external-link-rows .theater-button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: start;
+  gap: 10px;
+  padding: 7px 11px;
+}
+
+.external-link-rows .material-symbols-outlined {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--quiet);
+}
+
+.external-wikipedia-mark {
+  display: flex;
+  align-items: start;
+  gap: 2px;
+  flex: none;
+  line-height: 1;
+}
+
+.external-wikipedia-mark img {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  background: #fff;
+}
+
+.external-wikipedia-mark sup {
+  font-size: 20px;
+}
+
+.external-link-icon.wikipedia .icon-mark {
+  background: #f8f9fa;
+  color: #202122;
+  border-color: rgba(162, 169, 177, 0.9);
+}
+
+.external-link-icon.allcinema .icon-mark {
+  background: #1f6feb;
+  color: #fff;
+}
+
+.external-link-icon.allmovie .icon-mark {
+  background: #6d28d9;
+  color: #fff;
+}
+
+.external-link-icon.rottentomatoes .icon-mark {
+  background: #fa320a;
+  color: #fff;
+}
+
+.external-link-icon.metacritic .icon-mark {
+  background: #ffcc33;
+  color: #111;
+}

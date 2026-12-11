@@ -1,0 +1,241 @@
+.theater-page > .settings-main {
+  display: grid;
+  align-content: start;
+  gap: clamp(14px, 2.5vw, 26px);
+  padding-top: calc(var(--header-height) + clamp(18px, 3vw, 36px));
+  overflow-wrap: anywhere;
+}
+
+.settings-main--narrow {
+  max-width: 960px;
+}
+
+.settings-heading,
+.settings-panel-heading,
+.settings-actions,
+.settings-breadcrumbs,
+.settings-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.settings-heading,
+.settings-panel-heading,
+.settings-pagination {
+  justify-content: space-between;
+}
+
+.settings-heading {
+  align-items: flex-end;
+}
+
+.settings-heading .theater-title {
+  font-size: clamp(1.8rem, 4vw, 3rem);
+}
+
+.settings-breadcrumbs,
+.settings-help {
+  color: var(--muted);
+  font-size: .86rem;
+}
+
+.settings-breadcrumbs > * + *::before {
+  content: '›';
+  margin-inline-end: 10px;
+  color: var(--muted);
+}
+
+.settings-main p {
+  margin: 0;
+}
+
+.settings-heading .settings-help {
+  margin-top: 8px;
+}
+
+.settings-stack,
+.settings-field,
+.settings-grid,
+.settings-columns {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+
+.settings-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+.settings-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-field {
+  gap: 6px;
+}
+
+.settings-card {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-align: start;
+  background: var(--surface-strong);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-card:hover {
+  border-color: var(--accent);
+}
+
+.settings-card .material-symbols-outlined {
+  color: var(--accent);
+}
+
+.settings-main :is(label, legend),
+.tag-dialog label {
+  color: var(--quiet);
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+.settings-main fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.settings-main :is(input:not([type="radio"]), textarea),
+.tag-dialog input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.settings-main input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.settings-main textarea {
+  resize: vertical;
+}
+
+.settings-main input::file-selector-button {
+  margin-inline-end: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  background: var(--surface-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-main .settings-notice,
+.tag-dialog .settings-notice {
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.settings-error,
+.theater-button.settings-error,
+.settings-notice.settings-error {
+  color: var(--danger);
+}
+
+.settings-success,
+.settings-notice.settings-success {
+  color: #9ee2b7;
+}
+
+.settings-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  scrollbar-color: var(--muted) var(--bg);
+}
+
+.settings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .86rem;
+  text-align: start;
+}
+
+.settings-table :is(th, td) {
+  padding: 10px;
+  text-align: start;
+}
+
+.settings-table th {
+  background: var(--bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.settings-table td {
+  border-top: 1px solid var(--line);
+}
+
+.settings-table .settings-actions {
+  flex-wrap: nowrap;
+}
+
+.settings-table .theater-button {
+  white-space: nowrap;
+}
+
+.settings-film {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-film-poster {
+  width: 38px;
+  flex: none;
+}
+
+.settings-film-poster > .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.settings-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-strong);
+  font-size: .78rem;
+}
+
+.settings-chip .material-symbols-outlined {
+  font-size: 16px;
+}
+
+@media (max-width: 620px) {
+  .settings-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

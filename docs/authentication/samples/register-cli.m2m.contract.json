@@ -1,0 +1,13 @@
+{
+  "M2MClients": {
+    "Catalog": {
+      "BaseUrl": "https://collector.staging.example.invalid/internal/v1/catalog/",
+      "Instance": "https://login.microsoftonline.com/",
+      "TenantId": "<M2M_TENANT_ID>",
+      "ClientId": "<CLI_CALLER_CLIENT_ID>",
+      "ClientSecret": "",
+      "Scope": "<COLLECTOR_APP_ID_URI>/.default",
+      "Enabled": true
+    }
+  }
+}

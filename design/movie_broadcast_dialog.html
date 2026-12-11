@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>放送予定を登録 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-active="/movies">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen modal-screen"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="movies.html">映画</a><span data-icon="right" aria-hidden="true"></span><a href="movie_detail.html">ブルーベルベット</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">放送予定を登録</span></nav><section class="pane " >
+  <div class="pane-head"><h1>放送予定を登録</h1></div>
+  <form class="stack" data-preview="プレビュー内で放送予定の入力内容を確認しました。" data-feedback-scope>
+  <p class="screen-lead">ブルーベルベットの放送予定</p><div class="fields"><label class="field">放送種別<select ><option value="BS">BS</option><option value="CS">CS</option></select></label>
+  <label class="field">チャンネル名<input value="" required maxlength="100"></label>
+  <label class="field">チャンネル番号<input value="" placeholder="例 193ch"></label>
+  <label class="field">音声・字幕<select ><option value="未確認">未確認</option><option value="字幕">字幕</option><option value="吹替">吹替</option><option value="原語">原語</option></select></label>
+  <label class="field">開始日時（日本時間）<input value="" required type="datetime-local"></label>
+  <label class="field">終了日時（日本時間）<input value="" required type="datetime-local"></label>
+  <label class="field">料金<select ><option value="未確認">未確認</option><option value="有料">有料</option><option value="無料">無料</option></select></label>
+  <label class="field">画質<input value="" placeholder="例 HD、4K"></label>
+  <label class="field full-field">番組ページURL<input value="" type="url" placeholder="https://…" maxlength="2048"></label></div><div class="form-footer"><a class="button quiet" href="movie_detail.html#watch-options">キャンセル</a><button type="submit" class="button primary">保存</button></div>
+  <p class="preview-status" role="status"></p>
+</form>
+</section></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

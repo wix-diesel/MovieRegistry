@@ -1,0 +1,94 @@
+# 既存ACA/SQL/Blob/GHCR/Key Vaultを再利用する未適用サンプル。Secret値を含めない。
+# Managed IdentityとKey Vaultがない場合は既存ACA secret参照に変更し、追加購入しない。
+name: <EXISTING_USERMANAGER_CONTAINER_APP_NAME>
+location: <AZURE_REGION>
+identity:
+  type: UserAssigned
+  userAssignedIdentities:
+    "<EXISTING_IDENTITY_RESOURCE_ID>": {}
+properties:
+  environmentId: <EXISTING_CONTAINER_APPS_ENVIRONMENT_RESOURCE_ID>
+  workloadProfileName: Consumption
+  configuration:
+    activeRevisionsMode: Single
+    ingress:
+      external: false
+      targetPort: 8080
+      transport: auto
+      allowInsecure: false
+    registries:
+      - server: ghcr.io
+        username: <EXISTING_GHCR_READ_USER>
+        passwordSecretRef: ghcr-read
+    secrets:
+      - name: ghcr-read
+        keyVaultUrl: <EXISTING_GHCR_READ_SECRET_URI>
+        identity: <EXISTING_IDENTITY_RESOURCE_ID>
+      - name: usermanager-sql
+        keyVaultUrl: <EXISTING_SQL_CONNECTION_SECRET_URI>
+        identity: <EXISTING_IDENTITY_RESOURCE_ID>
+      - name: usermanager-blob
+        keyVaultUrl: <EXISTING_BLOB_CONNECTION_SECRET_URI>
+        identity: <EXISTING_IDENTITY_RESOURCE_ID>
+  template:
+    revisionSuffix: <UNIQUE_NON_SECRET_REVISION_SUFFIX>
+    containers:
+      - name: usermanager-api
+        image: ghcr.io/<owner>/<repository>/usermanager-api:sha-<REVIEWED_COMMIT_SHA>
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+        env:
+          - name: ASPNETCORE_ENVIRONMENT
+            value: Production
+          - name: ASPNETCORE_HTTP_PORTS
+            value: "8080"
+          - name: Migrations__RunOnStartup
+            value: "false"
+          - name: Firebase__ProjectId
+            value: <FIREBASE_PROJECT_ID>
+          - name: FirebaseAdmin__Enabled
+            value: "false"
+          - name: InvitationRegistration__Enabled
+            value: "false"
+          - name: InternalAuthorization__Enabled
+            value: "false"
+          - name: ConnectionStrings__DefaultConnection
+            secretRef: usermanager-sql
+          - name: BlobStorage__ConnectionString
+            secretRef: usermanager-blob
+          - name: BlobStorage__ContainerName
+            value: <EXISTING_USERMANAGER_BLOB_CONTAINER>
+        probes:
+          - type: Startup
+            httpGet:
+              path: /alive
+              port: 8080
+              scheme: HTTP
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 15
+          - type: Liveness
+            httpGet:
+              path: /alive
+              port: 8080
+              scheme: HTTP
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          - type: Readiness
+            httpGet:
+              path: /alive
+              port: 8080
+              scheme: HTTP
+            periodSeconds: 2
+            timeoutSeconds: 1
+            failureThreshold: 3
+    scale:
+      minReplicas: 0
+      maxReplicas: 1
+      rules:
+        - name: http
+          http:
+            metadata:
+              concurrentRequests: "10"

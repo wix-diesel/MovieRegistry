@@ -1,0 +1,478 @@
+.movies-page-shell {
+  min-height: 100vh;
+  background: #131313;
+  color: #e2e2e2;
+}
+
+.movies-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid #4f4633;
+  background: #131313;
+}
+
+.movies-topbar-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  min-height: 80px;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.movies-brand-area {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.movies-brand {
+  color: #ffd165;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.movies-navlinks {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.movies-navlinks a {
+  text-decoration: none;
+  color: #d3c5ac;
+  font-size: 0.95rem;
+  padding-bottom: 3px;
+  border-bottom: 2px solid transparent;
+}
+
+.movies-navlinks a.active {
+  color: #ffd165;
+  border-bottom-color: #ffd165;
+  font-weight: 700;
+}
+
+.movies-navlinks a:hover {
+  color: #f7be1d;
+}
+
+.movies-account-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.movies-account-name {
+  color: #c8c6c5;
+  font-size: 0.9rem;
+}
+
+.movies-account-area button {
+  border: 1px solid #9b8f79;
+  background: transparent;
+  color: #e2e2e2;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.movies-account-area button:hover {
+  border-color: #f7be1d;
+}
+
+.movies-main {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 112px 24px 56px;
+}
+
+/* 人物作品一覧ページのヘッダー（戻るリンク＋大見出し） */
+.person-credits-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.person-credits-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: #9b8f79;
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+
+.person-credits-back:hover {
+  color: #f7be1d;
+}
+
+.person-credits-back .material-symbols-outlined {
+  font-size: 1.125rem;
+}
+
+.person-credits-title {
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f3ede0;
+}
+
+@media (max-width: 640px) {
+  .person-credits-title {
+    font-size: 1.75rem;
+  }
+}
+
+.tag-filter-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.tag-filter-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #9b8f79;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.tag-filter-back:hover {
+  color: #f7be1d;
+}
+
+.tag-filter-back .material-symbols-outlined {
+  font-size: 1.125rem;
+}
+
+.tag-filter-title {
+  margin: 0;
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #f3ede0;
+}
+
+@media (max-width: 640px) {
+  .tag-filter-title {
+    font-size: 1.75rem;
+  }
+}
+
+.movies-controls {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(220px, 260px) auto auto;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid #4f4633;
+  border-radius: 12px;
+  background: #1b1b1b;
+}
+
+.movies-controls-field {
+  display: grid;
+  gap: 6px;
+}
+
+.movies-controls-field :is(label, .movies-direction-label) {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9b8f79;
+}
+
+.movies-controls-field input,
+.movies-controls-field select {
+  border: 1px solid #9b8f79;
+  background: #2a2a2a;
+  color: #e2e2e2;
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-height: 42px;
+}
+
+.movies-controls-field input:focus,
+.movies-controls-field select:focus {
+  outline: none;
+  border-color: #f7be1d;
+  box-shadow: 0 0 0 2px rgba(247, 190, 29, 0.15);
+}
+
+.movies-controls-direction {
+  min-width: 180px;
+}
+
+.movies-direction-buttons {
+  display: inline-flex;
+  border: 1px solid #9b8f79;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.movies-direction-buttons button {
+  border: 0;
+  background: #2a2a2a;
+  color: #e2e2e2;
+  min-height: 42px;
+  min-width: 86px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.movies-direction-buttons button + button {
+  border-left: 1px solid #9b8f79;
+}
+
+.movies-direction-buttons button.active {
+  background: #eab308;
+  color: #251a00;
+  font-weight: 700;
+}
+
+.movies-status-info,
+.movies-empty-panel,
+.movies-error-panel {
+  margin-top: 18px;
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.movies-status-info,
+.movies-empty-panel {
+  border: 1px solid #4f4633;
+  background: #1b1b1b;
+}
+
+.movies-error-panel {
+  border: 1px solid #ffb4ab;
+  background: rgba(147, 0, 10, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.movies-error-panel button {
+  border: 1px solid #ffd165;
+  background: #ffd165;
+  color: #251a00;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.movies-grid {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 24px 20px;
+}
+
+.movies-card {
+  display: grid;
+  gap: 10px;
+}
+
+.movies-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.movies-card-link:hover .movies-card-poster-wrap {
+  border-color: #ffd165;
+}
+
+.movies-card-poster-wrap {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border: 1px solid #4f4633;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #2a2a2a;
+}
+
+.movies-card-poster {
+  width: 100%;
+  height: 100%;
+  /* ランドスケープ画像でも全体が見えるように、切り抜かずに収める */
+  object-fit: contain;
+}
+
+.movies-card-owned {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 209, 101, 0.6);
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.movies-card-owned .material-symbols-outlined {
+  color: #ffd165;
+  font-size: 18px;
+  font-variation-settings: 'FILL' 1;
+}
+
+.movies-card-owned.with-label {
+  width: auto;
+  height: auto;
+  padding: 2px 8px;
+  gap: 4px;
+  border-radius: 999px;
+}
+
+.movies-card-owned.with-label .material-symbols-outlined {
+  font-size: 16px;
+}
+
+.movies-card-owned.with-label span:last-child {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.movies-card-not-owned {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.6);
+  color: #d3c5ac;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.movies-card-score {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 34px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.6);
+  color: #ffd165;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.movies-card-body h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+  color: #e2e2e2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.movies-card-body p {
+  margin: 0;
+  color: #c8c6c5;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+}
+
+.movies-card-body p .movies-card-tmdb-score {
+  color: #ffd165;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.movies-pagination {
+  margin-top: 26px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.movies-pagination button {
+  min-width: 42px;
+  min-height: 40px;
+  border: 1px solid #9b8f79;
+  border-radius: 8px;
+  background: #1f1f1f;
+  color: #e2e2e2;
+  cursor: pointer;
+  padding: 0 10px;
+}
+
+.movies-pagination button.active {
+  border-color: #ffd165;
+  background: #ffd165;
+  color: #251a00;
+  font-weight: 700;
+}
+
+.movies-pagination button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1200px) {
+  .movies-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .movies-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .movies-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .movies-main {
+    padding: 96px 16px 48px;
+  }
+
+  .movies-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 12px;
+  }
+
+  .movies-error-panel {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

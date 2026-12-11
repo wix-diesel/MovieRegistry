@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>お知らせ | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+  <script defer src="announcements.js"></script>
+</head>
+<body data-cinema-page="content" data-active="/announcements">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen screen-narrow">
+        <nav class="breadcrumbs" aria-label="パンくずリスト">
+          <a href="main.html">トップ</a>
+          <span data-icon="right" aria-hidden="true"></span>
+          <span aria-current="page">お知らせ</span>
+        </nav>
+        <header class="screen-head">
+          <div>
+            <h1>お知らせ</h1>
+            <p class="screen-lead">Movie Registry の機能更新やメンテナンス予定を確認できます。</p>
+          </div>
+          <span class="status-chip">サンプル表示</span>
+        </header>
+
+        <div class="stack">
+          <section class="pane stack" aria-labelledby="featured-title">
+            <div class="pane-head announcement-heading">
+              <h2 id="featured-title">注目のお知らせ</h2>
+              <span class="status-chip warn">重要</span>
+            </div>
+            <div>
+              <h3>システムメンテナンスのお知らせ</h3>
+              <p class="screen-lead">12月9日（水）のメンテナンス中は、映画やコレクションを一時的に閲覧・編集できなくなります。</p>
+            </div>
+            <div class="button-row">
+              <a class="button primary" href="#scheduled-maintenance" data-featured-link>
+                実施日時と影響を確認<span data-icon="arrow" aria-hidden="true"></span>
+              </a>
+            </div>
+          </section>
+
+          <section class="pane" aria-labelledby="latest-title">
+            <div class="pane-head">
+              <h2 id="latest-title">最新のお知らせ</h2>
+              <span class="muted" id="announcement-count" role="status">5件</span>
+            </div>
+            <fieldset class="announcement-filters">
+              <legend>カテゴリ</legend>
+              <div class="choice" id="announcement-filters">
+                <button type="button" aria-pressed="true" aria-controls="announcement-list" value="all">すべて</button>
+                <button type="button" aria-pressed="false" aria-controls="announcement-list" value="important">重要</button>
+                <button type="button" aria-pressed="false" aria-controls="announcement-list" value="service">サービス情報</button>
+                <button type="button" aria-pressed="false" aria-controls="announcement-list" value="maintenance">メンテナンス</button>
+                <button type="button" aria-pressed="false" aria-controls="announcement-list" value="other">その他</button>
+              </div>
+            </fieldset>
+
+            <div id="announcement-list">
+              <details class="announcement-entry" id="scheduled-maintenance" data-category="important">
+                <summary>
+                  <span class="announcement-meta muted">
+                    <time datetime="2026-12-04">2026/12/04</time>
+                    <span class="status-chip warn">重要</span>
+                  </span>
+                  <strong>システムメンテナンスのお知らせ</strong>
+                  <span class="announcement-toggle" data-icon="down" aria-hidden="true"></span>
+                </summary>
+                <div class="announcement-body stack">
+                  <p>サービスを安定してご利用いただくため、システムメンテナンスを実施します。</p>
+                  <div>
+                    <h3>実施日時</h3>
+                    <p>2026年12月9日（水）午前2:00〜5:00（日本時間）</p>
+                  </div>
+                  <div>
+                    <h3>ご利用への影響</h3>
+                    <p>作業中は、映画の閲覧・登録やコレクションの編集を一時的にご利用いただけません。</p>
+                  </div>
+                </div>
+              </details>
+
+              <details class="announcement-entry" id="movie-links" data-category="service">
+                <summary>
+                  <span class="announcement-meta muted">
+                    <time datetime="2026-12-02">2026/12/02</time>
+                    <span class="status-chip good">サービス情報</span>
+                  </span>
+                  <strong>映画詳細ページの外部リンクを整理しました</strong>
+                  <span class="announcement-toggle" data-icon="down" aria-hidden="true"></span>
+                </summary>
+                <div class="announcement-body stack">
+                  <p>映画詳細ページで、作品に関する外部サイトへのリンクをまとめて確認できるようになりました。</p>
+                  <div class="button-row"><a class="button quiet" href="movie_detail.html">映画詳細の表示例を見る</a></div>
+                </div>
+              </details>
+
+              <details class="announcement-entry" id="import-results" data-category="service">
+                <summary>
+                  <span class="announcement-meta muted">
+                    <time datetime="2026-11-26">2026/11/26</time>
+                    <span class="status-chip good">サービス情報</span>
+                  </span>
+                  <strong>映画の一括登録結果を確認しやすくしました</strong>
+                  <span class="announcement-toggle" data-icon="down" aria-hidden="true"></span>
+                </summary>
+                <div class="announcement-body stack">
+                  <p>登録できなかった作品とその理由を、処理結果の画面で確認できます。</p>
+                </div>
+              </details>
+
+              <details class="announcement-entry" id="login-maintenance" data-category="maintenance">
+                <summary>
+                  <span class="announcement-meta muted">
+                    <time datetime="2026-11-24">2026/11/24</time>
+                    <span class="status-chip">メンテナンス</span>
+                  </span>
+                  <strong>ログイン機能のメンテナンスが完了しました</strong>
+                  <span class="announcement-toggle" data-icon="down" aria-hidden="true"></span>
+                </summary>
+                <div class="announcement-body stack">
+                  <p>午前5:00（日本時間）に作業が完了し、現在は通常どおりログインできます。</p>
+                </div>
+              </details>
+
+              <details class="announcement-entry" id="year-end-support" data-category="other">
+                <summary>
+                  <span class="announcement-meta muted">
+                    <time datetime="2026-11-20">2026/11/20</time>
+                    <span class="status-chip">その他</span>
+                  </span>
+                  <strong>年末年始のお問い合わせ対応について</strong>
+                  <span class="announcement-toggle" data-icon="down" aria-hidden="true"></span>
+                </summary>
+                <div class="announcement-body stack">
+                  <p>2026年12月29日（火）から2027年1月3日（日）までにいただいたお問い合わせには、1月4日（月）から順次回答します。</p>
+                </div>
+              </details>
+            </div>
+          </section>
+        </div>
+      </main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>カテゴリの絞り込みには JavaScript が必要です。</p></noscript>
+</body>
+</html>

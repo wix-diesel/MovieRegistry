@@ -1,0 +1,55 @@
+{
+  "Authentication": {
+    "Mode": "Firebase"
+  },
+  "Firebase": {
+    "ProjectId": "<FIREBASE_PROJECT_ID>",
+    "AllowedProviders": [
+      "google.com",
+      "microsoft.com"
+    ],
+    "ClockSkewSeconds": 30
+  },
+  "EntraM2M": {
+    "Instance": "https://login.microsoftonline.com/",
+    "TenantId": "<M2M_TENANT_ID>",
+    "ResourceClientId": "<COLLECTOR_RESOURCE_CLIENT_ID>",
+    "Audience": "<COLLECTOR_AUDIENCE_FROM_TOKEN>",
+    "TokenVersion": "<COLLECTOR_TOKEN_VERSION>",
+    "ValidIssuer": "<COLLECTOR_ISSUER_FROM_TOKEN>",
+    "RequiredIdtyp": "app",
+    "PermissionClientAllowlist": {
+      "Catalog.Import": [
+        "<REGISTER_CALLER_CLIENT_ID>",
+        "<CLI_CALLER_CLIENT_ID>"
+      ]
+    },
+    "HumanTaskCallerClientIds": [
+      "<REGISTER_CALLER_CLIENT_ID>"
+    ],
+    "ServiceTaskCallerClientIds": [
+      "<CLI_CALLER_CLIENT_ID>"
+    ]
+  },
+  "M2MClients": {
+    "UserAuthorization": {
+      "BaseUrl": "https://usermanager.staging.example.invalid/internal/v1/authorization/",
+      "Instance": "https://login.microsoftonline.com/",
+      "TenantId": "<M2M_TENANT_ID>",
+      "ClientId": "<COLLECTOR_CALLER_CLIENT_ID>",
+      "ClientSecret": "",
+      "Scope": "<USERMANAGER_APP_ID_URI>/.default"
+    },
+    "ImportTaskAuthorization": {
+      "BaseUrl": "https://register.staging.example.invalid/internal/v1/import-authorization/",
+      "Instance": "https://login.microsoftonline.com/",
+      "TenantId": "<M2M_TENANT_ID>",
+      "ClientId": "<COLLECTOR_CALLER_CLIENT_ID>",
+      "ClientSecret": "",
+      "Scope": "<REGISTER_APP_ID_URI>/.default"
+    }
+  },
+  "InternalCatalog": {
+    "Enabled": true
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "WSL": {
+      "commandName": "WSL2",
+      "distributionName": ""
+    },
+    "テストデータ登録": {
+      "commandName": "Project",
+      "commandLineArgs": "--provider tmdb --csv ../../../movies.csv"
+    }
+  }
+}

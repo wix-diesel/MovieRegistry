@@ -1,0 +1,11 @@
+<Project Sdk="Azure.Functions.Sdk/1.0.1">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Azure.Functions.Worker" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="../MovieRegistry.ImageJobs/MovieRegistry.ImageJobs.csproj" />
+    <ProjectReference Include="../MovieRegistry.ImageProcessing/MovieRegistry.ImageProcessing.csproj" />
+  </ItemGroup>
+  <ItemGroup><None Update="host.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+</Project>

@@ -1,0 +1,71 @@
+name: movieregistry-local
+services:
+  redis:
+    profiles: [redis]
+    image: redis:latest
+    container_name: movieregistry-redis-local
+    restart: unless-stopped
+    ports: ["127.0.0.1:6379:6379"]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+  usermanager:
+    image: usermanager:local-firebase
+    container_name: UserManagerService
+    restart: unless-stopped
+    ports: ["127.0.0.1:8086:8080"]
+    env_file:
+      - path: "${MOVIEREGISTRY_USERMANAGER_ENV:?}"
+        format: raw
+    volumes:
+      - type: bind
+        source: "${MOVIEREGISTRY_FIREBASE_CREDENTIAL:?}"
+        target: /run/secrets/firebase-admin.json
+        read_only: true
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
+      FirebaseAdmin__Enabled: "true"
+      FirebaseAdmin__CredentialSource: ServiceAccountFile
+      FirebaseAdmin__CredentialFile: /run/secrets/firebase-admin.json
+      InternalAuthorization__Enabled: "true"
+      InvitationRegistration__Enabled: "true"
+      InvitationApproval__Enabled: "true"
+      AdminInvitations__PublicOrigin: http://localhost:8082
+  collector:
+    image: moviecollector:local-firebase
+    container_name: CatalogService
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    env_file:
+      - path: "${MOVIEREGISTRY_COLLECTOR_ENV:?}"
+        format: raw
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
+      InternalCatalog__Enabled: "${MOVIEREGISTRY_IMPORT_ENABLED:-true}"
+  register:
+    image: movieregister:local-firebase
+    container_name: ImportService
+    restart: unless-stopped
+    ports: ["127.0.0.1:8084:8080"]
+    env_file:
+      - path: "${MOVIEREGISTRY_REGISTER_ENV:?}"
+        format: raw
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
+      MovieRegisterApi__UseInternalCatalog: "${MOVIEREGISTRY_IMPORT_ENABLED:-true}"
+  ui:
+    image: moviecollector-ui:local-firebase
+    container_name: WebService
+    restart: unless-stopped
+    ports: ["127.0.0.1:8082:58366"]
+    environment:
+      VITE_FIREBASE_SIGN_IN_METHOD: popup
+      VITE_ENABLE_PASSWORD_LOGIN: "${MOVIEREGISTRY_ENABLE_PASSWORD_LOGIN:-false}"
+      VITE_FIREBASE_PROJECT_ID: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
+      VITE_FIREBASE_API_KEY: "${MOVIEREGISTRY_FIREBASE_API_KEY:?}"
+      VITE_FIREBASE_APP_ID: "${MOVIEREGISTRY_FIREBASE_APP_ID:?}"
+      VITE_FIREBASE_AUTH_DOMAIN: "${MOVIEREGISTRY_FIREBASE_AUTH_DOMAIN:?}"
+      VITE_API_BASE_URL: http://localhost:8080/api/v1
+      VITE_REGISTER_API_BASE_URL: http://localhost:8084/api/v1
+      VITE_USER_MANAGER_URL: http://localhost:8086/api/v1

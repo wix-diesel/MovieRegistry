@@ -1,0 +1,37 @@
+{
+  "Authentication": {
+    "Mode": "Firebase"
+  },
+  "Firebase": {
+    "ProjectId": "<FIREBASE_PROJECT_ID>",
+    "AllowedProviders": [
+      "google.com",
+      "microsoft.com"
+    ],
+    "ClockSkewSeconds": 30
+  },
+  "FirebaseAdmin": {
+    "Enabled": false,
+    "CredentialSource": "ServiceAccountFile",
+    "CredentialFile": "/run/secrets/firebase-admin.json"
+  },
+  "EntraM2M": {
+    "Instance": "https://login.microsoftonline.com/",
+    "TenantId": "<M2M_TENANT_ID>",
+    "ResourceClientId": "<USERMANAGER_RESOURCE_CLIENT_ID>",
+    "Audience": "<USERMANAGER_AUDIENCE_FROM_TOKEN>",
+    "TokenVersion": "<USERMANAGER_TOKEN_VERSION>",
+    "ValidIssuer": "<USERMANAGER_ISSUER_FROM_TOKEN>",
+    "RequiredIdtyp": "app",
+    "PermissionClientAllowlist": {
+      "UserAuthorization.Check": [
+        "<COLLECTOR_CALLER_CLIENT_ID>",
+        "<REGISTER_CALLER_CLIENT_ID>"
+      ],
+      "Claims.Reconcile": []
+    },
+    "TaskCallerClientIds": [
+      "<REGISTER_CALLER_CLIENT_ID>"
+    ]
+  }
+}

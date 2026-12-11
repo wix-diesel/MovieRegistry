@@ -1,0 +1,152 @@
+.person-detail-main {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+
+.person-detail-main .collection-breadcrumbs {
+  margin-bottom: 0;
+}
+
+.person-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 210px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 3vw, 34px);
+}
+
+.person-hero-details {
+  display: grid;
+  gap: 16px;
+}
+
+.person-hero-details p,
+.person-hero-meta :is(dd, dt) {
+  margin: 0;
+}
+
+.person-english-name,
+.person-hero-meta dt {
+  color: var(--muted);
+}
+
+.person-hero-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.person-hero-meta > div {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+
+.person-hero-meta dt {
+  font-size: .78rem;
+}
+
+.person-hero-biography p {
+  margin-top: 6px;
+  white-space: pre-line;
+}
+
+.person-hero-actions,
+.person-rating-grid,
+.person-section-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.person-rating-grid,
+.person-note-editor {
+  margin-block: 12px;
+}
+
+.person-note-editor textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.person-note-editor button {
+  justify-self: start;
+}
+
+.person-section-heading {
+  justify-content: space-between;
+}
+
+.person-filmography,
+.person-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.person-credit-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: .85rem;
+  text-align: start;
+}
+
+.person-credit-table :is(th, td) {
+  padding: 6px 4px;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+}
+
+.person-credit-table th {
+  color: var(--muted);
+  font-size: .75rem;
+}
+
+.person-credit-table th:first-child {
+  width: 50%;
+}
+
+.person-credit-table th:nth-child(2) {
+  width: 20%;
+}
+
+.person-credit-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.person-credit-link:hover {
+  color: var(--accent);
+}
+
+.person-credit-link .movie-poster {
+  flex: 0 0 28px;
+}
+
+.person-credit-link .material-symbols-outlined {
+  font-size: 16px;
+}
+
+@media (max-width: 760px) {
+  .person-filmography,
+  .person-profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .person-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .person-hero > .catalog-tile-poster {
+    width: min(42%, 160px);
+  }
+}

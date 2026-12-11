@@ -1,0 +1,98 @@
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.Mvc.Controllers;
+using UserManager.API.Application.Errors;
+using UserManager.API.Application.Services;
+using UserManager.API.Controllers;
+
+namespace UserManager.API.Infrastructure.Authorization;
+
+/// <summary>UserManager の Firebase 最新権限を明示的に登録する。</summary>
+public static class FirebaseCurrentAuthorizationExtensions
+{
+    /// <summary>FirebaseHuman の検証と最新権限のハンドラーを、先行検証用ホストに登録する。</summary>
+    public static IServiceCollection AddFirebaseCurrentAuthorization(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddFirebaseHumanAuthentication(configuration);
+        services.AddScoped<CurrentUserResolver>();
+        services.AddScoped<IAuthorizationHandler, FirebaseCurrentAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, FirebaseCurrentAuthorizationResultHandler>();
+        return services;
+    }
+}
+
+internal sealed class FirebaseCurrentAuthorizationHandler(CurrentUserResolver resolver)
+    : AuthorizationHandler<FirebaseHumanCurrentRequirement>
+{
+    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, FirebaseHumanCurrentRequirement requirement)
+    {
+        if (context.Resource is not HttpContext http || context.User.Identity?.IsAuthenticated != true)
+            return;
+
+        // FirebaseHuman が認証したリクエストの元 Bearer を、失効照会のためだけに渡す。
+        var header = http.Request.Headers.Authorization;
+        var token = header.Count == 1 && AuthenticationHeaderValue.TryParse(header[0], out var bearer) &&
+            string.Equals(bearer.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase) ? bearer.Parameter : null;
+        var result = await resolver.ResolveAsync(context.User, token, requirement, http.RequestAborted);
+        if (result.IsSuccessful)
+            context.Succeed(requirement);
+        else
+            context.Fail(new FirebaseCurrentFailureReason(this, ((CurrentUserAuthorizationException)result.Error!).Failure));
+    }
+}
+
+internal sealed class FirebaseCurrentFailureReason(IAuthorizationHandler handler, CurrentUserAuthorizationFailure failure)
+    : AuthorizationFailureReason(handler, "現在のユーザー権限を確認できませんでした。")
+{
+    internal CurrentUserAuthorizationFailure Failure { get; } = failure;
+}
+
+internal sealed class FirebaseCurrentAuthorizationResultHandler : IAuthorizationMiddlewareResultHandler
+{
+    private readonly AuthorizationMiddlewareResultHandler _default = new();
+
+    /// <summary>最新照会の障害と失効を HTTP ステータスに変換する。</summary>
+    public async Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy,
+        PolicyAuthorizationResult result)
+    {
+        var failures = result.AuthorizationFailure?.FailureReasons.OfType<FirebaseCurrentFailureReason>();
+        if (result.Forbidden && failures?.Any(reason => reason.Failure == CurrentUserAuthorizationFailure.Unavailable) == true)
+        {
+            context.Response.Headers.RetryAfter = "60";
+            await WriteProblemAsync(context, StatusCodes.Status503ServiceUnavailable, "authorization_unavailable");
+            return;
+        }
+
+        if (result.Forbidden && failures?.Any(reason => reason.Failure == CurrentUserAuthorizationFailure.Unauthenticated) == true)
+            await context.ChallengeAsync(FirebaseHumanDefaults.AuthenticationScheme);
+        else
+            await _default.HandleAsync(next, context, policy, result);
+
+        if (result.Succeeded || context.Response.HasStarted)
+            return;
+
+        var applicant = context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>()
+            ?.ControllerTypeInfo.AsType() == typeof(InvitationRegistrationController);
+        if (!applicant && !policy.Requirements.OfType<FirebaseHumanCurrentRequirement>().Any(requirement => requirement.MinimumRole == AppRoles.Admin))
+            return;
+
+        var code = context.Response.StatusCode switch
+        {
+            StatusCodes.Status401Unauthorized => "authentication_required",
+            StatusCodes.Status403Forbidden => applicant ? "invitation_forbidden" : "admin_required",
+            StatusCodes.Status503ServiceUnavailable => "authorization_unavailable",
+            _ => null
+        };
+        if (code is not null)
+            await WriteProblemAsync(context, context.Response.StatusCode, code);
+    }
+
+    private static Task WriteProblemAsync(HttpContext context, int statusCode, string code) =>
+        Results.Problem(statusCode: statusCode, extensions: new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["traceId"] = context.TraceIdentifier
+        }).ExecuteAsync(context);
+}

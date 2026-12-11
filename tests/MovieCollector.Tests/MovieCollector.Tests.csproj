@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseNewTestExperience>true</UseNewTestExperience>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" />
+    <!-- 明示的トランザクションを伴う全置換の検証に使う（InMemory はトランザクションを無視するため） -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CatalogService\CatalogServce.API\CatalogServce.API.csproj" />
+    <ProjectReference Include="..\..\src\Shared\MovieCollector.Shared\MovieCollector.Shared.csproj" />
+    <ProjectReference Include="..\..\src\ImportService\MovieRegistry.Import.API\MovieRegistry.Import.API.csproj" />
+    <ProjectReference Include="..\..\src\UserManager\UserManager.API\UserManager.API.csproj" />
+    <ProjectReference Include="..\..\src\UserManager\IdentityMigration.CLI\IdentityMigration.CLI.csproj" />
+    <ProjectReference Include="../../src/ImageProcessing/MovieRegistry.ImageConversion.Worker/MovieRegistry.ImageConversion.Worker.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\docs\authentication\EndpointAuthorization.md" Link="Authorization\EndpointAuthorization.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
+

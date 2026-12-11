@@ -1,0 +1,11 @@
+node_modules
+dist
+.env*
+*.log
+**/.env*
+**/.secrets
+**/secrets
+**/firebase-admin*.json
+**/firebase-service-account*.json
+
+e2e/

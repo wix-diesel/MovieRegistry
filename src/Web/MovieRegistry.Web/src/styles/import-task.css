@@ -1,0 +1,27 @@
+.mbr-status-badge--completed {
+  color: #9ee2b7;
+}
+
+.mbr-status-badge--ready,
+.mbr-status-badge--inprogress {
+  color: var(--accent);
+}
+
+.mbr-status-badge--error {
+  color: var(--danger);
+}
+
+.mbr-status-badge--unknown,
+.mbr-status-badge--canceled {
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .import-task-spin {
+    animation: import-task-spin 1.2s linear infinite;
+  }
+
+  @keyframes import-task-spin {
+    to { transform: rotate(360deg); }
+  }
+}

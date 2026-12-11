@@ -1,0 +1,347 @@
+using System.Data.Common;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.Json;
+using DotNext;
+using Microsoft.EntityFrameworkCore;
+using UserManager.API.Application.Errors;
+using UserManager.API.Infrastructures.Repository;
+
+namespace UserManager.API.Application.Services;
+
+/// <summary>招待された本人の登録と利用状態の確認を扱う。</summary>
+public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitationRepository invitations,
+    InvitationActivationService activation, UserManagementUnitOfWork unitOfWork, IFirebaseUserAdmin firebase,
+    IClaimsSyncService claimsSync, TimeProvider clock)
+{
+    /// <summary>招待先と一致する確認済みアカウントを登録し、確定後に権限を同期する。</summary>
+    public Task<Result<InvitationRegistrationDto>> AcceptAsync(ClaimsPrincipal principal, string? bearer,
+        InvitationAcceptDto input, string operationId, CancellationToken ct)
+    {
+        var userName = input.UserName?.Trim();
+        if (!InvitationChallenge.IsCanonical(input.Token, 32) || (userName is not null && !IsValidName(userName)))
+            return Task.FromResult(Deny("invalid_invitation_input", FirebaseAdminUserErrorKind.Validation));
+
+        var tokenHash = InvitationChallenge.Hash(input.Token!);
+        var requestHash = HashInput(new { tokenHash, userName });
+        return WithApplicantAsync(principal, bearer, UserAuditActions.InvitationAccept,
+            async (actor, verified) =>
+            {
+                var providerId = ReadSignInProvider(principal);
+                var provider = FindApplicantProvider(providerId, verified);
+                if (provider is null)
+                {
+                    var denied = Deny("invitation_provider_mismatch", FirebaseAdminUserErrorKind.Forbidden);
+                    await SaveRejectionAsync(actor, UserAuditActions.InvitationAccept, denied, ct);
+                    return denied;
+                }
+
+                var providerEmail = FirebaseAdminInvitationService.NormalizeEmail(provider.Email);
+                var firebaseEmail = FirebaseAdminInvitationService.NormalizeEmail(verified.Email);
+                var verifiedEmail = verified.EmailVerified && providerEmail == firebaseEmail ? providerEmail : null;
+                var displayName = principal.FindFirstValue("name")?.Trim();
+                var result = await WriteAsync(actor, UserAuditActions.InvitationAccept, operationId, requestHash,
+                    receipt => AcceptCoreAsync(actor, provider, verifiedEmail, tokenHash,
+                        userName, displayName, receipt, ct), ct);
+                if (!result.IsSuccessful || result.Value.Status != UserStatuses.PendingActivation)
+                    return result;
+
+                var binding = await FindBindingAsync(actor, ct);
+                if (binding is not { RevokedAt: null })
+                    return Deny("invitation_identity_bound", FirebaseAdminUserErrorKind.Conflict);
+
+                await claimsSync.SyncAsync(binding.UserId, ct: ct);
+                return Result.FromValue(new InvitationRegistrationDto
+                {
+                    Status = await ReadUserStatusAsync(binding.UserId, ct),
+                    InvitationId = result.Value.InvitationId
+                });
+            }, ct);
+    }
+
+    /// <summary>本人の手動メール確認コードを照合し、失敗回数を原子的に記録する。</summary>
+    public Task<Result<InvitationRegistrationDto>> VerifyAsync(ClaimsPrincipal principal, string? bearer, Guid id,
+        InvitationVerifyDto input, string operationId, CancellationToken ct)
+    {
+        if (!InvitationChallenge.IsCanonical(input.Code, 16))
+            return Task.FromResult(Deny("invalid_mailbox_code", FirebaseAdminUserErrorKind.Validation));
+
+        var codeHash = InvitationChallenge.Hash(input.Code!);
+        return WithApplicantAsync(principal, bearer, UserAuditActions.InvitationVerify, (actor, _) =>
+            WriteAsync(actor, UserAuditActions.InvitationVerify, operationId, HashInput(new { id, codeHash }),
+                receipt => VerifyCoreAsync(actor, id, codeHash, receipt, ct), ct), ct);
+    }
+
+    /// <summary>クレームのロールに関係なく、本人の紐付けまたは申請の進行状態を返す。</summary>
+    public Task<Result<InvitationRegistrationDto>> GetAsync(ClaimsPrincipal principal, string? bearer, CancellationToken ct) =>
+        WithApplicantAsync(principal, bearer, null, async (actor, _) =>
+        {
+            var binding = await FindBindingAsync(actor, ct);
+            var now = clock.GetUtcNow().UtcDateTime;
+            var own = OwnInvitations(actor);
+            if (binding is { RevokedAt: null })
+            {
+                var registration = await ReadUserStatusAsync(binding.UserId, ct);
+                var completed = await own.Where(invitation => invitation.AcceptedAt != null)
+                    .OrderByDescending(invitation => invitation.AcceptedAt).ThenBy(invitation => invitation.Id)
+                    .FirstOrDefaultAsync(ct);
+                return Result.FromValue(new InvitationRegistrationDto { Status = registration, InvitationId = completed?.Id });
+            }
+
+            var current = await own.OrderByDescending(invitation => invitation.RevokedAt == null &&
+                    (invitation.ExpiresAt > now || invitation.AcceptedAt != null))
+                .ThenByDescending(invitation => invitation.ClaimedAt).ThenBy(invitation => invitation.Id)
+                .FirstOrDefaultAsync(ct);
+            return Result.FromValue(current is null
+                ? new InvitationRegistrationDto { Status = "NotRegistered" }
+                : ToDto(current, now));
+        }, ct);
+
+    private async Task<Decision> AcceptCoreAsync(Applicant actor, FirebaseLinkedProvider provider, string? verifiedEmail,
+        byte[] tokenHash, string? userName, string? displayName, UserAuditLog? receipt, CancellationToken ct)
+    {
+        var id = await db.UserInvitations.Where(row => row.TokenHash == tokenHash)
+            .Select(row => (Guid?)row.Id).SingleOrDefaultAsync(ct);
+        var invitation = id is { } invitationId ? await GetInvitationForWriteAsync(invitationId, ct) : null;
+        if (invitation is null)
+            return new(Deny("invitation_not_found", FirebaseAdminUserErrorKind.NotFound));
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var owned = IsOwner(invitation, actor);
+        if (invitation.RevokedAt is not null || (invitation.CandidateFirebaseUid is not null && !owned) ||
+            (invitation.AcceptedAt is null && invitation.ExpiresAt <= now))
+            return new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone));
+
+        if (invitation.AcceptedAt is not null || invitation.ApprovedAt is not null)
+            return owned ? new(Result.FromValue(ToDto(invitation, now)))
+                : new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone));
+
+        if (receipt is not null)
+            return new(Result.FromValue(ToDto(invitation, now)));
+
+        if (owned && (invitation.CandidateProvider != provider.Provider ||
+            invitation.CandidateProviderSubject != provider.Subject))
+            return new(Deny("invitation_provider_mismatch", FirebaseAdminUserErrorKind.Forbidden), invitation.Id);
+
+        if (verifiedEmail != invitation.Email)
+            return new(Deny("invitation_email_not_verified", FirebaseAdminUserErrorKind.Forbidden), invitation.Id);
+
+        if (await OwnInvitations(actor).AnyAsync(other => other.Id != invitation.Id && other.RevokedAt == null &&
+            other.ExpiresAt > now && other.AcceptedAt == null, ct))
+            return new(Deny("invitation_already_pending", FirebaseAdminUserErrorKind.Conflict), invitation.Id);
+
+        var emailName = invitation.Email[..invitation.Email.LastIndexOf('@')];
+        var name = userName ?? invitation.CandidateUserName ??
+            (IsValidName(displayName) ? displayName! : IsValidName(emailName) ? emailName : "利用者");
+        var activated = await activation.StageAsync(invitation, actor.Issuer, actor.Uid, name,
+            InvitationChallenge.VerifiedProviderEmail, now, ct);
+        if (!activated.IsSuccessful)
+            return new(Result.FromException<InvitationRegistrationDto>(activated.Error!), invitation.Id);
+
+        invitation.CandidateIssuer = actor.Issuer;
+        invitation.CandidateFirebaseUid = actor.Uid;
+        invitation.CandidateProvider = provider.Provider;
+        invitation.CandidateProviderSubject = provider.Subject;
+        invitation.CandidateEmailMatches = true;
+        invitation.CandidateUserName = name;
+        invitation.ClaimedAt ??= now;
+        return new(Result.FromValue(ToDto(invitation, now)), invitation.Id, SaveReceipt: true);
+    }
+
+    private async Task<Decision> VerifyCoreAsync(Applicant actor, Guid id, byte[] codeHash, UserAuditLog? receipt,
+        CancellationToken ct)
+    {
+        var invitation = await GetInvitationForWriteAsync(id, ct);
+        if (invitation is null || !IsOwner(invitation, actor))
+            return new(Deny("invitation_not_found", FirebaseAdminUserErrorKind.NotFound));
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (invitation.RevokedAt is not null || invitation.ExpiresAt <= now)
+            return new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone), id);
+        if (invitation.AcceptedAt is not null || invitation.ApprovedAt is not null)
+            return new(Deny("invitation_already_accepted", FirebaseAdminUserErrorKind.Conflict), id);
+        if (receipt is not null)
+            return new(receipt.Result == UserAuditResults.Success ? Result.FromValue(ToDto(invitation, now))
+                : Deny("mailbox_code_incorrect", FirebaseAdminUserErrorKind.Validation));
+
+        if (invitation.MailboxFailedAttempts >= InvitationChallenge.MaximumFailures)
+            return new(Deny("mailbox_challenge_locked", FirebaseAdminUserErrorKind.Gone), id);
+        if (invitation.MailboxExpiresAt is { } expiry && expiry <= now)
+            return new(Deny("mailbox_challenge_expired", FirebaseAdminUserErrorKind.Gone), id);
+        if (invitation.MailboxChallengeHash is not { } expected)
+            return new(Deny("mailbox_challenge_unavailable", FirebaseAdminUserErrorKind.Conflict), id);
+
+        if (!CryptographicOperations.FixedTimeEquals(expected, codeHash))
+        {
+            invitation.MailboxFailedAttempts++;
+            return new(Deny("mailbox_code_incorrect", FirebaseAdminUserErrorKind.Validation), id, SaveReceipt: true);
+        }
+
+        invitation.MailboxChallengeHash = null;
+        invitation.VerificationMethod = InvitationChallenge.MailboxConfirmed;
+        invitation.VerifiedAt = now;
+        return new(Result.FromValue(ToDto(invitation, now)), id, SaveReceipt: true);
+    }
+
+    private async Task<UserInvitation?> GetInvitationForWriteAsync(Guid id, CancellationToken ct)
+    {
+        await unitOfWork.LockInvitationAsync(id, ct);
+        return await invitations.GetAsync(id, ct);
+    }
+
+    private async Task<Result<InvitationRegistrationDto>> WithApplicantAsync(ClaimsPrincipal principal, string? bearer,
+        string? action, Func<Applicant, FirebaseVerifiedIdentity, Task<Result<InvitationRegistrationDto>>> operation,
+        CancellationToken ct)
+    {
+        var identity = principal.Identities.SingleOrDefault(identity =>
+            identity.IsAuthenticated && identity.AuthenticationType == FirebaseHumanDefaults.AuthenticationScheme);
+        var uid = identity?.FindFirst("sub")?.Value;
+        var issuer = identity?.FindFirst("iss")?.Value;
+        if (uid is not { Length: > 0 and <= 128 } || uid != uid.Trim() || issuer is not { Length: > 0 and <= 256 } ||
+            string.IsNullOrWhiteSpace(bearer))
+            return Deny("authentication_required", FirebaseAdminUserErrorKind.Unauthorized);
+
+        var actor = new Applicant(issuer, uid);
+        try
+        {
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            budget.CancelAfter(TimeSpan.FromSeconds(5));
+            var verified = await firebase.VerifyIdTokenAsync(bearer, budget.Token);
+            if (verified.IsSuccessful && verified.Value.Uid == uid)
+                return await operation(actor, verified.Value);
+
+            var error = verified.IsSuccessful || verified.Error is FirebaseAdminOperationException
+                { Failure: FirebaseAdminFailure.InvalidToken or FirebaseAdminFailure.TokenRevoked or
+                    FirebaseAdminFailure.UserDisabled or FirebaseAdminFailure.UserNotFound or FirebaseAdminFailure.InvalidArgument }
+                ? Deny("authentication_required", FirebaseAdminUserErrorKind.Unauthorized)
+                : Deny("authorization_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+            if (action is not null)
+                await SaveRejectionAsync(actor, action, error, ct);
+            return error;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Deny("authorization_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+        }
+        catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Deny("database_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+        }
+    }
+
+    private async Task<Result<InvitationRegistrationDto>> WriteAsync(Applicant actor, string action, string operationId,
+        byte[] requestHash, Func<UserAuditLog?, Task<Decision>> stage, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var write = await unitOfWork.ExecuteInvitationRegistrationAsync(actor.Issuer, actor.Uid, async () =>
+            {
+                var receipt = await db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(log =>
+                    log.IsOperationReceipt && log.ActorIdKind == UserAuditIdKinds.FirebaseUid &&
+                    log.ActorFirebaseIssuer == actor.Issuer && log.ActorFirebaseUid == actor.Uid &&
+                    log.Action == action && log.OperationId == operationId, ct);
+                var decision = receipt is not null && !CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, requestHash)
+                    ? new Decision(Deny("idempotency_key_reused", FirebaseAdminUserErrorKind.Conflict))
+                    : await stage(receipt);
+                if (decision.SaveReceipt || (!decision.Result.IsSuccessful && receipt is null))
+                    db.UserAuditLogs.Add(Audit(actor, action, decision, operationId, requestHash));
+
+                return Result.FromValue(decision);
+            }, ct);
+            if (write.IsSuccessful)
+                return write.Value.Result;
+            if (write.Error is not DbUpdateConcurrencyException)
+                return Result.FromException<InvitationRegistrationDto>(write.Error!);
+        }
+        return Deny("invitation_state_changed", FirebaseAdminUserErrorKind.Conflict);
+    }
+
+    private Task SaveRejectionAsync(Applicant actor, string action, Result<InvitationRegistrationDto> result, CancellationToken ct)
+    {
+        db.UserAuditLogs.Add(Audit(actor, action, new Decision(result), null, null));
+        return db.SaveChangesAsync(ct);
+    }
+
+    private UserAuditLog Audit(Applicant actor, string action, Decision decision, string? operationId, byte[]? requestHash) =>
+        new()
+        {
+            ActorIdKind = UserAuditIdKinds.FirebaseUid, ActorFirebaseIssuer = actor.Issuer, ActorFirebaseUid = actor.Uid,
+            TargetIdKind = UserAuditIdKinds.InvitationId, TargetUserId = decision.InvitationId ?? Guid.Empty,
+            Action = action, Result = decision.Result.IsSuccessful ? UserAuditResults.Success : UserAuditResults.Failure,
+            VerificationMethod = action == UserAuditActions.InvitationAccept && decision.SaveReceipt
+                ? InvitationChallenge.VerifiedProviderEmail : null,
+            Detail = (decision.Result.Error as FirebaseAdminUserError)?.Code,
+            IsOperationReceipt = decision.SaveReceipt, OperationId = decision.SaveReceipt ? operationId : null,
+            RequestHash = decision.SaveReceipt ? requestHash : null,
+            CreatedAt = clock.GetUtcNow().UtcDateTime
+        };
+
+    private Task<UserIdentity?> FindBindingAsync(Applicant actor, CancellationToken ct) =>
+        db.UserIdentities.AsNoTracking().SingleOrDefaultAsync(binding => binding.IdentityProvider == "Firebase" &&
+            binding.Issuer == actor.Issuer && binding.ExternalUserId == actor.Uid &&
+            EF.Functions.DataLength(binding.ExternalUserId) == actor.Uid.Length * 2, ct);
+
+    private Task<string> ReadUserStatusAsync(Guid userId, CancellationToken ct) =>
+        db.Users.AsNoTracking().Where(user => user.UserId == userId)
+            .Select(user => user.Status == UserStatuses.Active && !db.ClaimsSyncStates.Any(sync =>
+                sync.UserId == user.UserId && sync.Status == ClaimsSyncStatuses.Synced &&
+                sync.SyncedVersion == sync.DesiredVersion && sync.PendingActions == ClaimsSyncActions.None)
+                ? UserStatuses.PendingActivation : user.Status).SingleAsync(ct);
+
+    private IQueryable<UserInvitation> OwnInvitations(Applicant actor) =>
+        db.UserInvitations.AsNoTracking().Where(invitation => invitation.CandidateIssuer == actor.Issuer &&
+            invitation.CandidateFirebaseUid == actor.Uid &&
+            EF.Functions.DataLength(invitation.CandidateFirebaseUid) == actor.Uid.Length * 2);
+
+    private static bool IsOwner(UserInvitation invitation, Applicant actor) =>
+        invitation.CandidateIssuer == actor.Issuer && invitation.CandidateFirebaseUid == actor.Uid;
+
+    private static FirebaseLinkedProvider? FindApplicantProvider(string? providerId, FirebaseVerifiedIdentity verified)
+    {
+        if (providerId == "password")
+            return new FirebaseLinkedProvider("password", verified.Uid, verified.Email);
+
+        if (providerId is not ("google.com" or "microsoft.com"))
+            return null;
+
+        var providers = verified.Providers.Where(provider => provider.Provider == providerId).Take(2).ToArray();
+        return providers.Length == 1 && !string.IsNullOrWhiteSpace(providers[0].Subject) &&
+            providers[0].Subject.Length <= 256 ? providers[0] : null;
+    }
+
+    private static string? ReadSignInProvider(ClaimsPrincipal principal)
+    {
+        if (principal.FindFirst("firebase")?.Value is not { } claim)
+            return null;
+        // FirebaseHuman は署名検証時に JSON 構造と許可済みプロバイダーを確認済み。
+        using var document = JsonDocument.Parse(claim);
+        return document.RootElement.GetProperty("sign_in_provider").GetString();
+    }
+
+    private static bool IsValidName(string? name) => name is { Length: > 0 and <= 100 } && !name.Any(char.IsControl);
+
+    private static InvitationRegistrationDto ToDto(UserInvitation invitation, DateTime now)
+    {
+        var status = invitation.RevokedAt is not null ? "Revoked"
+            : invitation.AcceptedAt is not null || invitation.ApprovedAt is not null ? UserStatuses.PendingActivation
+            : invitation.ExpiresAt <= now ? "Expired" : UserStatuses.PendingApproval;
+        return new InvitationRegistrationDto
+        {
+            InvitationId = invitation.Id,
+            Status = status,
+            VerificationExpiresAt = status == UserStatuses.PendingApproval && invitation.VerificationExpiresAt is { } expiry
+                ? DateTime.SpecifyKind(expiry, DateTimeKind.Utc) : null,
+            MailboxVerified = status == UserStatuses.PendingApproval && invitation.VerificationMethod == InvitationChallenge.MailboxConfirmed &&
+                invitation.VerifiedAt is not null && invitation.MailboxExpiresAt > now
+        };
+    }
+
+    private static Result<InvitationRegistrationDto> Deny(string code, FirebaseAdminUserErrorKind kind) =>
+        Result.FromException<InvitationRegistrationDto>(new FirebaseAdminUserError(kind, code));
+
+    private static byte[] HashInput<T>(T input) => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input));
+
+    private sealed record Applicant(string Issuer, string Uid);
+    private sealed record Decision(Result<InvitationRegistrationDto> Result, Guid? InvitationId = null, bool SaveReceipt = false);
+}

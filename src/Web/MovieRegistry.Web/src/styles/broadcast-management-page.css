@@ -1,0 +1,30 @@
+.broadcast-movie-lookup {
+  align-items: end;
+}
+
+.broadcast-movie-lookup .settings-field {
+  flex: 1 1 250px;
+}
+
+.broadcast-json-example {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--quiet);
+}
+
+.broadcast-json-example summary {
+  cursor: pointer;
+}
+
+.broadcast-json-example p {
+  margin-block: 10px;
+}
+
+.broadcast-json-example pre {
+  max-height: 280px;
+  padding: 12px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--bg);
+}

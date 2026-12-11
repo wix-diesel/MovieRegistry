@@ -1,0 +1,146 @@
+# API認可の固定対応表
+
+各 API の既定構成でのルートと認可ポリシーを `EndpointAuthorizationTests` が照合する。内部 API と明示有効化された管理・招待ルートは対応する結合テストで確認する。
+
+| API | Method | Route | Policies | Anonymous |
+|---|---|---|---|---|---|
+| Collector | GET | `/api/v1/countries` | HumanReader | no  |
+| Collector | GET | `/api/v1/countries/iso/{isoCode}` | HumanReader | no  |
+| Collector | GET | `/api/v1/genres/search` | HumanReader | no  |
+| Collector | GET | `/api/v1/images/{id:long}/processing` | HumanReader | no  |
+| Collector | POST | `/api/v1/genres` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/genres/bulk` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/genres/{id}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/genres/{id}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/movies/{movieId:long}/broadcasts` | HumanReader | no  |
+| Collector | GET | `/api/v1/movies/{movieId:long}/broadcasts/management` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/movie-broadcasts/import` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/movies/{movieId:long}/broadcasts` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/movies/{movieId:long}/broadcasts/{id:long}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/movies/{movieId:long}/broadcasts/{id:long}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/movies/{id:long}` | HumanReader | no  |
+| Collector | GET | `/api/v1/movies/{id:long}/core` | HumanReader | no  |
+| Collector | GET | `/api/v1/movies/{id:long}/review-scores` | HumanReader | no  |
+| Collector | GET | `/api/v1/movies/{id:long}/watch-providers` | HumanReader | no  |
+| Collector | GET | `/api/v1/movies/search` | HumanReader | no  |
+| Collector | POST | `/api/v1/movies` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/movies/{id:long}` | HumanWriterCurrent | no  |
+| Collector | PATCH | `/api/v1/movies/{id:long}` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/movies/{id:long}/credits` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/movies/{id:long}/credits/{personId:long}/{role}` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/movies/{id:long}/external-ids` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/movies/{id:long}/external-ids/{externalServiceIdId:long}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/movies/{id:long}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/movies/external/{provider}/{externalId}` | HumanReader | no  |
+| Collector | POST | `/api/v1/movies/{id:long}/images` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/movies/{id:long}/images/external` | HumanWriterCurrent | no  |
+| Collector | PATCH | `/api/v1/movies/{id:long}/images/{imageId:long}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/movies/{id:long}/images/{imageId:long}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/persons/count` | HumanReader | no  |
+| Collector | GET | `/api/v1/persons/search` | HumanReader | no  |
+| Collector | GET | `/api/v1/persons/{id:long}` | HumanReader | no  |
+| Collector | POST | `/api/v1/persons` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/persons/bulk` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/persons/{id:long}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/persons/{id:long}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/persons/{id:long}/movies` | HumanReader | no  |
+| Collector | GET | `/api/v1/persons/external/{provider}/{externalId}` | HumanReader | no  |
+| Collector | POST | `/api/v1/persons/{id:long}/images` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/persons/{id:long}/images/external` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/production-companies` | HumanReader | no  |
+| Collector | POST | `/api/v1/production-companies` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/production-companies/bulk` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/production-companies/{id}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/production-companies/{id}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/series` | HumanReader | no  |
+| Collector | GET | `/api/v1/series/{id}` | HumanReader | no  |
+| Collector | POST | `/api/v1/series` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/series/{id}` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/series/{id:int}/movie-order` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/series/{id}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/series/{id}/movies` | HumanReader | no  |
+| Collector | POST | `/api/v1/series/{id}/image` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/tags` | HumanReader | no  |
+| Collector | GET | `/api/v1/tags/{id:long}` | HumanReader | no  |
+| Collector | POST | `/api/v1/tags` | HumanWriterCurrent | no  |
+| Collector | POST | `/api/v1/tags/bulk` | HumanWriterCurrent | no  |
+| Collector | PUT | `/api/v1/tags/{id}` | HumanWriterCurrent | no  |
+| Collector | DELETE | `/api/v1/tags/{id}` | HumanWriterCurrent | no  |
+| Collector | GET | `/api/v1/users/me/dashboard/stats` | HumanReader | no  |
+| Collector | POST | `/api/v1/users/me/movies/ownership/bulk/preview` | HumanReader | no  |
+| Collector | POST | `/api/v1/users/me/movies/ownership/bulk/add` | HumanCurrent | no  |
+| Collector | POST | `/api/v1/users/me/movies/ownership/bulk` | HumanCurrent | no  |
+| Collector | POST | `/api/v1/users/me/movies/ownership/bulk/tmdb` | HumanCurrent | no  |
+| Collector | GET | `/api/v1/users/me/movies/{movieId:long}/ownership` | HumanReader | no  |
+| Collector | PUT | `/api/v1/users/me/movies/{movieId:long}/ownership` | HumanPersonalWrite | no  |
+| Collector | DELETE | `/api/v1/users/me/movies/{movieId:long}/ownership` | HumanPersonalWrite | no  |
+| Collector | GET | `/api/v1/users/me/movies/reviews` | HumanReader | no  |
+| Collector | GET | `/api/v1/users/me/movies/{movieId:long}/review` | HumanReader | no  |
+| Collector | PUT | `/api/v1/users/me/movies/{movieId:long}/review` | HumanPersonalWrite | no  |
+| Collector | DELETE | `/api/v1/users/me/movies/{movieId:long}/review` | HumanPersonalWrite | no  |
+| Collector | GET | `/api/v1/users/me/movies/{movieId:long}/wishlist` | HumanReader | no  |
+| Collector | PUT | `/api/v1/users/me/movies/{movieId:long}/wishlist` | HumanPersonalWrite | no  |
+| Collector | DELETE | `/api/v1/users/me/movies/{movieId:long}/wishlist` | HumanPersonalWrite | no  |
+| Collector | GET | `/api/v1/users/me/persons/reviews` | HumanReader | no  |
+| Collector | GET | `/api/v1/users/me/persons/{personId:long}/review` | HumanReader | no  |
+| Collector | PUT | `/api/v1/users/me/persons/{personId:long}/review` | HumanPersonalWrite | no  |
+| Collector | DELETE | `/api/v1/users/me/persons/{personId:long}/review` | HumanPersonalWrite | no  |
+| Register | GET | `/api/v1/tasks` | HumanWriterCurrent | no  |
+| Register | GET | `/api/v1/tasks/{taskId:guid}` | HumanWriterCurrent | no  |
+| Register | DELETE | `/api/v1/tasks/{taskId:guid}` | HumanWriterCurrent | no  |
+| Register | GET | `/api/v1/admin/tasks` | HumanAdminCurrent | no  |
+| Register | GET | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
+| Register | DELETE | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
+| UserManager | GET | `/api/v1/users/me` | FirebaseSignedIn | no  |
+| UserManager | POST | `/api/v1/users` | FirebaseSignedIn | no  |
+| UserManager | PUT | `/api/v1/users/me` | HumanCurrent | no  |
+| UserManager | POST | `/api/v1/users/me/thumbnail` | HumanCurrent | no  |
+| UserManager | GET | `/api/v1/users/{userId:guid}/thumbnail` | - | yes  |
+| UserManager | * | `/alive` | - | yes  |
+
+照合対象は Collector 79、Register 6、UserManager 6、合計 91 操作。
+
+Register のインポート受付（/api/v1/Movies 配下の POST 7 操作）は内部カタログ有効時に HumanWriterCurrent で保護する。既存の同期受付は 409 を返す。
+
+Register の内部照会 `POST /internal/v1/import-authorization/check` は 内部カタログを明示的に有効にした構成で登録する。Collector 専用の `M2MImportTaskVerify` を適用する。
+
+招待申請の開発・テスト用構成では、`POST /api/v1/invitations/accept`、`POST /api/v1/invitations/{id:guid}/verify`、`GET /api/v1/users/me/registration` に `FirebaseSignedIn` を適用する。手動メール確認コードは `POST /api/v1/admin/invitations/{id:guid}/mailbox-challenge` で `HumanAdminCurrent` を要求する。[招待申請の構成と検証](UserManagerInvitationRegistration.md)
+
+## Controller以外の公開経路
+
+| 経路 | 現行の公開条件 | 認可・回帰検査 |
+|---|---|---|
+| `/health`（全 API）、`/alive`（Collector・Register） | Development のみ、全 HTTP メソッド | AllowAnonymous を明示し、開発用の例外として runtime 一覧と照合する |
+| `/alive`（UserManager） | 全環境、全 HTTP メソッド | AllowAnonymous を明示する。外部依存を呼ばず、プロセスの応答だけを確認する |
+| GET/HEAD `/` | DevelopmentでSwaggerへ302 | middleware。HTTPでGETの302/Productionの404を確認 |
+| `/swagger`、`/swagger/v1/swagger.json` | Developmentのみ | middleware。HTTPでJSONの200/Productionの404を確認 |
+| Collector静的ファイル | wwwrootに実在する画像等 | middleware。公開カタログ画像として扱い、個人情報を配置しない。APIポリシーの対象外 |
+| 旧 `/api/TagDTO` | 未使用の Minimal API 定義を削除 | Firebase / Legacy の runtime 一覧に含まれないことを検査 |
+| `/__test/**`等のテストAPI | 独立E2EHostのみ | 本番三APIの一覧には存在しないことを完全一致比較で確認 |
+
+Collector/RegisterのSwaggerはDebugger.IsAttached時にも有効になる既存仕様がある。
+Productionの検査はデバッガー未接続で実行する。このPRは公開条件を変更しない。
+
+## Collector の最新権限確認
+
+`Authentication:Mode=Firebase` は Development / Testing の明示構成で使用する。
+`M2MClients:UserAuthorization` に [Collector 設定例](samples/collector-api.firebase.contract.json)の専用 CCF 接続を設定する。
+共有更新と放送の管理用閲覧は `catalog.write`、所有映画の bulk 書込みは `personal.bulk` を毎回照会する。
+通常閲覧・単件の個人操作・本人の bulk preview は署名済み JWT と操作ごとの所有者検証で処理する。
+
+最新ロール・版・Active 状態の不一致は 403、無効または失効済みの Firebase トークンは 401、接続断やタイムアウトで確認できない場合は 503（`Retry-After: 60`）を返す。
+UserManager で剥奪が確定した後の新しい認可判断は拒否される。剥奪前に認可が完了したリクエストは、Collector 側の書込みが完了する場合がある。
+緊急時は対象の更新・管理用閲覧を経路で停止し、停止中は重要操作への旧認可への切替を行わない。
+
+## 移行後の内部API契約
+
+公開ルートと同じ操作にschemeを合成せず、別Controller/経路から既存Serviceを再利用する。
+正確な最小操作集合とrequest/responseは[採用設計B10](AdoptedDesign-20261115.md#b10-api詳細設計)参照。
+
+| API・経路 | 専用policy | 境界 |
+|---|---|---|
+| Collector `/internal/v1/catalog/**` | M2MCatalogImport / EntraM2M | 許可したカタログ参照・マスタ作成・映画登録・画像のみ。個人データ/人間Admin不可 |
+| UserManager POST `/internal/v1/authorization/check` | M2MAccessCheck / EntraM2M | 許可サービスが元Firebase tokenを独立検証させる。UserIdだけでは許可しない |
+| UserManager POST `/internal/v1/claims/reconcile` | M2MClaimsReconcile / EntraM2M | 専用保守caller、DB所望値の再同期のみ。任意ロール指定不可 |
+
+Collector の二十一操作は [内部カタログ契約](InternalCatalog.md) に列挙し、runtime の全経路と単独 M2M policy を照合する。必要な設定を明示した環境で登録する。

@@ -1,0 +1,173 @@
+.theater-page > .auth-page {
+  display: grid;
+  align-items: center;
+  max-width: 960px;
+  padding-block: calc(var(--header-height) + 24px) 24px;
+}
+
+.theater-panel.auth-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, .82fr);
+  min-height: 490px;
+  padding: 0;
+  border-radius: 16px;
+}
+
+.auth-art {
+  position: relative;
+  min-width: 0;
+  border-radius: 15px 0 0 15px;
+  overflow: hidden;
+  background: var(--surface-strong);
+}
+
+.auth-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 54% center;
+}
+
+.auth-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 60%, var(--surface));
+}
+
+.auth-content {
+  align-self: center;
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(16px, 4vw, 45px);
+}
+
+.auth-content .theater-title {
+  font-size: clamp(1.75rem, 4vw, 2.8rem);
+}
+
+.auth-content p {
+  margin: 0;
+}
+
+.auth-help {
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-provider-actions {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.google-sign-in {
+  width: 180px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.google-sign-in img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.google-sign-in:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.google-sign-in:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
+.auth-form,
+.auth-form label,
+.registration-form,
+.registration-form label,
+.registration-verification {
+  display: grid;
+  gap: 10px;
+}
+
+.auth-form label,
+.registration-form label {
+  gap: 6px;
+  min-width: 0;
+  color: var(--quiet);
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+.auth-form input,
+.registration-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.auth-form .theater-button,
+.registration-form .theater-button {
+  justify-self: start;
+}
+
+.registration-status {
+  display: grid;
+  gap: 8px;
+}
+
+.registration-status .settings-chip {
+  justify-self: start;
+}
+
+.registration-verification code {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 1.15rem;
+  letter-spacing: .08em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+@media (max-width: 700px) {
+  .theater-panel.auth-panel {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+  }
+
+  .auth-art {
+    min-height: 145px;
+    border-radius: 15px 15px 0 0;
+  }
+
+  .auth-art::after {
+    background: linear-gradient(0deg, var(--surface), transparent 58%);
+  }
+
+  .auth-content {
+    padding-top: 8px;
+  }
+}

@@ -1,0 +1,44 @@
+@import './styles/theme.css';
+@import './styles/layout.css';
+@import './styles/theater.css';
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+a {
+  color: inherit;
+}
+
+/* 権限不足時に表示するアクセス拒否パネル */
+.route-forbidden {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 100vh;
+  padding: 2rem;
+  text-align: center;
+  color: var(--text);
+}
+
+.route-forbidden h1 {
+  margin: 0;
+  color: var(--danger);
+}
+
+.route-forbidden p {
+  margin: 0;
+  color: var(--muted);
+}
+

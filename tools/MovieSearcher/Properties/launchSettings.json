@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "MovieSearcher": {
+      "commandName": "Project",
+      "commandLineArgs": "--provider tmdb --input-dir input --output-dir output"
+    }
+  }
+}

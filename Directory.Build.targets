@@ -1,0 +1,8 @@
+<Project>
+  <!-- xunit.v3 4.0.0 と .NET 10 SDK の互換性を修正 -->
+  <!-- _MTPBeforeVSTest ターゲットをオーバーライドして、エラーを抑制 -->
+  <Target Name="_MTPBeforeVSTest" BeforeTargets="VSTest" Condition="'$(IsTestingPlatformApplication)' == 'true'">
+    <!-- xunit.v3 プロジェクトでは、VSTest 前のチェックをスキップ -->
+    <!-- このターゲットは Microsoft.Testing.Platform.MSBuild.targets よりも後に実行され、エラーを抑制します -->
+  </Target>
+</Project>

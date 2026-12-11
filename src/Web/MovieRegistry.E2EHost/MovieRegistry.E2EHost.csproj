@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <ProjectReference Include="../../CatalogService/CatalogServce.API/CatalogServce.API.csproj" />
+    <ProjectReference Include="../../ImportService/MovieRegistry.Import.API/MovieRegistry.Import.API.csproj" />
+    <ProjectReference Include="../../UserManager/UserManager.API/UserManager.API.csproj" />
+  </ItemGroup>
+</Project>

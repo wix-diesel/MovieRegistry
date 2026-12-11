@@ -1,0 +1,22 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d1019;
+  --surface: #141822;
+  --surface-strong: #1d2130;
+  --text: #f8f6ff;
+  --muted: #aaaec3;
+  --quiet: #c4c4d4;
+  --line: #2c3041;
+  --accent: #c3baff;
+  --accent-ink: #201939;
+  --danger: #ffb4c5;
+  --radius: 12px;
+  --poster-ratio: 2 / 3;
+  --content-width: 1360px;
+  --page-gutter: clamp(16px, 3.8vw, 58px);
+  --header-height: 68px;
+
+  font-family: 'Segoe UI', 'Yu Gothic UI', Meiryo, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}

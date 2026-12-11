@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>所有映画を一括登録 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/owned/import" data-active="/owned">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen screen-narrow"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="owned.html">所有映画</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">所有映画を一括登録</span></nav><header class="screen-head">
+  <div><h1>所有映画を一括登録</h1><p class="screen-lead">登録済みの映画をIDで所有映画に追加できます。所有済みのメモと登録日時は保持されます。</p></div>
+
+</header><div class="stack"><section class="pane " >
+  <div class="pane-head"><h2>映画ID</h2></div>
+  <form class="stack" data-preview="プレビュー用の確認例を表示しました。" data-reveal="ownership-preview" data-feedback-scope>
+  <div class="stack"><label class="field">IDの種類<select ><option value="TMDB">TMDB</option><option value="IMDb">IMDb</option><option value="Movie Registry">Movie Registry</option><option value="混在">混在</option></select></label>
+  <label class="field">映画ID<textarea rows="5" required placeholder="例 793"></textarea></label>
+  <p class="help">IDは改行またはカンマで区切り、最大500件まで入力できます。</p>
+  <div class="button-row"><button type="submit" class="button primary">登録内容を確認</button><a class="button quiet" href="settings_movie_register.html">未登録作品を登録</a></div></div>
+  <p class="preview-status" role="status"></p>
+</form>
+</section>
+  <section class="pane " id="ownership-preview" hidden>
+  <div class="pane-head"><h2>登録内容の確認</h2></div>
+  <div class="stack"><p class="help">登録する作品を選択できます。未登録のIDは登録対象に含まれません。</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="所有映画の確認結果"><table class="data-table">
+  <thead><tr><th scope="col">選択</th><th scope="col">映画・入力ID</th><th scope="col">状態</th></tr></thead>
+  <tbody><tr><td><label class="field-check"><input type="checkbox" checked>ブルーベルベットを登録</label></td><td><span class="film-row"><img src="dark-refresh/media/velvet.jpg" class="" alt="" decoding="async"><span><a class="table-link" href="movie_detail.html">ブルーベルベット</a><small>TMDB 793</small></span></span></td><td><span class="status-chip good">登録可能</span></td></tr>
+  <tr><td>—</td><td>Movie Registry ID 99999</td><td><span class="status-chip warn">該当なし</span></td></tr></tbody>
+</table></div>
+  <form class="stack" data-preview="プレビュー内で登録操作を確認しました。" data-feedback-scope>
+  <div class="button-row"><button type="submit" class="button primary">選択した映画を登録</button></div>
+  <p class="preview-status" role="status"></p>
+</form></div>
+</section></div></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

@@ -1,0 +1,62 @@
+using System.Security.Claims;
+using DotNext;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.Extensions.Options;
+using MovieCollector.Shared.Authorization;
+using UserManager.API.Application.Errors;
+using static MovieCollector.Shared.Authorization.AuthorizationCheckContract;
+
+namespace UserManager.API.Application.Services;
+
+/// <summary>サービスから転送されたユーザーまたは保存済みタスクの現在の権限を照合する。</summary>
+public sealed class InternalAuthorizationService(
+    CurrentUserResolver resolver,
+    IOptionsMonitor<JwtBearerOptions> authentication,
+    ILogger<InternalAuthorizationService> logger)
+{
+    internal async Task<Result<AuthorizationCheckDecision>> CheckAsync(AuthorizationCheckRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.UserToken))
+            return Finish(request.Action, Failure(CurrentUserAuthorizationFailure.Unauthenticated));
+
+        var validated = await authentication.ValidateForwardedFirebaseTokenAsync(request.UserToken, ct);
+        if (!validated.IsValid)
+            return Finish(request.Action, Failure(validated.FirebaseSigningKeysAreUnavailable()
+                ? CurrentUserAuthorizationFailure.Unavailable : CurrentUserAuthorizationFailure.Unauthenticated));
+
+        var minimumRole = request.Action == PersonalBulk ? AppRoles.User : AppRoles.Writer;
+        var result = await resolver.ResolveActorAsync(new ClaimsPrincipal(validated.ClaimsIdentity), request.UserToken,
+            new FirebaseHumanCurrentRequirement(minimumRole), ct);
+        return Finish(request.Action, result);
+    }
+
+    internal async Task<Result<AuthorizationCheckDecision>> CheckTaskAsync(TaskAuthorizationCheckRequest request, CancellationToken ct)
+    {
+        var issuer = authentication.Get(FirebaseHumanDefaults.AuthenticationScheme).TokenValidationParameters.ValidIssuer!;
+        var result = await resolver.ResolveTaskActorAsync(request.ActorId, request.Version, issuer, ct);
+        return Finish(ImportExecute, result);
+    }
+
+    private Result<AuthorizationCheckDecision> Finish(string action, Result<CurrentUserResolver.FirebaseActor> result)
+    {
+        var decisionId = Guid.NewGuid();
+        var failure = (result.Error as CurrentUserAuthorizationException)?.Failure;
+        var reason = result.IsSuccessful ? Allowed : failure switch
+        {
+            CurrentUserAuthorizationFailure.Forbidden => Denied,
+            CurrentUserAuthorizationFailure.Unauthenticated => InvalidUserToken,
+            _ => Unavailable
+        };
+        logger.LogInformation("最新権限照会。Action={Action} Reason={Reason} DecisionId={DecisionId}",
+            action, reason, decisionId);
+
+        return reason is Allowed or Denied
+            ? Result.FromValue(new AuthorizationCheckDecision(result.IsSuccessful, reason,
+                result.IsSuccessful ? result.Value.Version : null, decisionId))
+            : Result.FromException<AuthorizationCheckDecision>(new CurrentUserAuthorizationException(
+                failure ?? CurrentUserAuthorizationFailure.Unavailable));
+    }
+
+    private static Result<CurrentUserResolver.FirebaseActor> Failure(CurrentUserAuthorizationFailure failure) =>
+        Result.FromException<CurrentUserResolver.FirebaseActor>(new CurrentUserAuthorizationException(failure));
+}

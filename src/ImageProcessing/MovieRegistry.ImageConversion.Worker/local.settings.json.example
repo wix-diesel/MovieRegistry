@@ -1,0 +1,11 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "ImageEvents": "UseDevelopmentStorage=true",
+    "ImageJobs:ConnectionString": "UseDevelopmentStorage=true",
+    "ImageJobs:QueueName": "image-events",
+    "ImageJobs:PublicBaseUrl": "http://127.0.0.1:10000/devstoreaccount1/images"
+  }
+}

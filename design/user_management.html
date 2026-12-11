@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ユーザー管理 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+</head>
+<body data-cinema-page="content" data-live-path="/settings/user-management" data-active="/settings">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen "><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">ユーザー管理</span></nav><header class="screen-head">
+  <div><h1>ユーザー管理</h1><p class="screen-lead">権限・利用状態と、招待の進行状況を確認できます。以下は表示例です。</p></div>
+  <div class="preview-actions"><a class="button primary" href="user_invitation_dialog.html"><span data-icon="plus" aria-hidden="true"></span>招待リンクを発行</a></div>
+</header><div class="stack"><div class="detail-tiles"><div class="pane stat"><span>全ユーザー</span><strong>4</strong></div><div class="pane stat"><span>直近1か月の利用者</span><strong>2</strong></div><div class="pane stat"><span>承認待ち</span><strong>1</strong></div></div>
+  <section class="pane " >
+  <div class="pane-head"><h2>ユーザー一覧</h2></div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="ユーザー一覧"><table class="data-table">
+  <thead><tr><th scope="col">ユーザーID</th><th scope="col">ユーザー</th><th scope="col">ロール（DB）</th><th scope="col">登録日</th><th scope="col">最終ログイン</th><th scope="col">利用状態（DB）</th><th scope="col">Firebase同期</th><th scope="col">操作</th></tr></thead>
+  <tbody><tr><td><code>PREVIEW-01</code></td><td><span class="film-row"><span>シネマファン<small>cinema@example.test</small></span></span></td><td>User</td><td>2026/11/12</td><td>2026/12/02</td><td><span class="status-chip good">利用中</span></td><td><span class="status-chip good">同期済み</span></td><td><div class="button-row"><a class="button quiet" href="user_management_dialog.html">ロール変更</a><button type="button" class="button quiet" data-open-dialog="sync-dialog">同期詳細</button><button type="button" class="button danger" data-open-dialog="lifecycle-dialog">利用停止</button><button type="button" class="button danger" data-open-dialog="user-delete-dialog">論理削除</button></div></td></tr>
+  <tr><td><code>PREVIEW-02</code></td><td><span class="film-row"><span>アーカイブ担当<small>archive@example.test</small></span></span></td><td>Writer</td><td>2026/11/20</td><td>2026/12/01</td><td><span class="status-chip good">利用中</span></td><td><span class="status-chip good">同期済み</span></td><td><div class="button-row"><a class="button quiet" href="user_management_dialog.html">ロール変更</a><button type="button" class="button quiet" data-open-dialog="sync-dialog">同期詳細</button><button type="button" class="button danger" data-open-dialog="lifecycle-dialog">利用停止</button><button type="button" class="button danger" data-open-dialog="user-delete-dialog">論理削除</button></div></td></tr>
+  <tr><td><code>PREVIEW-03</code></td><td><span class="film-row"><span>新規ユーザー<small>new-user@example.test</small></span></span></td><td>User</td><td>2026/12/02</td><td>—</td><td><span class="status-chip warn">承認待ち</span></td><td><span class="status-chip warn">同期未完了</span></td><td><div class="button-row"><a class="button quiet" href="user_invitation_dialog.html">本人確認</a></div></td></tr>
+  <tr><td><code>PREVIEW-04</code></td><td><span class="film-row"><span>試写アカウント<small>screening@example.test</small></span></span></td><td>User</td><td>2026/10/02</td><td>2026/11/01</td><td><span class="status-chip warn">利用停止中</span></td><td><span class="status-chip good">同期済み</span></td><td><div class="button-row"><a class="button quiet" href="user_management_dialog.html">ロール変更</a><button type="button" class="button quiet" data-open-dialog="sync-dialog">同期詳細</button><button type="button" class="button quiet" data-open-dialog="lifecycle-dialog">利用再開</button><button type="button" class="button danger" data-open-dialog="user-delete-dialog">論理削除</button></div></td></tr></tbody>
+</table></div><nav class="pagination-preview" aria-label="ページ移動">
+  <button type="button" class="icon-button" disabled aria-label="前のページ"><span data-icon="left" aria-hidden="true"></span></button>
+  <button type="button" class="icon-button" aria-current="page" aria-label="1ページ目">1</button>
+  <button type="button" class="icon-button" disabled aria-label="次のページ"><span data-icon="right" aria-hidden="true"></span></button>
+</nav>
+</section>
+  <section class="pane " >
+  <div class="pane-head"><h2>招待一覧</h2><a class="button quiet" href="user_invitation_dialog.html">招待を管理</a></div>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="招待一覧"><table class="data-table">
+  <thead><tr><th scope="col">招待先</th><th scope="col">初期ロール</th><th scope="col">ステータス</th><th scope="col">操作</th></tr></thead>
+  <tbody><tr><td>new-user@example.test</td><td>User</td><td><span class="status-chip warn">本人確認待ち</span></td><td><a class="table-link" href="user_invitation_dialog.html">本人確認</a></td></tr></tbody>
+</table></div>
+</section></div><dialog id="sync-dialog" aria-labelledby="sync-dialog-title"><form method="dialog">
+  <h2 id="sync-dialog-title">Firebase同期の詳細</h2><p>同期状態：同期済み（表示例）。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button></div>
+</form></dialog><dialog id="lifecycle-dialog" aria-labelledby="lifecycle-dialog-title"><form method="dialog">
+  <h2 id="lifecycle-dialog-title">利用状態を変更</h2><p>選択したユーザーの利用状態とFirebase同期状況を確認します。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button></div>
+</form></dialog><dialog id="user-delete-dialog" aria-labelledby="user-delete-dialog-title"><form method="dialog">
+  <h2 id="user-delete-dialog-title">ユーザーの論理削除を確認</h2><p>対象ユーザーと利用状態、関連データの扱いを確認します。</p>
+  <div class="dialog-actions"><button class="button quiet" type="submit">閉じる</button></div>
+</form></dialog></main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

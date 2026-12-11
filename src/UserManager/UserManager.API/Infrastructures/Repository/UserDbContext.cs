@@ -1,0 +1,132 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace UserManager.API.Infrastructures.Repository;
+
+/// <summary>
+/// UserManager.API の EF Core DbContext。
+/// </summary>
+public class UserDbContext : DbContext
+{
+    /// <summary>
+    /// ユーザーテーブル
+    /// </summary>
+    public DbSet<User> Users { get; set; } = null!;
+
+    /// <summary>
+    /// 監査ログテーブル
+    /// </summary>
+    public DbSet<UserAuditLog> UserAuditLogs { get; set; } = null!;
+
+    /// <summary>外部認証 ID の対応テーブル。</summary>
+    public DbSet<UserIdentity> UserIdentities { get; set; } = null!;
+
+    /// <summary>招待と本人確認申請。</summary>
+    public DbSet<UserInvitation> UserInvitations { get; set; } = null!;
+
+    /// <summary>ユーザーごとの永続的な同期予定。</summary>
+    public DbSet<ClaimsSyncState> ClaimsSyncStates { get; set; } = null!;
+
+    /// <summary>指定された接続構成でコンテキストを生成する。</summary>
+    public UserDbContext(DbContextOptions<UserDbContext> options) : base(options)
+    {
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<User>().HasKey(u => u.UserId);
+
+        // 主キーは DB 側で採番する（SQL Server の連番 GUID）
+        modelBuilder.Entity<User>()
+            .Property(u => u.UserId)
+            .HasDefaultValueSql("NEWSEQUENTIALID()")
+            .ValueGeneratedOnAdd();
+
+        // Entra OID はログイン突合に使うため一意制約を付与する
+        modelBuilder.Entity<User>()
+            .HasIndex(u => u.EntraObjectId)
+            .IsUnique()
+            .HasFilter("[EntraObjectId] IS NOT NULL");
+
+        modelBuilder.Entity<User>()
+            .Property(u => u.Email)
+            .HasMaxLength(256);
+        modelBuilder.Entity<User>()
+            .HasIndex(u => u.Email)
+            .IsUnique();
+
+        modelBuilder.Entity<User>()
+            .Property(u => u.NormalizedEmail)
+            .HasMaxLength(256)
+            .UseCollation("Latin1_General_100_BIN2")
+            .HasComputedColumnSql("UPPER(LTRIM(RTRIM([Email])) COLLATE Latin1_General_100_CI_AS_SC)", stored: true);
+        modelBuilder.Entity<User>().HasIndex(u => u.NormalizedEmail).IsUnique();
+        modelBuilder.Entity<User>().Property(u => u.RowVersion).IsRowVersion();
+
+        modelBuilder.Entity<User>()
+            .Property(u => u.UserName)
+            .HasMaxLength(100)
+            .IsRequired();
+
+        modelBuilder.Entity<User>()
+            .Property(u => u.Role)
+            .HasMaxLength(16)
+            .IsRequired();
+
+        modelBuilder.Entity<User>()
+            .Property(u => u.Status)
+            .HasMaxLength(24)
+            .IsRequired();
+
+        var identity = modelBuilder.Entity<UserIdentity>();
+        identity.ToTable("UserIdentities", table =>
+            table.HasCheckConstraint("CK_UserIdentities_IdentityProvider", "[IdentityProvider] = N'Firebase'"));
+        identity.HasKey(i => i.Id);
+        identity.Property(i => i.IdentityProvider).HasMaxLength(16).UseCollation("Latin1_General_100_BIN2").IsRequired();
+        identity.Property(i => i.Issuer).HasMaxLength(256).UseCollation("Latin1_General_100_BIN2").IsRequired();
+        identity.Property(i => i.ExternalUserId).HasMaxLength(128).UseCollation("Latin1_General_100_BIN2").IsRequired();
+        identity.HasOne<User>().WithMany().HasForeignKey(i => i.UserId).OnDelete(DeleteBehavior.Restrict);
+        identity.HasIndex(i => new { i.Issuer, i.ExternalUserId }).IsUnique();
+        identity.HasIndex(i => new { i.UserId, i.IdentityProvider }).IsUnique().HasFilter("[RevokedAt] IS NULL");
+
+        modelBuilder.Entity<UserAuditLog>().HasKey(l => l.Id);
+
+        modelBuilder.Entity<UserAuditLog>()
+            .Property(l => l.Action)
+            .HasMaxLength(64)
+            .IsRequired();
+
+        modelBuilder.Entity<UserAuditLog>()
+            .Property(l => l.Result)
+            .HasMaxLength(64)
+            .IsRequired();
+
+        modelBuilder.Entity<UserAuditLog>()
+            .Property(l => l.ActorEmail)
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<UserAuditLog>()
+            .Property(l => l.TargetEmail)
+            .HasMaxLength(256);
+
+        modelBuilder.Entity<UserAuditLog>()
+            .Property(l => l.Detail)
+            .HasMaxLength(1024);
+
+        var audit = modelBuilder.Entity<UserAuditLog>();
+        audit.Property(l => l.ActorIdKind).HasMaxLength(24).HasDefaultValue(UserAuditIdKinds.LegacyEntraOid).IsRequired();
+        audit.Property(l => l.TargetIdKind).HasMaxLength(24).HasDefaultValue(UserAuditIdKinds.LegacyEntraOid).IsRequired();
+        audit.Property(l => l.ActorFirebaseUid).HasMaxLength(128);
+        audit.Property(l => l.OperationId).HasMaxLength(64);
+        audit.Property(l => l.CorrelationId).HasMaxLength(64);
+        audit.Property(l => l.VerificationMethod).HasMaxLength(64);
+        audit.Property(l => l.BeforeState).HasMaxLength(1024);
+        audit.Property(l => l.AfterState).HasMaxLength(1024);
+        audit.HasIndex(l => l.OperationId);
+        audit.HasIndex(l => l.CorrelationId);
+        audit.HasIndex(l => l.CreatedAt);
+
+        UserManagementModelConfiguration.Configure(modelBuilder);
+    }
+}
