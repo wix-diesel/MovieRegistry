@@ -1,6 +1,6 @@
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { parseAnnouncementIndex } from '../../src/MovieRegistry.Web/src/announcements/indexData.ts'
+import { parseAnnouncementIndex } from '../../src/Web/MovieRegistry.Web/src/announcements/indexData.ts'
 
 async function requireFile(root, name) {
   const path = join(root, name)

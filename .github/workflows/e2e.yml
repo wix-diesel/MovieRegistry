@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/**'
       - 'global.json'
+      - 'Directory.*'
+      - 'MovieCollector.slnx'
       - '.github/workflows/e2e.yml'
       - '.github/scripts/ci_changes.py'
       - '!**/*.md'
@@ -50,29 +52,29 @@ jobs:
         with:
           node-version: '24.x'
           cache: pnpm
-          cache-dependency-path: src/MovieRegistry.Web/pnpm-lock.yaml
+          cache-dependency-path: src/Web/MovieRegistry.Web/pnpm-lock.yaml
       - name: Install dependencies
         if: inputs.firebase || steps.impact.outputs.e2e == 'true'
-        working-directory: src/MovieRegistry.Web
+        working-directory: src/Web/MovieRegistry.Web
         run: pnpm install --frozen-lockfile
       - name: Check E2E types
         if: ${{ !inputs.firebase && steps.impact.outputs.e2e == 'true' }}
-        working-directory: src/MovieRegistry.Web
+        working-directory: src/Web/MovieRegistry.Web
         run: pnpm run test:e2e:types
       - name: Install Chromium
         if: inputs.firebase || steps.impact.outputs.e2e == 'true'
-        working-directory: src/MovieRegistry.Web
+        working-directory: src/Web/MovieRegistry.Web
         run: pnpm exec playwright install --with-deps chromium
       - name: Build E2E host
         if: inputs.firebase || steps.impact.outputs.e2e == 'true'
-        working-directory: src/MovieRegistry.Web
+        working-directory: src/Web/MovieRegistry.Web
         run: dotnet build ../MovieRegistry.E2EHost -m:1 --nologo
       - name: Run E2E
         id: playwright
         env:
           PLAYWRIGHT_E2E_PREBUILT: 'true'
         if: ${{ !inputs.firebase && steps.impact.outputs.e2e == 'true' }}
-        working-directory: src/MovieRegistry.Web
+        working-directory: src/Web/MovieRegistry.Web
         run: pnpm run test:e2e --max-failures=3
       - name: Install Firebase CLI
         if: inputs.firebase
@@ -89,7 +91,7 @@ jobs:
         if: inputs.firebase
         env:
           PLAYWRIGHT_E2E_PREBUILT: 'true'
-        working-directory: src/MovieRegistry.Web
+        working-directory: src/Web/MovieRegistry.Web
         run: pnpm run test:e2e --config e2e/emulator/playwright.config.ts
       - name: Upload Playwright report and traces
         if: ${{ !cancelled() && (steps.playwright.outcome == 'failure' || steps.playwright.outcome == 'success' || steps.firebase.outcome == 'failure' || steps.firebase.outcome == 'success') }}
@@ -97,6 +99,6 @@ jobs:
         with:
           name: playwright-results
           path: |
-            src/MovieRegistry.Web/playwright-report/
-            src/MovieRegistry.Web/test-results/
+            src/Web/MovieRegistry.Web/playwright-report/
+            src/Web/MovieRegistry.Web/test-results/
           retention-days: 14

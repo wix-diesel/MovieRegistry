@@ -2,7 +2,7 @@ version: 2
 updates:
   # NuGet パッケージの更新
   - package-ecosystem: "nuget"
-    directory: "/src"
+    directory: "/"
     schedule:
       interval: "weekly"
     groups:
@@ -15,7 +15,7 @@ updates:
 
   # フロントエンド pnpm パッケージの更新
   - package-ecosystem: "npm"
-    directory: "/src/MovieRegistry.Web"
+    directory: "/src/Web/MovieRegistry.Web"
     schedule:
       interval: "weekly"
       day: "monday"

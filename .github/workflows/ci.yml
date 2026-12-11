@@ -7,8 +7,12 @@ on:
     branches: [ main, master ]
     paths:
       - 'src/**'
+      - 'tests/**'
+      - 'tools/MovieSearcher/**'
       - '.dockerignore'
       - 'global.json'
+      - 'Directory.*'
+      - 'MovieCollector.slnx'
       - '.github/workflows/ci.yml'
       - '.github/scripts/**'
       - 'tools/broadcast-schedule/**'
@@ -117,21 +121,21 @@ jobs:
       with:
         node-version: '24.x'
         cache: pnpm
-        cache-dependency-path: src/MovieRegistry.Web/pnpm-lock.yaml
+        cache-dependency-path: src/Web/MovieRegistry.Web/pnpm-lock.yaml
 
     - name: Install frontend dependencies
       if: needs.changes.outputs.ui == 'true'
-      working-directory: src/MovieRegistry.Web
+      working-directory: src/Web/MovieRegistry.Web
       run: pnpm install --frozen-lockfile
 
     - name: Lint frontend
       if: needs.changes.outputs.ui == 'true'
-      working-directory: src/MovieRegistry.Web
+      working-directory: src/Web/MovieRegistry.Web
       run: pnpm run lint
 
     - name: Test frontend
       if: needs.changes.outputs.ui == 'true'
-      working-directory: src/MovieRegistry.Web
+      working-directory: src/Web/MovieRegistry.Web
       run: pnpm exec vitest run
 
     - name: Build frontend
@@ -141,26 +145,26 @@ jobs:
         VITE_FIREBASE_APP_ID: fixture-only
         VITE_FIREBASE_AUTH_DOMAIN: ui.example.test
       if: needs.changes.outputs.ui == 'true'
-      working-directory: src/MovieRegistry.Web
+      working-directory: src/Web/MovieRegistry.Web
       run: pnpm run build
 
     - name: Restore dependencies
       if: needs.changes.outputs.dotnet == 'true'
-      run: dotnet restore src/MovieCollector.sln
+      run: dotnet restore MovieCollector.slnx
 
     - name: Build
       if: needs.changes.outputs.dotnet == 'true'
-      run: dotnet build src/MovieCollector.sln --configuration Release --no-restore
+      run: dotnet build MovieCollector.slnx --configuration Release --no-restore
 
     - name: Publish identity migration CLI
       if: needs.changes.outputs.dotnet == 'true'
       run: |
-        dotnet publish src/IdentityMigration.CLI/IdentityMigration.CLI.csproj --configuration Release --no-build --no-restore --output /tmp/identity-migration-cli
+        dotnet publish src/UserManager/IdentityMigration.CLI/IdentityMigration.CLI.csproj --configuration Release --no-build --no-restore --output /tmp/identity-migration-cli
         dotnet /tmp/identity-migration-cli/IdentityMigration.CLI.dll --help
 
     - name: Test
       if: needs.changes.outputs.dotnet == 'true'
-      run: dotnet test src/MovieCollector.sln --configuration Release --no-build --verbosity normal
+      run: dotnet test MovieCollector.slnx --configuration Release --no-build --verbosity normal
 
 
   container-build:
