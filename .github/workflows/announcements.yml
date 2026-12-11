@@ -89,7 +89,7 @@ jobs:
           fi
 
           echo 'publish=true' >> "$GITHUB_OUTPUT"
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         if: steps.content.outputs.publish == 'true'
         with:
           client-id: ${{ vars.ANNOUNCEMENTS_AZURE_CLIENT_ID }}
