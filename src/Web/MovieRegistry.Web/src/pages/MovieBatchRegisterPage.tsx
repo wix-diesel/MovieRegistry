@@ -11,6 +11,7 @@ import {
   createTaskFromJson,
   fetchTasks,
 } from '../services/importTaskService'
+import { formatLocalDateTime, parseApiDateTime } from '../utils/apiDateTime'
 import '../styles/movie-batch-register-page.css'
 
 const MAX_IDS = 500
@@ -31,15 +32,8 @@ const parseIds = (text: string): string[] =>
 const isJsonFile = (file: File): boolean =>
   file.name.toLowerCase().endsWith('.json') || file.type === 'application/json'
 
-/** 日時文字列をローカル表示形式に変換する */
-const formatDate = (iso: string): string =>
-  new Date(iso).toLocaleString('ja-JP', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+const formatDate = (value: string | null) =>
+  formatLocalDateTime(value, { dateStyle: 'short', timeStyle: 'short' })
 
 /** 件数（null を含む場合は「—」を返す） */
 const formatCount = (task: ImportTask): string => {
@@ -98,7 +92,7 @@ export function MovieBatchRegisterPage() {
         const data = await fetchTasks(controller.signal)
         if (controller.signal.aborted) return
         const sorted = [...data].sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+          (a, b) => parseApiDateTime(b.createdAt).getTime() - parseApiDateTime(a.createdAt).getTime(),
         )
         setTasks(sorted)
       } catch (error) {
@@ -314,7 +308,7 @@ export function MovieBatchRegisterPage() {
                     <tr key={task.taskId}>
                       <td>{task.taskId.slice(0, 8).toUpperCase()}</td>
                       <td>{formatDate(task.createdAt)}</td>
-                      <td>{task.completedAt ? formatDate(task.completedAt) : '—'}</td>
+                      <td>{formatDate(task.completedAt)}</td>
                       <td>{formatCount(task)}</td>
                       <td><ImportTaskStatus status={task.status} /></td>
                       <td><Link className="theater-section-link" to={`/settings/movie-registration/${task.taskId}`}>結果を見る</Link></td>

@@ -23,7 +23,9 @@ for (const width of [360, 1440]) {
     const movie = page.getByRole('link', { name: 'movie E2E作品 001' })
     await expect(movie.getByTitle('画像未登録')).toBeVisible()
     await movie.press('Enter')
-    await page.getByRole('button', { name: /ほしい/ }).press('Enter')
+    const wishlistButton = page.getByRole('button', { name: 'ほしい', exact: true })
+    await expect(wishlistButton).toBeEnabled()
+    await wishlistButton.press('Enter')
     await expect(page.getByRole('button', { name: /ほしい登録済み/ })).toBeVisible()
 
     await page.goto(`/tags/${scenario.tagId}/movies`)

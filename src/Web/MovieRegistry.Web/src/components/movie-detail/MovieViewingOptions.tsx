@@ -139,7 +139,7 @@ export const MovieViewingOptions = ({ movieId, groups, watchPageUrl, providersFa
           ) : null}
           {!loading && !error ? (
             <>
-              {data ? <p className="range">{broadcastDate(data.from)} – {broadcastDate(data.until)}（日本時間）</p> : null}
+              {data ? <p className="range">{broadcastDate(data.from)} – {broadcastDate(data.until)}（現地時間）</p> : null}
               <div className="filters">
                 <div className="filter-tabs" role="group" aria-label="放送種別">
                   {(['all', 'BS', 'CS'] as const).map(value => (

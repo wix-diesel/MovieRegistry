@@ -9,10 +9,27 @@ const airing: MovieBroadcast = {
 }
 
 describe('放送日時と番組リンク', () => {
-  it('実行環境のタイムゾーンによらず日本時間と日付またぎを表示する', () => {
-    expect(broadcastTime('2026-11-03T13:00:00Z')).toBe('22:00')
-    expect(broadcastEnd(airing)).toBe('翌 00:30')
-    expect(broadcastEnd({ ...airing, endsAt: '2026-11-03T23:59:00+09:00' })).toBe('23:59')
+  it('UTCの放送時刻を端末の現地時間で表示する', () => {
+    const date = new Date('2026-11-03T13:00:00Z')
+    const hour = String(date.getHours()).padStart(2, '0')
+    const minute = String(date.getMinutes()).padStart(2, '0')
+    expect(broadcastTime(date.toISOString())).toBe(`${hour}:${minute}`)
+  })
+
+  it('現地時間で翌日に終わる放送に翌日を表示する', () => {
+    const startsAt = new Date(2026, 10, 3, 22).toISOString()
+    const endsAt = new Date(2026, 10, 4, 0, 30).toISOString()
+    expect(broadcastEnd({ ...airing, startsAt, endsAt })).toBe('翌 00:30')
+
+    const sameDayEnd = new Date(2026, 10, 3, 23, 59).toISOString()
+    expect(broadcastEnd({ ...airing, startsAt, endsAt: sameDayEnd })).toBe('23:59')
+  })
+
+  it('現地時間で翌々日に終わる放送に終了日と時刻を表示する', () => {
+    const startsAt = new Date(2026, 11, 31, 22).toISOString()
+    const endsAt = new Date(2027, 0, 2, 0, 30).toISOString()
+
+    expect(broadcastEnd({ ...airing, startsAt, endsAt })).toBe('1/2(土) 00:30')
   })
 
   it('入力と編集の日時を日本時間で往復変換する', () => {
