@@ -393,7 +393,7 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
         <nav className="movie-detail-breadcrumb" aria-label="パンくずリスト">
           <Link to="/movies">映画</Link>
           <span aria-hidden="true">›</span>
-          <span aria-current="page">{movie && !loadErrorMessage ? titleDisplay : '映画詳細'}</span>
+          <span aria-current="page" className="text-clamp-2" title={movie && !loadErrorMessage ? titleDisplay : '映画詳細'}>{movie && !loadErrorMessage ? titleDisplay : '映画詳細'}</span>
         </nav>
 
         {loadErrorMessage ? (
@@ -452,9 +452,9 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
                   )}
                 </div>
                 <div className="movie-detail-hero-text">
-                  <h1 className="theater-title">{titleDisplay}</h1>
+                  <h1 className="theater-title text-clamp-2" title={titleDisplay}>{titleDisplay}</h1>
                   {originalTitle && originalTitle !== titleDisplay ? (
-                    <p className="movie-detail-original">{originalTitle}</p>
+                    <p className="movie-detail-original text-clamp-2" title={originalTitle}>{originalTitle}</p>
                   ) : null}
                   <dl className="movie-detail-facts">
                     <div><dt>制作年</dt><dd>{yearDisplay}</dd></div>

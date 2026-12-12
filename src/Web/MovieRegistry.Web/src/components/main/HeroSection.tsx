@@ -15,9 +15,9 @@ export const HeroSection = ({ movie }: HeroSectionProps) => (
           className="hero-image"
         />
         <div>
-          <h3 className="hero-title">{movie.title}</h3>
-          <p className="hero-meta">{movie.originalTitle}</p>
-          <p className="hero-meta">公開日: {movie.releasedDate}</p>
+          <h3 className="hero-title text-clamp-2" title={movie.title}>{movie.title}</h3>
+          <p className="hero-meta text-clamp-2" title={movie.originalTitle}>{movie.originalTitle}</p>
+          <p className="hero-meta text-clamp-2" title={movie.originalTitle}>公開日: {movie.releasedDate}</p>
         </div>
       </div>
     ) : (

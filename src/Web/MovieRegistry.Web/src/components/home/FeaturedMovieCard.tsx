@@ -44,9 +44,9 @@ export const FeaturedMovieCard = ({ movie }: { movie: MovieSummary }) => {
       ) : null}
       <div className="top-hero-content">
         <p className="top-hero-label">最近の追加作品から</p>
-        <h1 className="theater-title">{movie.title}</h1>
+        <h1 className="theater-title text-clamp-2" title={movie.title}>{movie.title}</h1>
         {movie.originalTitle && movie.originalTitle !== movie.title ? (
-          <p className="top-hero-original">{movie.originalTitle}</p>
+          <p className="top-hero-original text-clamp-2" title={movie.originalTitle}>{movie.originalTitle}</p>
         ) : null}
         {year || runtime || directors ? (
           <ul className="top-hero-facts">

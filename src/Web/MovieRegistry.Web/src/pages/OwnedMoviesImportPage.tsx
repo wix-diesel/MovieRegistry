@@ -177,7 +177,7 @@ export function OwnedMoviesImportPage() {
                         ? <input type="checkbox" aria-label={`${row.title ?? row.id}を登録`} checked={selected.has(row.inputIndex)}
                           disabled={isBusy} onChange={() => toggleSelection(row.inputIndex)} /> : '—'}</td>
                       <td>
-                        {row.movieId && <Link to={`/movies/${row.movieId}`}>{row.title}</Link>}
+                        {row.movieId && <Link className="text-clamp-2" title={row.title ?? undefined} to={`/movies/${row.movieId}`}>{row.title}</Link>}
                         {row.releaseYear && `（${row.releaseYear}）`}
                         <small>入力 {row.inputIndex + 1}：{row.source}:{row.id}</small>
                       </td>

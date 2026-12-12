@@ -55,7 +55,7 @@ const FilmographyPreview = ({
                   <td>
                     <Link to={`/movies/${credit.movieId}`} className="person-credit-link">
                       <MoviePoster imageUrl={credit.movieImageUrl} />
-                      <span>{credit.movieTitle || 'タイトル未登録'}</span>
+                      <span className="text-clamp-2" title={credit.movieTitle || 'タイトル未登録'}>{credit.movieTitle || 'タイトル未登録'}</span>
                     </Link>
                   </td>
                   <td>{credit.releaseYear ?? '—'}</td>

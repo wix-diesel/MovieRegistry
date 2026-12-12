@@ -126,7 +126,7 @@ export const SeriesMovieSelectDialog = ({
                     disabled={isRegistered || isSubmitting}
                   >
                     <MoviePoster imageUrl={candidate.thumbnailUrl} className="catalog-editor-result-poster" />
-                    <span>{candidate.title}</span>
+                    <span className="text-clamp-2" title={candidate.title}>{candidate.title}</span>
                     {isRegistered ? <span className="catalog-editor-help">追加済み</span> : null}
                   </button>
                 </li>
