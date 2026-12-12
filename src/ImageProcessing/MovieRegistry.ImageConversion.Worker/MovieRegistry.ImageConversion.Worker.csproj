@@ -4,6 +4,7 @@
     <PackageReference Include="Microsoft.Azure.Functions.Worker" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Http" VersionOverride="6.0.1" />
     <ProjectReference Include="../MovieRegistry.ImageJobs/MovieRegistry.ImageJobs.csproj" />
     <ProjectReference Include="../MovieRegistry.ImageProcessing/MovieRegistry.ImageProcessing.csproj" />
   </ItemGroup>
