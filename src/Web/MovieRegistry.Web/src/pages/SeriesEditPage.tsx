@@ -543,7 +543,7 @@ export const SeriesEditPage = ({ mode = 'edit' }: SeriesEditPageProps) => {
                                     <div className="series-edit-film">
                                       <MoviePoster imageUrl={movie.posterUrl} className="series-edit-film-poster" />
                                       <div>
-                                        {movie.title}
+                                        <span className="text-clamp-2" title={movie.title}>{movie.title}</span>
                                         {movie.runtime ? <p className="catalog-editor-help">{movie.runtime} 分</p> : null}
                                       </div>
                                     </div>

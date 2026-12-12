@@ -147,7 +147,7 @@ export const MovieBroadcastManagementPage = () => {
               <div className="settings-film">
                 <MoviePoster imageUrl={movie.imageUrl} className="settings-film-poster" />
                 <div>
-                  <Link className="theater-section-link" to={`/movies/${movie.id}`}>{movie.title}</Link>
+                  <Link className="theater-section-link text-clamp-2" title={movie.title} to={`/movies/${movie.id}`}>{movie.title}</Link>
                   <p className="settings-help">映画ID {movie.id}</p>
                 </div>
               </div>

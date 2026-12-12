@@ -54,7 +54,7 @@ export const MovieListCard = ({
         </MoviePoster>
 
         <div className="movies-card-body">
-          <h3 title={item.title}>{item.title}</h3>
+          <h3 className="text-clamp-2" title={item.title}>{item.title}</h3>
           {item.originalTitle && item.originalTitle !== item.title && (
             <small className="text-clamp-2" title={item.originalTitle}>{item.originalTitle}</small>
           )}
