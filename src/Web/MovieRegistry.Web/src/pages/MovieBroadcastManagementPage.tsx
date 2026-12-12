@@ -151,13 +151,13 @@ export const MovieBroadcastManagementPage = () => {
                   <p className="settings-help">映画ID {movie.id}</p>
                 </div>
               </div>
-              <p className="settings-help">過去・30日後以降を含むすべての予定を表示しています。日時は日本時間です。</p>
+              <p className="settings-help">過去・30日後以降を含むすべての予定を表示しています。日時は端末の現地時間です。</p>
               {rows.length ? (
                 <div className="settings-table-scroll" role="region" aria-labelledby="broadcast-list-heading" tabIndex={0}>
                   <table className="settings-table">
                     <thead>
                       <tr>
-                        <th scope="col">開始 / 終了（JST）</th>
+                        <th scope="col">開始 / 終了</th>
                         <th scope="col">放送局</th>
                         <th scope="col">音声・料金・画質</th>
                         <th scope="col">操作</th>
@@ -239,15 +239,15 @@ export const MovieBroadcastManagementPage = () => {
           {preview ? (
             <section className="theater-panel settings-stack" aria-labelledby="broadcast-preview-heading">
               <h2 id="broadcast-preview-heading">取り込み内容：{preview.length}件</h2>
-              <p className="settings-help">映画IDの存在確認は登録時に行います。表示時刻は日本時間です。</p>
+              <p className="settings-help">映画IDの存在確認は登録時に行います。表示時刻は端末の現地時間です。</p>
               <div className="settings-table-scroll" role="region" aria-labelledby="broadcast-preview-heading" tabIndex={0}>
                 <table className="settings-table">
                   <thead>
                     <tr>
                       <th scope="col">映画ID</th>
                       <th scope="col">放送局</th>
-                      <th scope="col">開始（JST）</th>
-                      <th scope="col">終了（JST）</th>
+                      <th scope="col">開始</th>
+                      <th scope="col">終了</th>
                     </tr>
                   </thead>
                   <tbody>{preview.map((row, index) => (

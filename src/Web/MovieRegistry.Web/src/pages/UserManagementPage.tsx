@@ -18,6 +18,7 @@ import type {
   AdminUserRole,
   AdminUserStatus,
 } from '../models/adminUser'
+import { formatLocalDateTime } from '../utils/apiDateTime'
 import '../styles/user-management-page.css'
 
 const PAGE_SIZE = 20
@@ -27,8 +28,8 @@ interface Feedback {
   message: string
 }
 
-const formatDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString('ja-JP', { year: 'numeric', month: 'short', day: 'numeric' })
+const formatDate = (value: string | null) =>
+  formatLocalDateTime(value, { year: 'numeric', month: 'short', day: 'numeric' })
 
 const shortId = (userId: string): string => `#${userId.slice(0, 8).toUpperCase()}`
 

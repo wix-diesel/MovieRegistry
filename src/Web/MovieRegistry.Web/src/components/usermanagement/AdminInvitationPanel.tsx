@@ -1,9 +1,10 @@
+import { formatLocalDateTime } from '../../utils/apiDateTime'
 import { useEffect, useState } from 'react'
 import { invitationError, invitationStatuses, listInvitations } from '../../services/adminInvitationService'
 import type { AdminInvitation, InvitationStatus } from '../../services/adminInvitationService'
 import { AdminInvitationDialog } from './AdminInvitationDialog'
 import type { InvitationAction } from './AdminInvitationDialog'
-import { emailMatchLabel, formatInvitationDate, isCurrent, providerLabel } from './invitationDisplay'
+import { emailMatchLabel, isCurrent, providerLabel } from './invitationDisplay'
 
 const PAGE_SIZE = 20
 
@@ -103,7 +104,7 @@ export const AdminInvitationPanel = ({ onApproved }: { onApproved: () => void })
                         <span className={`settings-chip user-status user-status--${displayStatus.toLowerCase()}`}>
                           {invitationStatuses[displayStatus]}
                         </span>
-                        <br /><time dateTime={item.expiresAt}>{formatInvitationDate(item.expiresAt)}</time>
+                        <br /><time dateTime={item.expiresAt}>{formatLocalDateTime(item.expiresAt)}</time>
                       </td>
                       <td>{pending ? (
                         <dl className="invitation-verification">
@@ -111,7 +112,7 @@ export const AdminInvitationPanel = ({ onApproved }: { onApproved: () => void })
                           <dt>プロバイダー</dt><dd>{providerLabel(item.candidateProvider)}</dd>
                           <dt>プロバイダーのメール</dt><dd>{emailMatchLabel(item.candidateEmailMatches)}</dd>
                           <dt>本人確認番号</dt><dd>{isCurrent(item.verificationExpiresAt) && item.verificationExpiresAt
-                            ? `未照合（${formatInvitationDate(item.verificationExpiresAt)}まで）` : '有効な確認番号なし'}</dd>
+                            ? `未照合（${formatLocalDateTime(item.verificationExpiresAt)}まで）` : '有効な確認番号なし'}</dd>
                           <dt>メール所有確認</dt><dd>{isCurrent(item.mailboxVerifiedUntil) ? '確認済み' : '有効な確認なし'}</dd>
                         </dl>
                       ) : '—'}</td>

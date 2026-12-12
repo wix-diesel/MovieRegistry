@@ -1,3 +1,4 @@
+import { formatLocalDateTime } from '../../utils/apiDateTime'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { AdminUserRole } from '../../models/adminUser'
@@ -7,7 +8,7 @@ import {
 } from '../../services/adminInvitationService'
 import type { AdminInvitation, ApprovalProof, IssuedInvitation, KnownContact, MailboxChallenge } from '../../services/adminInvitationService'
 import { ApiError } from '../../services/httpClient'
-import { emailMatchLabel, formatInvitationDate, isCurrent, providerLabel } from './invitationDisplay'
+import { emailMatchLabel, isCurrent, providerLabel } from './invitationDisplay'
 import { UserDialogError, UserDialogFooter, UserDialogShell } from './UserDialogParts'
 import { ROLE_OPTIONS } from './userDialog'
 
@@ -261,7 +262,7 @@ export const AdminInvitationDialog = ({ action, onClose, onChange }: Props) => {
           )}
           {result?.kind === 'link' && (
             <>
-              <p>招待 ID {result.data.invitationId}<br />有効期限 {formatInvitationDate(result.data.expiresAt)}</p>
+              <p>招待 ID {result.data.invitationId}<br />有効期限 {formatLocalDateTime(result.data.expiresAt)}</p>
               <p>{shareValue ? 'URL はこの画面で一度だけ表示します。コピーして招待する本人に共有してください。招待先の確認済みメールアドレスでログインすると登録が完了します。' :
                 '招待は発行済みです。URL を取得できなかった場合は、一覧でこの招待 ID を確認し、再発行してください。'}</p>
             </>
@@ -269,7 +270,7 @@ export const AdminInvitationDialog = ({ action, onClose, onChange }: Props) => {
           {result?.kind === 'mailbox' && (
             <>
               {shareValue && <p>手動送付先 {result.data.email}<br />
-                {result.data.expiresAt && <>有効期限 {formatInvitationDate(result.data.expiresAt)}</>}
+                {result.data.expiresAt && <>有効期限 {formatLocalDateTime(result.data.expiresAt)}</>}
               </p>}
               <p>{shareValue ? 'コードはこの画面で一度だけ表示します。' :
                 'コードは発行済みです。取得できなかった場合は、一覧から新しいコードを発行してください。'}</p>

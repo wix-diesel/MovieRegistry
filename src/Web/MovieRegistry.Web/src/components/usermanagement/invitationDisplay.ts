@@ -1,7 +1,6 @@
-export const formatInvitationDate = (value: string) =>
-  new Date(value).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })
+import { parseApiDateTime } from '../../utils/apiDateTime'
 
-export const isCurrent = (expiry?: string) => Boolean(expiry && Date.parse(expiry) > Date.now())
+export const isCurrent = (expiry?: string) => Boolean(expiry && parseApiDateTime(expiry).getTime() > Date.now())
 
 export const providerLabel = (provider?: string) => {
   if (provider === 'google.com') return 'Google'

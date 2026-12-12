@@ -5,12 +5,10 @@ import { AnnouncementHttpError, fetchAnnouncementArticle } from '../announcement
 import { categoryLabels, filterAnnouncements } from '../announcements/indexData'
 import type { Announcement, AnnouncementCategory } from '../announcements/indexData'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
+import { formatLocalDateTime } from '../utils/apiDateTime'
 import '../styles/announcements-page.css'
 
 const AnnouncementMarkdown = lazy(() => import('../announcements/AnnouncementMarkdown'))
-const formatDate = new Intl.DateTimeFormat('ja-JP', {
-  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tokyo',
-})
 
 const options: ReadonlyArray<{ value: AnnouncementCategory | 'all'; label: string }> = [
   { value: 'all', label: 'すべて' },
@@ -28,7 +26,7 @@ function categoryQuery(value: string | null): string {
 function AnnouncementMetadata({ article, unread }: { article: Announcement; unread?: boolean }) {
   return (
     <div className="announcement-meta">
-      <time dateTime={article.publishedAt}>{formatDate.format(Date.parse(article.publishedAt))}</time>
+      <time dateTime={article.publishedAt}>{formatLocalDateTime(article.publishedAt)}</time>
       <span className="settings-chip">{categoryLabels[article.category]}</span>
       {article.important && <span className="settings-chip announcement-important">重要</span>}
       {unread && <span className="settings-chip announcement-unread">未読</span>}

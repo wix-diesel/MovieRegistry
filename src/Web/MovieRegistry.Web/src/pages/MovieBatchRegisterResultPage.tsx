@@ -11,8 +11,9 @@ import type { ImportTaskDetail, RegisterStatus, RegisterStatusValue } from '../m
 import { ApiError } from '../services/httpClient'
 import { fetchTaskDetail } from '../services/importTaskService'
 import { getMovieCoreDetail } from '../services/movieService'
-import '../styles/movie-batch-register-result-page.css'
 import { buildPageNumberWindow } from '../services/paginationService'
+import { formatLocalDateTime, parseApiDateTime } from '../utils/apiDateTime'
+import '../styles/movie-batch-register-result-page.css'
 
 const PAGE_SIZE = 20
 
@@ -44,21 +45,15 @@ const normalizeProviderLabel = (provider: string | number): string =>
 /** 開始・終了日時から処理時間を 00m 00s 形式で返す */
 const formatDuration = (startedAt: string | null, completedAt: string | null): string => {
   if (!startedAt || !completedAt) return '—'
-  const ms = new Date(completedAt).getTime() - new Date(startedAt).getTime()
+  const ms = parseApiDateTime(completedAt).getTime() - parseApiDateTime(startedAt).getTime()
   const totalSeconds = Math.floor(ms / 1000)
   const minutes = Math.floor(totalSeconds / 60)
   const seconds = totalSeconds % 60
   return `${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`
 }
 
-/** ISO日時文字列をローカル表示形式に変換する */
-const formatDate = (iso: string | null): string => {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleString('ja-JP', {
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-  })
-}
+const formatDate = (value: string | null) =>
+  formatLocalDateTime(value, { dateStyle: 'short', timeStyle: 'medium' })
 
 /** taskId（GUID）を B-XXXXXXXX 形式に変換する */
 const formatBatchId = (taskId: string): string =>
