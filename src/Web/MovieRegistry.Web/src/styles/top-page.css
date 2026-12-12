@@ -26,6 +26,7 @@
   inset: 0 0 0 auto;
   z-index: -2;
   width: 84%;
+  max-height: 467px;
 }
 
 .top-hero-art img {
