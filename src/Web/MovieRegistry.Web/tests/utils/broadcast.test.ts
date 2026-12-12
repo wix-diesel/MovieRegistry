@@ -12,7 +12,8 @@ describe('放送日時と番組リンク', () => {
   it('UTCの放送時刻を端末の現地時間で表示する', () => {
     const date = new Date('2026-11-03T13:00:00Z')
     const hour = String(date.getHours()).padStart(2, '0')
-    expect(broadcastTime(date.toISOString())).toBe(`${hour}:00`)
+    const minute = String(date.getMinutes()).padStart(2, '0')
+    expect(broadcastTime(date.toISOString())).toBe(`${hour}:${minute}`)
   })
 
   it('現地時間で翌日に終わる放送に翌日を表示する', () => {
