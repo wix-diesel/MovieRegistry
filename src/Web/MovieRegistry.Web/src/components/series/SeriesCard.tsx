@@ -7,8 +7,8 @@ interface SeriesCardProps {
 }
 
 export const SeriesCard = ({ item }: SeriesCardProps) => (
-  <Link className="catalog-tile series-card" to={`/series/${item.id}`}>
-    <div className="catalog-tile-poster" title={item.thumbnailUrl ? undefined : '画像未登録'}>
+  <Link className="catalog-tile" to={`/series/${item.id}`}>
+    <div className="catalog-tile-poster movie-poster" title={item.thumbnailUrl ? undefined : '画像未登録'}>
       {item.thumbnailUrl ? (
         <img src={item.thumbnailUrl} alt="" loading="lazy" onError={handleImageError} />
       ) : (
