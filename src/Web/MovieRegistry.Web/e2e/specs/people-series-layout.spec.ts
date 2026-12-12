@@ -120,6 +120,36 @@ for (const width of [360, 1440]) {
   })
 }
 
+test('シリーズ一覧ではポスターを優先し、画像全体を縦長の枠に表示する', async ({ page, signIn }) => {
+  await signIn()
+  const posterPath = '/__test/pixel.png?image=poster'
+  const backdropPath = '/__test/pixel.png?image=backdrop'
+  await page.route('**/api/v1/series', (route) => route.fulfill({ json: [
+    { id: 1, name: 'ポスター付きシリーズ', posterPath, backdropPath },
+    { id: 2, name: '背景画像のみのシリーズ', backdropPath },
+  ] }))
+
+  await page.goto('/series')
+  const posters = [
+    { name: 'ポスター付きシリーズ', path: posterPath },
+    { name: '背景画像のみのシリーズ', path: backdropPath },
+  ]
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const { name, path } of posters) {
+      const image = page.getByRole('link', { name }).locator('img')
+      await image.scrollIntoViewIfNeeded()
+      await expect(image).toHaveAttribute('src', path)
+      await expect(image).toHaveCSS('object-fit', 'contain')
+      await expect.poll(() => image.evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect()
+        return width / height
+      })).toBeCloseTo(2 / 3, 2)
+    }
+    await expectNoPageOverflow(page)
+  }
+})
+
 test('人物の取得中と失敗を表示し、再試行後に空のクレジットが表示される', async ({ page, scenario, signIn }) => {
   await signIn()
   const personApi = `**/api/v1/persons/${scenario.personId}`

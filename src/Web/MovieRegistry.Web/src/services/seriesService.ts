@@ -51,7 +51,7 @@ const toSeriesListItem = (raw: Record<string, unknown>): SeriesListItem => {
   return {
     id: Number(raw.id ?? raw.Id ?? 0),
     name: name || 'Untitled Series',
-    thumbnailUrl: backdropPath ?? posterPath,
+    thumbnailUrl: posterPath ?? backdropPath,
   }
 }
 

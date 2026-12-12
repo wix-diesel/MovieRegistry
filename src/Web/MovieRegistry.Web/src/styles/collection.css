@@ -260,7 +260,3 @@
 .collection-grid.series-grid {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
 }
-
-.series-card .catalog-tile-poster {
-  aspect-ratio: 16 / 9;
-}
