@@ -33,7 +33,7 @@ public class MovieBroadcastsController : ControllerBase
         return result.IsSuccessful ? Ok(result.Value) : ToError(result.Error);
     }
 
-    /// <summary>MovieRegistryの映画IDをキーに放送予定を一括登録します。</summary>
+    /// <summary>MovieRegistryまたはTMDBの映画IDを使って放送予定を一括登録します。</summary>
     [HttpPost("~/api/v1/movie-broadcasts/import")]
     [RequestSizeLimit(2 * 1024 * 1024)]
     [Authorize(Policy = FirebaseHumanDefaults.WriterCurrentPolicy)]

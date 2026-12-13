@@ -58,7 +58,10 @@ public class MovieBroadcastImportItemDto : MovieBroadcastWriteDto
 {
     /// <summary>MovieRegistry内の映画ID。</summary>
     [Range(1, long.MaxValue)]
-    public long MovieId { get; set; }
+    public long? MovieId { get; set; }
+    /// <summary>TMDBの映画ID。</summary>
+    [Range(1, long.MaxValue)]
+    public long? TmdbId { get; set; }
 }
 
 /// <summary>最大500件の放送予定をまとめて登録します。</summary>

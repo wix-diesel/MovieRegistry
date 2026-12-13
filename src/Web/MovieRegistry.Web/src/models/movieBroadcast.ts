@@ -25,9 +25,10 @@ export interface MovieBroadcastList {
   until: string
 }
 
-export interface MovieBroadcastImportItem extends MovieBroadcastInput {
-  movieId: number
-}
+export type MovieBroadcastImportItem = MovieBroadcastInput & (
+  | { movieId: number; tmdbId?: never }
+  | { tmdbId: number; movieId?: never }
+)
 
 export interface MovieBroadcastImportResult {
   importedCount: number

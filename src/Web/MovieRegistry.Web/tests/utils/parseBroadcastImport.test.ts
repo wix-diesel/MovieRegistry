@@ -10,11 +10,13 @@ describe('放送予定JSON', () => {
       ...row, band: 'CS', channelName: '映画局', startsAt: '2026-12-01T12:00:00.000Z', endsAt: '2026-12-01T14:00:00.000Z',
       audio: 'Unknown', channelNumber: null, isFree: null, quality: null, programUrl: null,
     })
-    expect(parseBroadcastImport(BROADCAST_IMPORT_EXAMPLE)).toHaveLength(1)
+    expect(parseBroadcastImport(BROADCAST_IMPORT_EXAMPLE)).toEqual([expect.objectContaining({ tmdbId: 550 })])
   })
 
   it.each([
     { movieId: '123' }, { movieId: 0 }, { movieId: 1.5 }, { movieId: Number.MAX_SAFE_INTEGER + 1 },
+    { movieId: undefined }, { tmdbId: 550 }, { movieId: undefined, tmdbId: 0 },
+    { movieId: undefined, tmdbId: '550' }, { movieId: undefined, tmdbId: 1.5 },
     { band: '地上波' }, { channelName: ' ' }, { channelName: 'a'.repeat(101) },
     { startsAt: '2026-12-01T21:00:00' }, { startsAt: '2026-02-30T21:00:00+09:00' },
     { startsAt: '2026-12-01T21:00:00+14:01' }, { endsAt: row.startsAt },

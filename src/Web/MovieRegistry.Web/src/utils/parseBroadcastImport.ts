@@ -3,11 +3,14 @@ import { safeProgramUrl } from './broadcast'
 
 export const BROADCAST_IMPORT_EXAMPLE = JSON.stringify({
   items: [{
-    movieId: 1, band: 'BS', channelName: 'WOWOWシネマ', channelNumber: '193ch',
+    tmdbId: 550, band: 'BS', channelName: 'WOWOWシネマ', channelNumber: '193ch',
     startsAt: '2026-12-01T21:00:00+09:00', endsAt: '2026-12-01T23:00:00+09:00',
     audio: 'Subtitled', isFree: false, quality: 'HD', programUrl: null,
   }],
 }, null, 2)
+
+const isPositiveId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
 const text = (value: unknown, name: string, max: number, required = false): string | null => {
   if (value == null && !required) return null
@@ -41,7 +44,10 @@ export const parseBroadcastImport = (json: string): MovieBroadcastImportItem[] =
     try {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('放送予定はオブジェクトで指定してください。')
       const row = raw as Record<string, unknown>
-      if (typeof row.movieId !== 'number' || !Number.isSafeInteger(row.movieId) || row.movieId <= 0) throw new Error('movieIdにはMovieRegistryの映画IDを正の整数で指定してください。')
+      const { movieId, tmdbId } = row
+      const movieKey = tmdbId == null && isPositiveId(movieId) ? { movieId }
+        : movieId == null && isPositiveId(tmdbId) ? { tmdbId } : null
+      if (!movieKey) throw new Error('movieId または tmdbId のいずれか一方を正の整数で指定してください。')
       const band = typeof row.band === 'string' ? row.band.trim().toUpperCase() : ''
       if (band !== 'BS' && band !== 'CS') throw new Error('bandはBSまたはCSを指定してください。')
       const channelName = text(row.channelName, 'channelName', 100, true)!
@@ -54,7 +60,7 @@ export const parseBroadcastImport = (json: string): MovieBroadcastImportItem[] =
       const programUrl = text(row.programUrl, 'programUrl', 2048)
       if (programUrl && !safeProgramUrl(programUrl)) throw new Error('programUrlには認証情報を含まないHTTPまたはHTTPSのURLを指定してください。')
       return {
-        movieId: row.movieId, band, channelName, startsAt, endsAt, audio: audio as BroadcastAudio,
+        ...movieKey, band, channelName, startsAt, endsAt, audio: audio as BroadcastAudio,
         channelNumber: text(row.channelNumber, 'channelNumber', 16), isFree: row.isFree ?? null,
         quality: text(row.quality, 'quality', 20), programUrl,
       }

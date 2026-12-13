@@ -104,11 +104,10 @@ python3 tools/broadcast-schedule/fetch_schedule.py --month 2026-11 > broadcasts-
 このツールは映画名と放送予定の収集のみを行う。TMDB照合・MovieRegistry内映画IDの取得・アプリへの登録は行わない。
 
 1. `title` / `rawTitle` と `productionYear` から別ツールでTMDB IDを解決する。年が `null` の場合は作品名だけで検索し、候補を確認する。
-2. TMDB IDからMovieRegistryの映画IDを解決する。
-3. 各要素に `movieId` を追加し、管理画面のJSON一括登録用JSONに変換する。
+2. 各要素に `tmdbId` を追加し、管理画面のJSON一括登録用JSONに変換する。MovieRegistryの映画IDが分かっている場合は `movieId` も使える。
 
 放送に関する項目名は既存の登録形式に揃えてある。
-登録時は `items` 内の放送項目と `movieId` を選び、**500件以下・1MB以下**に分割する。
+登録時は `items` に放送項目と `tmdbId` または `movieId` を指定し、**500件以下・1MB以下**に分割する。`tmdbId` は登録時にMovieRegistry内の映画と照合される。
 ID未解決の要素や `coverage.isPartial` の扱いは後続ツール側で確認する。
 既存の仕様は [docs/MovieBroadcasts.md](../../docs/MovieBroadcasts.md) を参照。
 
