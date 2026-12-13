@@ -1,3 +1,4 @@
+using System.Globalization;
 using DotNext;
 using Microsoft.EntityFrameworkCore;
 using MovieRegistry.Catalog.API.Application.DTOs;
@@ -120,16 +121,18 @@ public class MovieBroadcastService : IMovieBroadcastService
         {
             var item = items[i];
             var error = Validate(item);
-            if (error is not null || item.MovieId <= 0)
-                return Result.FromException<MovieBroadcastImportResultDto>(new ArgumentException($"{i + 1}件目: {error?.Message ?? "MovieRegistryの映画IDは正の整数で指定してください。"}"));
+            if (error is not null)
+                return Result.FromException<MovieBroadcastImportResultDto>(new ArgumentException($"{i + 1}件目: {error.Message}"));
+            if (item.MovieId.HasValue == item.TmdbId.HasValue || item.MovieId is <= 0 || item.TmdbId is <= 0)
+                return Result.FromException<MovieBroadcastImportResultDto>(new ArgumentException($"{i + 1}件目: movieId または tmdbId のいずれか一方を正の整数で指定してください。"));
         }
         try
         {
-            var movieIds = items.Select(i => i.MovieId).Distinct().ToList();
-            var foundIds = await _db.Movies.Where(m => movieIds.Contains(m.Id)).Select(m => m.Id).ToListAsync(cancellationToken);
-            var missingIds = movieIds.Except(foundIds).ToList();
-            if (missingIds.Count > 0)
-                return Result.FromException<MovieBroadcastImportResultDto>(new KeyNotFoundException($"映画ID {string.Join(", ", missingIds)} が見つかりません。登録は行いませんでした。"));
+            var resolved = await ResolveImportMovieIdsAsync(items, cancellationToken);
+            if (!resolved.IsSuccessful)
+                return Result.FromException<MovieBroadcastImportResultDto>(resolved.Error);
+
+            var movieIds = resolved.Value.Distinct().ToList();
             var from = items.Min(i => i.StartsAt.UtcDateTime);
             var until = items.Max(i => i.StartsAt.UtcDateTime);
             var existing = await _db.MovieBroadcastSchedules.AsNoTracking()
@@ -137,9 +140,9 @@ public class MovieBroadcastService : IMovieBroadcastService
                 .ToListAsync(cancellationToken);
             var keys = existing.Select(ImportKey).ToHashSet();
             var rows = new List<MovieBroadcastSchedule>();
-            foreach (var item in items)
+            foreach (var (item, movieId) in items.Zip(resolved.Value))
             {
-                var row = new MovieBroadcastSchedule { MovieId = item.MovieId };
+                var row = new MovieBroadcastSchedule { MovieId = movieId };
                 ApplyInput(row, item);
                 if (keys.Add(ImportKey(row))) rows.Add(row);
             }
@@ -152,6 +155,34 @@ public class MovieBroadcastService : IMovieBroadcastService
             _logger.LogError(ex, "放送予定の一括登録に失敗しました。");
             return Result.FromException<MovieBroadcastImportResultDto>(ex);
         }
+    }
+
+    private async Task<Result<long[]>> ResolveImportMovieIdsAsync(IReadOnlyList<MovieBroadcastImportItemDto> items, CancellationToken cancellationToken)
+    {
+        var registryIds = items.Select(i => i.MovieId).OfType<long>().Distinct().ToArray();
+        var tmdbKeys = items.Select(i => i.TmdbId?.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var tmdbIds = tmdbKeys.OfType<string>().Distinct().ToArray();
+
+        var foundRegistryIds = registryIds.Length == 0 ? [] :
+            await _db.Movies.Where(m => registryIds.Contains(m.Id)).Select(m => m.Id).ToListAsync(cancellationToken);
+        var tmdbMatches = tmdbIds.Length == 0 ? [] : await _db.ExternalIds
+            .Where(e => e.MovieId.HasValue && e.Provider == ExternalProvider.Tmdb && tmdbIds.Contains(e.ExternalId))
+            .Select(e => new { e.ExternalId, MovieId = e.MovieId!.Value }).Distinct().ToListAsync(cancellationToken);
+        var tmdbMovieIds = tmdbMatches.ToLookup(e => e.ExternalId, e => e.MovieId);
+
+        var missingRegistryIds = registryIds.Except(foundRegistryIds).ToArray();
+        var missingTmdbIds = tmdbIds.Where(id => !tmdbMovieIds.Contains(id)).ToArray();
+        var missing = new List<string>();
+        if (missingRegistryIds.Length > 0) missing.Add($"映画ID {string.Join(", ", missingRegistryIds)}");
+        if (missingTmdbIds.Length > 0) missing.Add($"TMDB映画ID {string.Join(", ", missingTmdbIds)}");
+        if (missing.Count > 0)
+            return Result.FromException<long[]>(new KeyNotFoundException($"{string.Join("、", missing)} が見つかりません。登録は行いませんでした。"));
+
+        var ambiguousTmdbIds = tmdbMovieIds.Where(matches => matches.Count() > 1).Select(matches => matches.Key).ToArray();
+        if (ambiguousTmdbIds.Length > 0)
+            return Result.FromException<long[]>(new ArgumentException($"TMDB映画ID {string.Join(", ", ambiguousTmdbIds)} が複数の映画に対応しています。登録は行いませんでした。"));
+
+        return Result.FromValue(items.Zip(tmdbKeys, (item, key) => item.MovieId ?? tmdbMovieIds[key!].Single()).ToArray());
     }
 
     private static (long MovieId, string Band, string Channel, DateTime Start) ImportKey(MovieBroadcastSchedule row)

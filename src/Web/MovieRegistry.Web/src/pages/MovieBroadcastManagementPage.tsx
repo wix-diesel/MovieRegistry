@@ -4,6 +4,7 @@ import { MoviePoster } from '../components/main/MoviePoster'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
 import { BroadcastEditorDialog } from '../components/movie-detail/BroadcastEditorDialog'
 import type { MovieBroadcast, MovieBroadcastImportItem, MovieBroadcastInput } from '../models/movieBroadcast'
+import { ApiError } from '../services/httpClient'
 import { createMovieBroadcast, deleteMovieBroadcast, getManagedMovieBroadcasts, importMovieBroadcasts, updateMovieBroadcast } from '../services/movieBroadcastService'
 import { getMovieCoreDetail } from '../services/movieService'
 import { broadcastDate, broadcastTime } from '../utils/broadcast'
@@ -97,8 +98,15 @@ export const MovieBroadcastManagementPage = () => {
       setPreview(null)
       setMovie(null)
       setRows([])
-    } catch (error) { setFeedback({ error: true, text: message(error) }) }
-    finally { setPending(false) }
+    } catch (error) {
+      let text = message(error)
+      if (error instanceof ApiError && error.status === 404) {
+        text = 'MovieRegistryで見つからない映画IDがあります。この一括登録では放送予定を保存しませんでした。'
+      } else if (error instanceof ApiError && error.status === 400) {
+        text = 'JSONの書式と、各IDがMovieRegistryの映画1件に対応しているかを確認してください。'
+      }
+      setFeedback({ error: true, text })
+    } finally { setPending(false) }
   }
 
   return (
@@ -207,8 +215,8 @@ export const MovieBroadcastManagementPage = () => {
         <>
           <section className="theater-panel settings-stack" aria-labelledby="broadcast-json-heading">
             <h2 id="broadcast-json-heading">JSONでまとめて登録</h2>
-            <p>映画ごとの <code>movieId</code> と放送予定を <code>items</code> に指定します。1回500件まで登録できます。</p>
-            <p className="settings-help">日時には +09:00 または Z などのタイムゾーンを付けてください。入力不備や存在しない映画IDがある場合は全件登録しません。登録済みの放送はスキップします。</p>
+            <p>各放送予定に、TMDBの <code>tmdbId</code> またはMovieRegistryの <code>movieId</code> のどちらか一方を指定します。1回500件まで登録できます。</p>
+            <p className="settings-help">日時には +09:00 または Z などのタイムゾーンを付けてください。すべてのIDがMovieRegistryの映画に一意に対応する場合に登録できます。登録済みの放送はスキップします。</p>
             <label className="settings-field">
               JSONを貼り付け
               <textarea rows={7} value={json} disabled={pending} onChange={event => changeJson(event.target.value)}
@@ -225,10 +233,10 @@ export const MovieBroadcastManagementPage = () => {
             </label>
             <details className="broadcast-json-example">
               <summary>JSONの書式とサンプル</summary>
-              <p>必須：movieId、band、channelName、startsAt、endsAt。movieIdはMovieRegistryの映画IDです。</p>
+              <p>必須：映画ID（tmdbId または movieId）、band、channelName、startsAt、endsAt。</p>
               <p>audio：Unknown（未確認・省略時）、Subtitled（字幕）、Dubbed（吹替）、Original（原語）。isFree：true（無料）、false（有料）、null（未確認）。その他の項目は省略できます。</p>
               <pre tabIndex={0} role="region" aria-label="JSONのサンプル">{BROADCAST_IMPORT_EXAMPLE}</pre>
-              <p>同じ映画ID・放送種別・チャンネル名・開始日時は重複として扱い、最初の予定を保持します。修正は手動登録の一覧から行えます。</p>
+              <p>同じ映画・放送種別・チャンネル名・開始日時は重複として扱い、最初の予定を保持します。修正は手動登録の一覧から行えます。</p>
             </details>
             <div className="settings-actions">
               <button type="button" disabled={pending || !json.trim()} className="theater-button theater-button-primary"
@@ -252,7 +260,7 @@ export const MovieBroadcastManagementPage = () => {
                   </thead>
                   <tbody>{preview.map((row, index) => (
                     <tr key={index}>
-                      <td>{row.movieId}</td>
+                      <td>{row.tmdbId == null ? `MovieRegistry ${row.movieId}` : `TMDB ${row.tmdbId}`}</td>
                       <td>{row.band} / {row.channelName}</td>
                       <td>{broadcastDate(row.startsAt)} {broadcastTime(row.startsAt)}</td>
                       <td>{broadcastDate(row.endsAt)} {broadcastTime(row.endsAt)}</td>
