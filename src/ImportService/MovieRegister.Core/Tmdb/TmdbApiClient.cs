@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MovieRegister.Options;
@@ -75,6 +77,32 @@ public sealed class TmdbApiClient
 	{
 		return SendAsync<TmdbPersonTranslationsResponse>($"person/{personId}/translations", new Dictionary<string, string?>(), cancellationToken);
 	}
+
+    /// <summary>日本語題または原題と製作年が一致する映画の ID を取得する。</summary>
+    public async Task<IReadOnlyList<long>> FindExactMoviesAsync(string title, int? year, CancellationToken ct)
+    {
+        static string Normalize(string value) => value.Normalize(NormalizationForm.FormKC).Trim();
+        var expected = Normalize(title);
+        var ids = new HashSet<long>();
+        for (var page = 1; page <= 5; page++)
+        {
+            var response = await SendAsync<MovieSearchPage>("search/movie", new Dictionary<string, string?>
+            {
+                ["query"] = title, ["language"] = _options.Value.Language, ["page"] = page.ToString(CultureInfo.InvariantCulture),
+                ["year"] = year?.ToString(CultureInfo.InvariantCulture)
+            }, ct);
+            foreach (var movie in response.Results)
+            {
+                if (movie.Id > 0 && (string.Equals(Normalize(movie.Title), expected, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(Normalize(movie.OriginalTitle), expected, StringComparison.OrdinalIgnoreCase)))
+                    ids.Add(movie.Id);
+            }
+            if (ids.Count > 1 || page >= response.TotalPages) return ids.ToArray();
+        }
+        throw new InvalidOperationException("TMDB で作品を一意に確認できませんでした。");
+    }
+
+    private sealed record MovieSearchPage([property: JsonPropertyName("total_pages")] int TotalPages, List<TmdbMovieResponse> Results);
 
 	private async Task<TResponse> SendAsync<TResponse>(string relativePath, IReadOnlyDictionary<string, string?> query, CancellationToken cancellationToken)
 	{

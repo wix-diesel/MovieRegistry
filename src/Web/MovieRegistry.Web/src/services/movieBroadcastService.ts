@@ -1,4 +1,4 @@
-import type { MovieBroadcast, MovieBroadcastImportItem, MovieBroadcastImportResult, MovieBroadcastInput, MovieBroadcastList } from '../models/movieBroadcast'
+import type { MovieBroadcast, MovieBroadcastInput, MovieBroadcastList } from '../models/movieBroadcast'
 import { httpClient } from './httpClient'
 
 const path = (movieId: number) => `/movies/${movieId}/broadcasts`
@@ -17,7 +17,3 @@ export const deleteMovieBroadcast = (movieId: number, id: number): Promise<null>
 
 export const getManagedMovieBroadcasts = (movieId: number): Promise<MovieBroadcast[]> =>
   httpClient.get<MovieBroadcast[]>(`${path(movieId)}/management`)
-
-export const importMovieBroadcasts = (items: MovieBroadcastImportItem[]): Promise<MovieBroadcastImportResult> =>
-  httpClient.post<MovieBroadcastImportResult>('/movie-broadcasts/import', { items })
-

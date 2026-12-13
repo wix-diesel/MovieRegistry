@@ -418,26 +418,11 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
 
     private async Task<Guid> CreateAndEnqueueTaskAsync(ImportTaskPayload payload, ImportTaskRequester requester, CancellationToken cancellationToken)
     {
-        var taskId = Guid.NewGuid();
         var payloadJson = JsonSerializer.SerializeToUtf8Bytes(payload, PayloadJsonOptions);
         if (payloadJson.Length > MaxPayloadBytes)
             throw new ImportPayloadTooLargeException();
 
-        var now = DateTime.UtcNow;
-        var task = new ImportTask
-        {
-            TaskId = taskId,
-            Status = ImportTaskStatus.Ready,
-            CreatedAt = now,
-            UpdatedAt = now,
-            ActorKind = requester.Kind,
-            RequestedByAppUserId = requester.AppUserId,
-            RequestedByClientId = requester.ClientId,
-            RequestedClaimsVersion = requester.ClaimsVersion,
-        };
-
-        await _taskRepository.CreateAsync(task, payloadJson, cancellationToken);
-        _queue.Enqueue(task.TaskId);
+        var task = await ImportTaskEnqueue.SaveAsync(_taskRepository, _queue, payloadJson, requester, cancellationToken);
 
         _logger.LogInformation("インポートタスク {TaskId} を作成しました。入力サイズ: {PayloadBytes} バイト", task.TaskId, payloadJson.Length);
         return task.TaskId;

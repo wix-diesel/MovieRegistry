@@ -41,26 +41,87 @@ for (const { timezoneId, startTime, endTime } of [
   })
 }
 
-test('JSONファイルから登録し再投入では重複をスキップする', async ({ page, scenario, signIn }) => {
+test('JSON履歴で未登録映画と再投入した放送予定のスキップを確認できる', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.writer)
   await page.goto('/settings/movie-broadcasts')
-  await page.getByRole('button', { name: 'JSON一括登録', exact: true }).click()
-  const json = JSON.stringify({ items: [{
-    movieId: scenario.movieId, band: 'CS', channelName: 'JSON登録局',
-    startsAt: '2030-12-02T21:00:00+09:00', endsAt: '2030-12-02T23:00:00+09:00',
-  }] })
-  await page.getByLabel('JSONファイル（1MB以下）').setInputFiles({ name: 'broadcasts.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-  await expect(page.getByLabel('JSONを貼り付け')).toHaveValue(json)
-  await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
-  await page.getByRole('button', { name: '1件を登録', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('1件を登録しました。重複0件')
-  await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
-  await page.getByRole('button', { name: '1件を登録', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('0件を登録しました。重複1件')
+  const schedule = { band: 'CS', channelName: 'JSON登録局',
+    startsAt: '2030-12-02T21:00:00+09:00', endsAt: '2030-12-02T23:00:00+09:00' }
+
+  for (const registered of [true, false]) {
+    const json = JSON.stringify({ items: [{ ...schedule, movieId: scenario.movieId }, { ...schedule, movieId: 99999 }] })
+    await page.getByRole('button', { name: 'JSON一括登録', exact: true }).click()
+    await page.getByLabel('JSONファイル（1MB以下）').setInputFiles({ name: 'broadcasts.json', mimeType: 'application/json', buffer: Buffer.from(json) })
+    await expect(page.getByLabel('JSONを貼り付け')).toHaveValue(json)
+    await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
+    await expect(page.getByText('指定した映画 ID がMovieRegistryに存在しません。')).toBeVisible()
+    await page.getByRole('button', { name: '登録を開始', exact: true }).click()
+    const job = page.getByRole('row').filter({ hasText: 'broadcasts.json' }).first()
+    await expect.poll(async () => {
+      if (await job.getByRole('link', { name: '結果を見る' }).count()) return true
+      const refresh = page.getByRole('button', { name: '更新', exact: true })
+      if (await refresh.isEnabled()) await refresh.click()
+      return false
+    }).toBe(true)
+    await expect(job).toContainText(registered ? '1件登録 / 1件スキップ' : '0件登録 / 2件スキップ')
+    await job.getByRole('link', { name: '結果を見る' }).click()
+    await expect(page.getByRole('heading', { name: '放送予定のJSON登録結果' })).toBeVisible()
+    await expect(page.getByRole('link', { name: '映画一括登録のジョブを見る' })).toHaveCount(0)
+    if (!registered) await expect(page.getByText('放送予定が重複しています。')).toBeVisible()
+    await page.getByRole('link', { name: 'JSON登録履歴へ', exact: true }).click()
+  }
   await page.getByRole('button', { name: '手動登録', exact: true }).click()
   await page.getByLabel('MovieRegistryの映画ID').fill(String(scenario.movieId))
   await page.getByRole('button', { name: '映画を確認', exact: true }).click()
   await expect(page.getByRole('row').filter({ hasText: 'JSON登録局' })).toHaveCount(1)
+})
+
+test('同じJSONから新規登録した10作品を1件の映画ジョブで確認できる', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.writer)
+  await page.goto('/settings/movie-broadcasts?view=json')
+  const movies = [
+    ...Array.from({ length: 90 }, () => ({ movieId: scenario.movieId })),
+    ...Array.from({ length: 8 }, (_, index) => ({ tmdbId: 81001 + index })),
+    { title: '灯台の映画', productionYear: 2024 },
+    { title: '港の映画', tmdbId: 81999 },
+  ]
+  const items = movies.map((movie, index) => ({
+    ...movie, band: 'BS', channelName: 'バッチ登録局',
+    startsAt: new Date(Date.UTC(2030, 11, 3, index * 3)).toISOString(),
+    endsAt: new Date(Date.UTC(2030, 11, 3, index * 3 + 2)).toISOString(),
+  }))
+  const json = JSON.stringify({ items })
+  await page.getByLabel('JSONファイル（1MB以下）').setInputFiles({ name: 'hundred.json', mimeType: 'application/json', buffer: Buffer.from(json) })
+  await expect(page.getByLabel('JSONを貼り付け')).toHaveValue(json)
+  const tmdbFallback = page.getByRole('radio', { name: 'JSONの作品情報で登録' })
+  await expect(tmdbFallback).toBeDisabled()
+  await page.getByRole('radio', { name: '映画も新規登録する' }).check()
+  await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
+  await expect(page.getByText('8件', { exact: true })).toBeVisible()
+  await tmdbFallback.check()
+  await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
+  await expect(page.getByText('10件', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '登録を開始', exact: true }).click()
+  const job = page.getByRole('row').filter({ hasText: 'hundred.json' })
+  await expect.poll(async () => {
+    if (await job.getByRole('link', { name: '結果を見る' }).count()) return true
+    const refresh = page.getByRole('button', { name: '更新', exact: true })
+    if (await refresh.isEnabled()) await refresh.click()
+    return false
+  }).toBe(true)
+  await expect(job).toContainText('100件登録 / 0件スキップ')
+  const resultPath = await job.getByRole('link', { name: '結果を見る' }).getAttribute('href')
+  await job.getByRole('link', { name: '結果を見る' }).click()
+  await page.getByRole('link', { name: '映画一括登録のジョブを見る' }).click()
+  await expect(page.getByRole('heading', { name: 'このジョブで登録した映画' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '取込結果' }).locator('tbody tr')).toHaveCount(10)
+  await expect(page.getByRole('link', { name: '放送予定のJSON登録結果を見る' })).toHaveAttribute('href', resultPath!)
+  await page.getByRole('link', { name: 'ジョブ一覧へ' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'hundred.json' })).toHaveCount(1)
+  await expect(page.getByRole('row').filter({ hasText: 'hundred.json' })).toContainText('10件')
+  const taskId = resultPath!.split('/').at(-1)
+  const headers = { Authorization: `Bearer ${scenario.scenarioId}:${scenario.users.admin.id}:Admin` }
+  const otherOwner = await page.request.get(`/register-api/api/v1/tasks/${taskId}`, { headers })
+  expect(otherOwner.status()).toBe(404)
 })
 
 test('Userは管理ページと管理用APIを利用できない', async ({ page, scenario, signIn }) => {
@@ -75,4 +136,8 @@ test('Userは管理ページと管理用APIを利用できない', async ({ page
   expect(listing.status()).toBe(403)
   const importing = await page.request.post('/api/v1/movie-broadcasts/import', { headers, data: { items: [] } })
   expect(importing.status()).toBe(403)
+  for (const path of ['', '/preview']) {
+    const job = await page.request.post(`/register-api/api/v1/broadcast-imports${path}`, { headers, data: { items: [] } })
+    expect(job.status()).toBe(403)
+  }
 })

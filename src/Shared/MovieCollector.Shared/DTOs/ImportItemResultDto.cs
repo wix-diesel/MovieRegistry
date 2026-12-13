@@ -33,5 +33,8 @@ namespace MovieCollector.Shared.DTOs
 
         /// <summary>登録が成功した場合の映画 ID。スキップまたは失敗の場合は null。</summary>
         public long? MovieId { get; set; }
+
+        /// <summary>放送予定と同時に新規登録した映画の情報源。</summary>
+        public string? Source { get; set; }
     }
 }

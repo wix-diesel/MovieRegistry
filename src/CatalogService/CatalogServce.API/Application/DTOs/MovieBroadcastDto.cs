@@ -1,35 +1,10 @@
 using System.ComponentModel.DataAnnotations;
+using MovieCollector.Shared.DTOs;
 
 namespace MovieRegistry.Catalog.API.Application.DTOs;
 
 /// <summary>映画の放送予定の登録・更新入力です。</summary>
-public class MovieBroadcastWriteDto
-{
-    /// <summary>放送種別（BSまたはCS）。</summary>
-    [Required, MaxLength(2)]
-    public string Band { get; set; } = string.Empty;
-    /// <summary>チャンネル名。</summary>
-    [Required, MaxLength(100)]
-    public string ChannelName { get; set; } = string.Empty;
-    /// <summary>チャンネル番号。</summary>
-    [MaxLength(16)]
-    public string? ChannelNumber { get; set; }
-    /// <summary>タイムゾーンを含む放送開始日時。</summary>
-    public DateTimeOffset StartsAt { get; set; }
-    /// <summary>タイムゾーンを含む放送終了日時。</summary>
-    public DateTimeOffset EndsAt { get; set; }
-    /// <summary>Subtitled、Dubbed、Original、Unknownのいずれか。</summary>
-    [Required, MaxLength(16)]
-    public string Audio { get; set; } = "Unknown";
-    /// <summary>無料かどうか。未確認の場合はnull。</summary>
-    public bool? IsFree { get; set; }
-    /// <summary>画質。</summary>
-    [MaxLength(20)]
-    public string? Quality { get; set; }
-    /// <summary>HTTPまたはHTTPSの番組ページURL。</summary>
-    [MaxLength(2048)]
-    public string? ProgramUrl { get; set; }
-}
+public class MovieBroadcastWriteDto : BroadcastScheduleInput;
 
 /// <summary>保存された放送予定です。</summary>
 public class MovieBroadcastDto : MovieBroadcastWriteDto
@@ -77,7 +52,7 @@ public class MovieBroadcastImportResultDto
 {
     /// <summary>新規登録した件数。</summary>
     public int ImportedCount { get; set; }
-    /// <summary>登録済み、または入力内で重複したためスキップした件数。</summary>
+    /// <summary>映画が未登録か、放送予定が重複してスキップした件数。</summary>
     public int SkippedCount { get; set; }
 }
 

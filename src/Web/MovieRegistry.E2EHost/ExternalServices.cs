@@ -117,6 +117,29 @@ internal sealed class TestImportTaskTransport : HttpMessageHandler
         Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
 }
 
+internal sealed class TestTmdbMovieTransport : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == "/3/search/movie")
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new { total_pages = 1, results = Array.Empty<object>() })
+            });
+        if (path.StartsWith("/3/movie/", StringComparison.Ordinal) && int.TryParse(path[9..], out var id) && id is >= 81001 and <= 81008)
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = System.Net.Http.Json.JsonContent.Create(new
+                {
+                    id, title = $"TMDB作品 {id}", original_title = $"TMDB Movie {id}",
+                    release_date = "2025-01-01", runtime = 100, overview = "放送予定登録の検証用映画"
+                })
+            });
+        return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+    }
+}
+
 internal sealed class TestMovieProvider : IExternalMovieDataProvider
 {
     /// <inheritdoc />

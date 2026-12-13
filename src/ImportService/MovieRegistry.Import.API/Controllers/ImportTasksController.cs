@@ -81,7 +81,7 @@ public class ImportTasksController : ControllerBase
     /// <param name="taskId">タスク ID。</param>
     /// <param name="cancellationToken">キャンセル トークン。</param>
     /// <returns>タスクの進捗情報。</returns>
-    [HttpGet("{taskId:guid}")]
+    [HttpGet("{taskId:guid}", Name = "ImportTaskStatus")]
     [Authorize(FirebaseHumanDefaults.WriterCurrentPolicy)]
     [ProducesResponseType(typeof(ImportTaskStatusResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -108,11 +108,17 @@ public class ImportTasksController : ControllerBase
         }
 
         IReadOnlyList<ImportItemResultDto>? results = null;
+        BroadcastImportOutcome? broadcast = null;
         if (task.Status == ImportTaskStatus.Completed && !string.IsNullOrWhiteSpace(task.Results))
         {
             try
             {
-                results = JsonSerializer.Deserialize<List<ImportItemResultDto>>(task.Results, JsonOptions);
+                if (task.BroadcastReceipt is not null)
+                {
+                    broadcast = JsonSerializer.Deserialize<BroadcastImportOutcome>(task.Results, JsonOptions);
+                    results = broadcast?.Movies;
+                }
+                else results = JsonSerializer.Deserialize<List<ImportItemResultDto>>(task.Results, JsonOptions);
             }
             catch (JsonException)
             {
@@ -125,6 +131,7 @@ public class ImportTasksController : ControllerBase
         }
 
         var response = _mapper.ToDetailResponse(task, results);
+        response.BroadcastRows = broadcast?.Rows;
         return Ok(response);
     }
 

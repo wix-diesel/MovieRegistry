@@ -17,7 +17,7 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -34,6 +34,12 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)")
                         .HasDefaultValue("Unknown");
+
+                    b.Property<int?>("BroadcastMovieCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BroadcastReceipt")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("datetime2");

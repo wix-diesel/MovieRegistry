@@ -14,6 +14,10 @@ public sealed class ImportTaskPayload
     [JsonPropertyName("type")]
     public string Type { get; set; } = string.Empty;
 
+    /// <summary>放送予定の入力（Type が "broadcast" の場合に使用）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BroadcastImportRequest? Broadcast { get; set; }
+
     /// <summary>CSV テキスト（Type が "csv" の場合に使用）。</summary>
     [JsonPropertyName("csvText")]
     public string? CsvText { get; set; }

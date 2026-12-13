@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>放送予定のJSON登録結果 | Movie Registry</title>
+  <link rel="stylesheet" href="dark-refresh/preview.css">
+  <link rel="stylesheet" href="cinema.css">
+  <script defer src="dark-refresh/catalog.js"></script>
+  <script defer src="dark-refresh/preview.js"></script>
+  <script defer src="cinema.js"></script>
+  <script defer src="broadcast-import-preview.js"></script>
+</head>
+<body data-cinema-page="content" data-active="/settings">
+  <a href="#main" class="skip-link">メインコンテンツへ</a>
+  <div class="site design-theater cinema-site">
+    <div data-site-header></div>
+    <div class="site-content">
+      <main id="main" class="page-width screen screen-narrow">
+        <nav class="breadcrumbs" aria-label="パンくずリスト">
+          <a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span>
+          <a href="settings_movie_broadcasts.html#broadcast-history">BS・CS放送管理</a><span data-icon="right" aria-hidden="true"></span>
+          <span aria-current="page">JSON登録結果</span>
+        </nav>
+        <header class="screen-head">
+          <div><h1>放送予定のJSON登録結果</h1><p class="screen-lead" data-import-value="source"></p></div>
+          <div class="preview-actions"><a class="button quiet" href="settings_movie_broadcasts.html#broadcast-history">JSON登録履歴へ</a></div>
+        </header>
+        <div class="stack" id="broadcast-result">
+          <p class="empty-state" data-import-missing hidden>指定されたジョブが見つかりません。JSON登録履歴から開き直してください。</p>
+          <section class="pane stack" data-import-overview hidden aria-labelledby="broadcast-result-overview">
+            <div class="pane-head import-heading"><h2 id="broadcast-result-overview">実行概要</h2><button type="button" class="button quiet" data-import-refresh hidden>更新</button></div>
+            <dl class="metadata import-metadata">
+              <div><dt>ステータス</dt><dd data-import-value="status" role="status"></dd></div>
+              <div><dt>受付日時（JST）</dt><dd data-import-value="created"></dd></div>
+              <div><dt>完了日時（JST）</dt><dd data-import-value="completed"></dd></div>
+              <div><dt>MovieRegistry未登録</dt><dd data-import-value="catalogPolicy"></dd></div>
+              <div><dt>TMDBで見つからない場合</dt><dd data-import-value="tmdbPolicy"></dd></div>
+            </dl>
+            <dl class="import-totals" data-import-counts hidden>
+              <div><dt>入力</dt><dd data-import-value="total"></dd></div>
+              <div><dt>放送予定を登録</dt><dd data-import-value="registered"></dd></div>
+              <div><dt>放送予定をスキップ</dt><dd data-import-value="skipped"></dd></div>
+              <div><dt>映画を新規登録</dt><dd data-import-value="movies"></dd></div>
+            </dl>
+            <div class="button-row" data-import-movie-actions hidden><a class="button quiet" data-import-movie-link>映画一括登録のジョブを見る</a></div>
+          </section>
+          <section class="pane stack" data-import-results hidden aria-labelledby="broadcast-result-list">
+            <h2 id="broadcast-result-list">放送予定ごとの結果</h2>
+            <fieldset><legend>表示対象</legend>
+              <div class="choice" data-choice data-import-filter>
+                <button type="button" value="all" aria-pressed="true">すべて</button>
+                <button type="button" value="registered" aria-pressed="false">登録</button>
+                <button type="button" value="skipped" aria-pressed="false">スキップ</button>
+              </div>
+            </fieldset>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="放送予定ごとの結果の表" data-import-table><table class="data-table">
+              <thead><tr><th scope="col">行</th><th scope="col">映画・指定ID</th><th scope="col">放送局</th><th scope="col">放送日時（JST）</th><th scope="col">結果</th></tr></thead>
+              <tbody data-import-rows></tbody>
+            </table></div>
+            <p class="empty-state" data-import-empty hidden>該当する放送予定はありません。</p>
+            <nav class="pagination-preview import-pagination" aria-label="登録結果のページ">
+              <button type="button" class="button quiet" data-import-prev>前へ</button><span class="help" data-import-page role="status"></span><button type="button" class="button quiet" data-import-next>次へ</button>
+            </nav>
+          </section>
+        </div>
+      </main>
+      <div data-site-footer></div>
+    </div>
+  </div>
+  <noscript><p>ナビゲーションと操作のプレビューには JavaScript が必要です。</p></noscript>
+</body>
+</html>

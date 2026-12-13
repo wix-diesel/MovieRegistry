@@ -55,6 +55,7 @@ internal sealed class RegisterAuthorization(bool executionEnabled)
             {
                 feature.Controllers.Remove(typeof(InternalImportAuthorizationController).GetTypeInfo());
                 feature.Controllers.Remove(typeof(MoviesController).GetTypeInfo());
+                feature.Controllers.Remove(typeof(BroadcastImportsController).GetTypeInfo());
             }
         }
     }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using DotNext;
+using MovieCollector.Shared.DTOs;
 using Microsoft.EntityFrameworkCore;
 using MovieRegistry.Catalog.API.Application.DTOs;
 using MovieRegistry.Catalog.API.Application.Interfaces;
@@ -132,7 +133,8 @@ public class MovieBroadcastService : IMovieBroadcastService
             if (!resolved.IsSuccessful)
                 return Result.FromException<MovieBroadcastImportResultDto>(resolved.Error);
 
-            var movieIds = resolved.Value.Distinct().ToList();
+            var movieIds = resolved.Value.OfType<long>().Distinct().ToList();
+            if (movieIds.Count == 0) return Result.FromValue(new MovieBroadcastImportResultDto { SkippedCount = items.Count });
             var from = items.Min(i => i.StartsAt.UtcDateTime);
             var until = items.Max(i => i.StartsAt.UtcDateTime);
             var existing = await _db.MovieBroadcastSchedules.AsNoTracking()
@@ -142,7 +144,8 @@ public class MovieBroadcastService : IMovieBroadcastService
             var rows = new List<MovieBroadcastSchedule>();
             foreach (var (item, movieId) in items.Zip(resolved.Value))
             {
-                var row = new MovieBroadcastSchedule { MovieId = movieId };
+                if (!movieId.HasValue) continue;
+                var row = new MovieBroadcastSchedule { MovieId = movieId.Value };
                 ApplyInput(row, item);
                 if (keys.Add(ImportKey(row))) rows.Add(row);
             }
@@ -157,7 +160,7 @@ public class MovieBroadcastService : IMovieBroadcastService
         }
     }
 
-    private async Task<Result<long[]>> ResolveImportMovieIdsAsync(IReadOnlyList<MovieBroadcastImportItemDto> items, CancellationToken cancellationToken)
+    private async Task<Result<long?[]>> ResolveImportMovieIdsAsync(IReadOnlyList<MovieBroadcastImportItemDto> items, CancellationToken cancellationToken)
     {
         var registryIds = items.Select(i => i.MovieId).OfType<long>().Distinct().ToArray();
         var tmdbKeys = items.Select(i => i.TmdbId?.ToString(CultureInfo.InvariantCulture)).ToArray();
@@ -170,25 +173,22 @@ public class MovieBroadcastService : IMovieBroadcastService
             .Select(e => new { e.ExternalId, MovieId = e.MovieId!.Value }).Distinct().ToListAsync(cancellationToken);
         var tmdbMovieIds = tmdbMatches.ToLookup(e => e.ExternalId, e => e.MovieId);
 
-        var missingRegistryIds = registryIds.Except(foundRegistryIds).ToArray();
-        var missingTmdbIds = tmdbIds.Where(id => !tmdbMovieIds.Contains(id)).ToArray();
-        var missing = new List<string>();
-        if (missingRegistryIds.Length > 0) missing.Add($"映画ID {string.Join(", ", missingRegistryIds)}");
-        if (missingTmdbIds.Length > 0) missing.Add($"TMDB映画ID {string.Join(", ", missingTmdbIds)}");
-        if (missing.Count > 0)
-            return Result.FromException<long[]>(new KeyNotFoundException($"{string.Join("、", missing)} が見つかりません。登録は行いませんでした。"));
-
         var ambiguousTmdbIds = tmdbMovieIds.Where(matches => matches.Count() > 1).Select(matches => matches.Key).ToArray();
         if (ambiguousTmdbIds.Length > 0)
-            return Result.FromException<long[]>(new ArgumentException($"TMDB映画ID {string.Join(", ", ambiguousTmdbIds)} が複数の映画に対応しています。登録は行いませんでした。"));
+            return Result.FromException<long?[]>(new ArgumentException($"TMDB映画ID {string.Join(", ", ambiguousTmdbIds)} が複数の映画に対応しています。登録は行いませんでした。"));
 
-        return Result.FromValue(items.Zip(tmdbKeys, (item, key) => item.MovieId ?? tmdbMovieIds[key!].Single()).ToArray());
+        return Result.FromValue(items.Zip(tmdbKeys, (item, key) =>
+            item.MovieId is { } id ? (foundRegistryIds.Contains(id) ? (long?)id : null)
+                : tmdbMovieIds[key!].Select(value => (long?)value).SingleOrDefault()).ToArray());
     }
 
-    private static (long MovieId, string Band, string Channel, DateTime Start) ImportKey(MovieBroadcastSchedule row)
+    internal static (long MovieId, string Band, string Channel, DateTime Start) ImportKey(MovieBroadcastSchedule row)
         => (row.MovieId, row.Band.ToUpperInvariant(), row.ChannelName.ToUpperInvariant(), row.StartsAtUtc);
 
-    private void ApplyInput(MovieBroadcastSchedule row, MovieBroadcastWriteDto input)
+    private void ApplyInput(MovieBroadcastSchedule row, BroadcastScheduleInput input) =>
+        ApplyInput(row, input, _time.GetUtcNow().UtcDateTime);
+
+    internal static void ApplyInput(MovieBroadcastSchedule row, BroadcastScheduleInput input, DateTime updatedAt)
     {
         row.Band = input.Band.Trim().ToUpperInvariant();
         row.ChannelName = input.ChannelName.Trim();
@@ -199,25 +199,15 @@ public class MovieBroadcastService : IMovieBroadcastService
         row.IsFree = input.IsFree;
         row.Quality = NullIfEmpty(input.Quality);
         row.ProgramUrl = NullIfEmpty(input.ProgramUrl);
-        row.UpdatedAtUtc = _time.GetUtcNow().UtcDateTime;
+        row.UpdatedAtUtc = updatedAt;
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static ArgumentException? Validate(MovieBroadcastWriteDto? input)
     {
-        if (input is null) return new ArgumentException("放送予定を指定してください。");
-        if (input.Band?.Trim().ToUpperInvariant() is not ("BS" or "CS")) return new ArgumentException("放送種別はBSまたはCSを指定してください。");
-        if (string.IsNullOrWhiteSpace(input.ChannelName) || input.ChannelName.Trim().Length > 100) return new ArgumentException("チャンネル名は1〜100文字で入力してください。");
-        if (input.StartsAt == default) return new ArgumentException("開始日時を指定してください。");
-        if (input.EndsAt == default) return new ArgumentException("終了日時を指定してください。");
-        if (input.EndsAt <= input.StartsAt) return new ArgumentException("終了日時は開始日時より後にしてください。");
-        if (input.Audio is not ("Unknown" or "Subtitled" or "Dubbed" or "Original")) return new ArgumentException("音声・字幕の種別が不正です。");
-        if (input.ChannelNumber?.Trim().Length > 16 || input.Quality?.Trim().Length > 20) return new ArgumentException("チャンネル番号または画質の文字数が上限を超えています。");
-        var url = NullIfEmpty(input.ProgramUrl);
-        if (url is not null && (url.Length > 2048 || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || !string.IsNullOrEmpty(uri.UserInfo)))
-            return new ArgumentException("番組ページは認証情報を含まないHTTPまたはHTTPSのURLを入力してください。");
-        return null;
+        var message = input is null ? "放送予定を指定してください。" : input.ValidateSchedule();
+        return message is null ? null : new ArgumentException(message);
     }
 
     private static MovieBroadcastDto ToDto(MovieBroadcastSchedule row) => new()

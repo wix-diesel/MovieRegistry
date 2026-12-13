@@ -5,7 +5,7 @@ const allowedPaths = [
   '/series', '/series/new', '/series/:id', '/series/:id/edit',
   '/people', '/persons/new', '/persons/:id', '/persons/:id/edit', '/persons/:id/cast', '/persons/:id/crew',
   '/owned', '/owned/import', '/wishlist', '/tags/:id/movies', '/tags/:id/persons',
-  '/settings', '/settings/oss-licenses', '/settings/tags', '/settings/movie-broadcasts',
+  '/settings', '/settings/oss-licenses', '/settings/tags', '/settings/movie-broadcasts', '/settings/movie-broadcasts/:taskId',
   '/settings/movie-registration', '/settings/movie-registration/:taskId', '/settings/user-management',
   '/announcements', '/announcements/:id',
   '/invite/accept', '/registration-pending',

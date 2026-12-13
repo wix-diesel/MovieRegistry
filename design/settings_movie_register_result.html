@@ -10,6 +10,7 @@
   <script defer src="dark-refresh/catalog.js"></script>
   <script defer src="dark-refresh/preview.js"></script>
   <script defer src="cinema.js"></script>
+  <script defer src="broadcast-import-preview.js"></script>
 </head>
 <body data-cinema-page="content" data-active="/settings">
   <a href="#main" class="skip-link">メインコンテンツへ</a>
@@ -17,9 +18,9 @@
     <div data-site-header></div>
     <div class="site-content">
       <main id="main" class="page-width screen "><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span><a href="settings_movie_register.html">映画一括登録</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">ジョブ詳細</span></nav><header class="screen-head">
-  <div><h1>映画一括登録結果</h1><p class="screen-lead">ジョブの実行結果の表示例</p></div>
-  <div class="preview-actions"><a class="button quiet" href="settings_movie_register.html">ジョブ一覧へ</a></div>
-</header><div class="stack"><section class="pane " >
+  <div><h1>映画一括登録結果</h1><p class="screen-lead" id="movie-result-source">ジョブの実行結果の表示例</p></div>
+  <div class="preview-actions"><a class="button quiet" href="settings_movie_register.html#movie-register-history">ジョブ一覧へ</a></div>
+</header><div class="stack" id="default-movie-result"><section class="pane " >
   <div class="pane-head"><h2>実行概要</h2></div>
   <dl class="metadata"><div><dt>ステータス</dt><dd><span class="status-chip good">処理完了</span></dd></div><div><dt>対象</dt><dd>映画</dd></div><div><dt>開始</dt><dd>2026/12/02 19:20</dd></div><div><dt>所要時間</dt><dd>2分</dd></div></dl>
       <div class="detail-tiles"><div class="pane stat"><span>登録</span><strong>8</strong></div><div class="pane stat"><span>スキップ</span><strong>3</strong></div><div class="pane stat"><span>失敗</span><strong>1</strong></div></div>
@@ -44,7 +45,29 @@
   <button type="button" class="icon-button" aria-current="page" aria-label="1ページ目">1</button>
   <button type="button" class="icon-button" disabled aria-label="次のページ"><span data-icon="right" aria-hidden="true"></span></button>
 </nav></div>
-</section></div></main>
+</section></div>
+        <div class="stack" id="broadcast-movie-result" hidden>
+          <p class="empty-state" data-import-missing hidden>指定されたジョブが見つかりません。映画一括登録の履歴から開き直してください。</p>
+          <section class="pane stack" data-import-overview hidden aria-labelledby="broadcast-movie-overview">
+            <h2 id="broadcast-movie-overview">実行概要</h2>
+            <dl class="metadata import-metadata">
+              <div><dt>ステータス</dt><dd data-import-value="status"></dd></div>
+              <div><dt>登録元</dt><dd>放送予定のJSON一括登録</dd></div>
+              <div><dt>放送予定の入力</dt><dd data-import-value="total"></dd></div>
+              <div><dt>新規登録した映画</dt><dd data-import-value="movies"></dd></div>
+              <div><dt>完了日時（JST）</dt><dd data-import-value="completed"></dd></div>
+            </dl>
+            <div class="button-row"><a class="button quiet" data-import-broadcast-link>放送予定のJSON登録結果を見る</a></div>
+          </section>
+          <section class="pane stack" data-import-results hidden aria-labelledby="broadcast-movie-list">
+            <h2 id="broadcast-movie-list">このジョブで登録した映画</h2>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="このジョブで登録した映画の表"><table class="data-table">
+              <thead><tr><th scope="col">映画</th><th scope="col">入力TMDB ID</th><th scope="col">作品情報の取得元</th><th scope="col">結果</th></tr></thead>
+              <tbody data-import-rows></tbody>
+            </table></div>
+          </section>
+        </div>
+      </main>
       <div data-site-footer></div>
     </div>
   </div>

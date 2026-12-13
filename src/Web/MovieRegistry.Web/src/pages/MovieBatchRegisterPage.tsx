@@ -37,6 +37,7 @@ const formatDate = (value: string | null) =>
 
 /** 件数（null を含む場合は「—」を返す） */
 const formatCount = (task: ImportTask): string => {
+  if (task.broadcast) return `${task.broadcastMovieCount ?? 0}件`
   if (
     task.successCount === null ||
     task.failureCount === null ||
@@ -91,7 +92,7 @@ export function MovieBatchRegisterPage() {
       try {
         const data = await fetchTasks(controller.signal)
         if (controller.signal.aborted) return
-        const sorted = [...data].sort(
+        const sorted = data.filter(task => !task.broadcast || (task.broadcastMovieCount ?? 0) > 0).sort(
           (a, b) => parseApiDateTime(b.createdAt).getTime() - parseApiDateTime(a.createdAt).getTime(),
         )
         setTasks(sorted)
@@ -298,6 +299,7 @@ export function MovieBatchRegisterPage() {
                     <th scope="col">ジョブID</th>
                     <th scope="col">登録日時</th>
                     <th scope="col">処理完了日時</th>
+                    <th scope="col">登録元</th>
                     <th scope="col">件数</th>
                     <th scope="col">ステータス</th>
                     <th scope="col">詳細</th>
@@ -309,6 +311,12 @@ export function MovieBatchRegisterPage() {
                       <td>{task.taskId.slice(0, 8).toUpperCase()}</td>
                       <td>{formatDate(task.createdAt)}</td>
                       <td>{formatDate(task.completedAt)}</td>
+                      <td>{task.broadcast ? (
+                        <Link className="theater-section-link" to={`/settings/movie-broadcasts/${task.taskId}`}>
+                          放送予定のJSON一括登録<br />
+                          <span className="settings-help">{task.broadcast.source}</span>
+                        </Link>
+                      ) : '映画一括登録'}</td>
                       <td>{formatCount(task)}</td>
                       <td><ImportTaskStatus status={task.status} /></td>
                       <td><Link className="theater-section-link" to={`/settings/movie-registration/${task.taskId}`}>結果を見る</Link></td>

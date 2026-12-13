@@ -36,9 +36,25 @@ public class MovieBroadcastImportTests
         savedIds.Should().Equal(1L, 2L);
     }
 
+    /// <summary>登録済み映画と未登録映画が混在すると未登録行だけをスキップする。</summary>
+    [Fact]
+    public async Task ImportSkipsMissingMoviesWithoutDiscardingKnownRows()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var factory = new MovieCollectorApiFactory();
+        await SeedAsync(factory);
+        using var client = factory.CreateTestClient("Writer");
+        var items = new[] { Broadcast("""{"movieId": 2}"""), Broadcast("""{"tmdbId": 1}"""), Broadcast("""{"movieId": 999}""") };
+
+        using var response = await client.PostAsJsonAsync(ImportPath, new { items }, ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<MovieBroadcastImportResultDto>(ct);
+        result.Should().BeEquivalentTo(new MovieBroadcastImportResultDto { ImportedCount = 1, SkippedCount = 2 });
+    }
+
     /// <summary>無効なIDや映画を一意に特定できないIDがあれば、他の行も保存しません。</summary>
     [Theory]
-    [InlineData("""{"tmdbId": 1}""", HttpStatusCode.NotFound, "TMDB映画ID 1")]
     [InlineData("""{"tmdbId": 551}""", HttpStatusCode.BadRequest, "複数の映画")]
     [InlineData("""{"tmdbId": 550, "movieId": 1}""", HttpStatusCode.BadRequest, "いずれか一方")]
     [InlineData("{}", HttpStatusCode.BadRequest, "いずれか一方")]

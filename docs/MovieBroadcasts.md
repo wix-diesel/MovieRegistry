@@ -18,7 +18,7 @@
 
 ## JSON一括登録
 
-管理ページの「JSON一括登録」でファイルを選択（1MB以下）、またはJSONを貼り付ける。「取り込み内容を確認」で入力内容と日本時間の日時を確認してから登録する。各行にTMDBの映画ID（`tmdbId`）またはMovieRegistryの映画ID（`movieId`）を指定する。`movieId` は映画詳細URLの `/movies/123` の数字に対応する。
+管理ページの「JSON一括登録」でファイルを選択（1MB以下）、またはJSONを貼り付ける。「取り込み内容を確認」で入力内容と日本時間の日時を確認してから登録する。各行にTMDBの映画ID（`tmdbId`）、MovieRegistryの映画ID（`movieId`）、または作品名（`title`）を指定する。`movieId` は映画詳細URLの `/movies/123` の数字に対応する。
 
 ```json
 {
@@ -39,12 +39,14 @@
 }
 ```
 
-- `tmdbId` と `movieId` のいずれか一方を正の整数で指定する。放送予定には `band`、`channelName`、`startsAt`、`endsAt` が必須。日時は `+09:00` や `Z` 付きで指定する。
+- IDで指定する場合は `tmdbId` と `movieId` のいずれか一方を正の整数で指定する。IDが不明な場合は `title` を指定し、必要に応じて照合用の製作年（`productionYear`）を付ける。放送予定には `band`、`channelName`、`startsAt`、`endsAt` が必須。日時は `+09:00` や `Z` 付きで指定する。
 - `audio`：`Unknown`（省略時・未確認）、`Subtitled`（字幕）、`Dubbed`（吹替）、`Original`（原語）。`isFree`：`true`（無料）、`false`（有料）、`null` または省略（未確認）。その他の項目は省略可能。
 - 1回1〜500件。複数映画を混在できる。APIの本文上限は2MB。
-- 一括登録時は、MovieRegistryに保存済みの映画のTMDB IDと照合する。不正な入力や対応する映画が存在しないID、複数映画に対応するTMDB IDがあれば全件を保存しない。
+- 既定では、MovieRegistryに未登録の映画の行だけをスキップする。「映画も新規登録する」を選ぶと、TMDBから取得した基本情報と外部IDで映画を新規登録する。明示した `movieId` が存在しない行は常にスキップする。
+- TMDBで作品が見つからない場合はスキップ、またはJSONの `title` で映画を登録する。製作年は照合用に保持し、公開日は補完しない。複数候補やTMDBへの照会失敗は行単位の失敗として記録する。
+- 「登録を開始」でRegisterがジョブを受付する。依頼者は「JSON登録履歴」でステータス、登録・スキップ・失敗の件数、行ごとの理由を確認できる。新規映画がある場合は、同じタスクIDの1ジョブを映画一括登録の履歴に表示する。
 - 同じ映画・放送種別・チャンネル名・UTC開始日時は、指定したIDの種類にかかわらず重複としてスキップする。種別と局名は前後の空白および大文字小文字を正規化する。入力内の重複も対象で、最初の予定を保持する。
-- 既存予定は上書き・削除しない。修正は手動登録の一覧から編集する。結果に新規登録件数とスキップ件数を表示する。
+- 既存予定の変更は手動登録の一覧から行う。確認画面では入力内の重複を、実行時には登録済みの放送予定との重複も確認する。
 
 ## API
 
@@ -52,21 +54,25 @@
 | --- | --- | --- | --- |
 | GET | `/api/v1/movies/{movieId}/broadcasts` | Reader | 200：items / from / until |
 | GET | `/api/v1/movies/{movieId}/broadcasts/management` | Writer | 200：期間制限なしの予定配列 |
-| POST | `/api/v1/movie-broadcasts/import` | Writer | 200：importedCount / skippedCount |
+| POST | `/api/v1/movie-broadcasts/import`（Collectorの同期API） | Writer | 200：importedCount / skippedCount |
+| POST | `/api/v1/broadcast-imports/preview`（Register） | Writer | 200：rows / movies |
+| POST | `/api/v1/broadcast-imports`（Register） | Writer | 202：taskId |
+| GET | `/api/v1/tasks`、`/api/v1/tasks/{taskId}`（Register） | Writer・依頼者本人 | 200：受付情報、件数、詳細 |
 | POST | `/api/v1/movies/{movieId}/broadcasts` | Writer | 201：登録した予定 |
 | PUT | `/api/v1/movies/{movieId}/broadcasts/{id}` | Writer | 200：更新した予定 |
 | DELETE | `/api/v1/movies/{movieId}/broadcasts/{id}` | Writer | 204 |
 
-存在しない映画・映画に属さない予定は404、不正な入力や複数の映画に対応するTMDB IDは400。番組の終了日時は開始日時より後である必要がある。
+手動登録で存在しない映画・映画に属さない予定は404。不正な入力や、同期APIで複数の映画に対応するTMDB IDは400。番組の終了日時は開始日時より後である必要がある。
 
 ## データベース更新
 
 `20261031180105_AddMovieBroadcastSchedules` で放送予定テーブル、映画への外部キー（映画削除時に連動削除）、映画IDと開始日時の索引を追加する。
 
-通常のデプロイ時のマイグレーション手順で適用する。手動適用の場合は、本番の接続設定を使用して以下を実行する。
+Collectorの `AddBroadcastImportCommits` はカタログへ書き込んだタスクの結果を保持し、Registerの `AddBroadcastImportHistory` は依頼者のタスク履歴に受付情報を追加する。両サービスの通常のデプロイ時の手順で適用する。手動適用の場合は、対象環境の接続設定を使用して以下を実行する。
 
 ```sh
 dotnet ef database update --project src/CatalogService/CatalogServce.API --startup-project src/CatalogService/CatalogServce.API
+dotnet ef database update --project src/ImportService/MovieRegistry.Import.API --startup-project src/ImportService/MovieRegistry.Import.API
 ```
 
 ## 検証

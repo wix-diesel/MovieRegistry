@@ -117,11 +117,13 @@ public sealed partial class InternalCatalogTests(FirebaseTestKeys keys) : IClass
             using var response = await Send(host.Client, (string)row[0]!, Prefix + row[1], (string?)row[2], token);
             Assert.Equal(status, (int)response.StatusCode);
         }
-        foreach (var path in new[] { "persons/tmdb-ids?ids=1", "persons/legacy-tmdb-person?name=test" })
+        foreach (var path in new[] { "persons/tmdb-ids?ids=1", "persons/legacy-tmdb-person?name=test", "broadcast-imports/movie?movieId=1" })
         {
             using var response = await Send(host.Client, "GET", Prefix + path, null, token);
             Assert.Equal(status, (int)response.StatusCode);
         }
+        using var broadcast = await Send(host.Client, "POST", Prefix + "broadcast-imports", "[]", token);
+        Assert.Equal(status, (int)broadcast.StatusCode);
         using var scope = host.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
         Assert.Empty(await db.Persons.ToListAsync(Ct));
@@ -285,7 +287,9 @@ public sealed partial class InternalCatalogTests(FirebaseTestKeys keys) : IClass
         var expected = Operations.Select(row => row[0] + " " + Prefix.TrimStart('/') + row[1])
             .Concat(MovieOperations.Select(row => row[0] + " " + Prefix.TrimStart('/') + row[1]))
             .Concat(new[] { "GET internal/v1/catalog/persons/tmdb-ids", "GET internal/v1/catalog/persons/legacy-tmdb-person" })
-            .Concat(new[] { "POST internal/v1/catalog/movies/{id:long}/images", "POST internal/v1/catalog/persons/{id:long}/images" }).Order().ToArray();
+            .Concat(new[] { "POST internal/v1/catalog/movies/{id:long}/images", "POST internal/v1/catalog/persons/{id:long}/images" })
+            .Concat(new[] { "GET internal/v1/catalog/broadcast-imports/movie", "POST internal/v1/catalog/broadcast-imports" })
+            .Order().ToArray();
         var actual = endpoints.SelectMany(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
             .Select(method => method + " " + endpoint.RoutePattern.RawText)).Order().ToArray();
         Assert.Equal(expected, actual);

@@ -28,10 +28,32 @@ export interface MovieBroadcastList {
 export type MovieBroadcastImportItem = MovieBroadcastInput & (
   | { movieId: number; tmdbId?: never }
   | { tmdbId: number; movieId?: never }
-)
+  | { title: string; movieId?: never; tmdbId?: never }
+) & { title?: string; productionYear?: number }
 
-export interface MovieBroadcastImportResult {
-  importedCount: number
-  skippedCount: number
+
+export interface BroadcastImportRequest {
+  items: MovieBroadcastImportItem[]
+  source?: string
+  registerMissingMovies: boolean
+  registerWithoutTmdb: boolean
 }
 
+export interface BroadcastImportReceipt extends Omit<BroadcastImportRequest, 'items' | 'source'> {
+  source: string
+  inputCount: number
+}
+
+export interface BroadcastImportRow {
+  lineNumber: number
+  input: MovieBroadcastImportItem
+  title: string | null
+  status: 'Success' | 'Skipped' | 'Failure'
+  reason: string | null
+  movieSource: 'TMDB' | 'JSON' | null
+}
+
+export interface BroadcastImportPreview {
+  rows: BroadcastImportRow[]
+  movies: { title: string }[]
+}

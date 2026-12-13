@@ -10,6 +10,7 @@
   <script defer src="dark-refresh/catalog.js"></script>
   <script defer src="dark-refresh/preview.js"></script>
   <script defer src="cinema.js"></script>
+  <script defer src="broadcast-import-preview.js"></script>
 </head>
 <body data-cinema-page="content" data-live-path="/settings/movie-broadcasts" data-active="/settings">
   <a href="#main" class="skip-link">メインコンテンツへ</a>
@@ -19,8 +20,12 @@
       <main id="main" class="page-width screen screen-narrow"><nav class="breadcrumbs" aria-label="パンくずリスト"><a href="settings.html">設定</a><span data-icon="right" aria-hidden="true"></span><span aria-current="page">BS・CS放送管理</span></nav><header class="screen-head">
   <div><h1>BS・CS放送管理</h1><p class="screen-lead">映画IDを確認して、放送予定を個別またはJSONで登録できます。</p></div>
 
-</header><div class="stack"><fieldset><legend>登録方法</legend>
-  <div class="choice" data-choice ><button type="button" aria-pressed="true" value="manual" aria-controls="broadcast-manual">手動登録</button><button type="button" aria-pressed="false" value="json" aria-controls="broadcast-json">JSON一括登録</button></div>
+</header><div class="stack"><fieldset><legend>放送予定の管理</legend>
+  <div class="choice" data-choice id="broadcast-navigation">
+    <button type="button" aria-pressed="true" aria-controls="broadcast-manual">手動登録</button>
+    <button type="button" aria-pressed="false" aria-controls="broadcast-json">JSON一括登録</button>
+    <button type="button" aria-pressed="false" aria-controls="broadcast-history">JSON登録履歴</button>
+  </div>
 </fieldset>
   <div class="stack" id="broadcast-manual"><section class="pane " >
   <div class="pane-head"><h2>対象の映画</h2></div>
@@ -35,25 +40,84 @@
   <p class="empty-state">登録済みの放送予定はありません。</p>
   <div class="button-row"><a class="button primary" href="movie_broadcast_dialog.html"><span data-icon="plus" aria-hidden="true"></span>放送予定を登録</a></div></div>
 </section></div>
-  <div class="stack" id="broadcast-json" hidden><section class="pane " >
-  <div class="pane-head"><h2>JSONでまとめて登録</h2></div>
-  <form class="stack" data-preview="プレビュー用の取り込み例を表示しました。" data-reveal="broadcast-json-preview" data-feedback-scope>
-  <div class="stack"><label class="field">放送予定のJSON<textarea rows="7" placeholder="放送予定をJSONで入力"></textarea></label>
-  <label class="field">JSONファイル<input value="" type="file" accept=".json,application/json"></label>
-  <div class="button-row"><button type="submit" class="button primary">取り込み内容を確認</button></div></div>
-  <p class="preview-status" role="status"></p>
-</form>
-</section>
-    <section class="pane " id="broadcast-json-preview" hidden>
-  <div class="pane-head"><h2>取り込み内容</h2></div>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="JSONの確認結果"><table class="data-table">
-  <thead><tr><th scope="col">映画ID</th><th scope="col">放送種別</th><th scope="col">チャンネル</th><th scope="col">確認結果</th></tr></thead>
-  <tbody><tr><td>1853</td><td>BS</td><td>放送チャンネルの例</td><td><span class="status-chip good">確認済み</span></td></tr></tbody>
-</table></div><form class="stack" data-preview="プレビュー内で登録操作を確認しました。" data-feedback-scope>
-  <div class="button-row"><button type="submit" class="button primary">確認した放送予定を登録</button></div>
-  <p class="preview-status" role="status"></p>
-</form>
-</section></div></div></main>
+  <div class="stack" id="broadcast-json" hidden>
+    <section class="pane" aria-labelledby="broadcast-json-heading">
+      <div class="pane-head"><h2 id="broadcast-json-heading">JSONでまとめて登録</h2></div>
+      <form class="stack" id="broadcast-json-form">
+        <div class="pane-grid">
+          <label class="field">JSONを貼り付け
+            <textarea name="json" rows="7" placeholder='{ "items": [...] }' spellcheck="false" aria-describedby="broadcast-json-help"></textarea>
+          </label>
+          <div class="stack">
+            <label class="field">JSONファイル（1MB以下）
+              <input name="file" type="file" accept=".json,application/json">
+            </label>
+            <p class="help" id="broadcast-json-help">1回500件まで。映画は <code>movieId</code> または <code>tmdbId</code> で指定します。IDが分からない場合は作品名を指定できます。</p>
+            <div>
+              <button type="button" class="button quiet" id="broadcast-example">サンプルを読み込む（100件）</button>
+              <p class="help import-note">サンプルの映画データで照合します。操作結果はこのブラウザーに保存されます。</p>
+            </div>
+          </div>
+        </div>
+        <details class="import-format">
+          <summary>JSONの書式</summary>
+          <p>各行に放送種別（<code>band</code>）、放送局（<code>channelName</code>）、開始・終了日時（<code>startsAt</code>・<code>endsAt</code>）を指定します。日時には <code>+09:00</code> や <code>Z</code> を付けます。</p>
+          <p>作品名は <code>title</code>、製作年は <code>productionYear</code> で指定します。TMDBに見つからない映画をJSONから登録するには作品名が必要です。</p>
+        </details>
+        <div class="pane-grid equal import-policies">
+          <fieldset>
+            <legend>MovieRegistryに未登録の映画</legend>
+            <div class="import-options">
+              <label><input type="radio" name="catalog" value="skip" checked>放送予定をスキップ</label>
+              <label><input type="radio" name="catalog" value="register">映画も新規登録する</label>
+            </div>
+            <p class="help">存在しない <code>movieId</code> の行と重複する放送予定は常にスキップします。</p>
+          </fieldset>
+          <div>
+            <fieldset id="broadcast-tmdb-policy" aria-describedby="broadcast-tmdb-help" disabled>
+              <legend>TMDBに作品が見つからない場合</legend>
+              <div class="import-options">
+                <label><input type="radio" name="tmdb" value="skip" checked>スキップ</label>
+                <label><input type="radio" name="tmdb" value="register">JSONの作品情報で登録</label>
+              </div>
+            </fieldset>
+            <p class="help" id="broadcast-tmdb-help">「映画も新規登録する」を選ぶと設定できます。</p>
+          </div>
+        </div>
+        <div class="button-row"><button type="submit" class="button primary">取り込み内容を確認</button></div>
+        <p class="import-error" id="broadcast-input-error" role="alert" hidden></p>
+      </form>
+    </section>
+    <section class="pane stack" id="broadcast-json-preview" aria-labelledby="broadcast-preview-heading" hidden>
+      <h2 id="broadcast-preview-heading" tabindex="-1">取り込み内容</h2>
+      <dl class="import-totals">
+        <div><dt>入力</dt><dd data-import-value="total"></dd></div>
+        <div><dt>放送予定を登録</dt><dd data-import-value="registered"></dd></div>
+        <div><dt>放送予定をスキップ</dt><dd data-import-value="skipped"></dd></div>
+        <div><dt>映画を新規登録</dt><dd data-import-value="movies"></dd></div>
+      </dl>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="取り込み内容の表"><table class="data-table">
+        <thead><tr><th scope="col">行</th><th scope="col">映画・指定ID</th><th scope="col">放送局</th><th scope="col">放送日時（JST）</th><th scope="col">登録予定</th></tr></thead>
+        <tbody data-import-rows></tbody>
+      </table></div>
+      <nav class="pagination-preview import-pagination" aria-label="取り込み内容のページ">
+        <button type="button" class="button quiet" data-import-prev>前へ</button><span class="help" data-import-page role="status"></span><button type="button" class="button quiet" data-import-next>次へ</button>
+      </nav>
+      <div class="button-row"><button type="button" id="broadcast-submit" class="button primary">登録を開始</button></div>
+    </section>
+  </div>
+  <section class="pane stack" id="broadcast-history" aria-labelledby="broadcast-history-heading" hidden>
+    <div class="pane-head import-heading">
+      <div><h2 id="broadcast-history-heading" tabindex="-1">JSON登録履歴</h2><p class="screen-lead">JSONごとに処理状況と放送予定の結果を確認できます。</p></div>
+      <button type="button" id="broadcast-history-refresh" class="button quiet">更新</button>
+    </div>
+    <p class="preview-status" id="broadcast-history-status" role="status"></p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="放送予定のJSON登録履歴"><table class="data-table">
+      <thead><tr><th scope="col">受付日時（JST）</th><th scope="col">入力元</th><th scope="col">ステータス</th><th scope="col">放送予定</th><th scope="col">新規映画</th><th scope="col">詳細</th></tr></thead>
+      <tbody id="broadcast-history-rows"></tbody>
+    </table></div>
+  </section>
+</div></main>
       <div data-site-footer></div>
     </div>
   </div>
