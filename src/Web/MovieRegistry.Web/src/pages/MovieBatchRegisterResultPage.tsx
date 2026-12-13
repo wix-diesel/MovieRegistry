@@ -189,11 +189,12 @@ export function MovieBatchRegisterResultPage() {
   const pageItems = displayedResults.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
   const batchId = taskId ? formatBatchId(taskId) : '—'
   const processing = data ? isProcessing(data.status) : false
+  const broadcast = data?.broadcast
 
   return (
     <SettingsLayout
-      title="処理結果"
-      description={`ジョブID ${batchId}`}
+      title={broadcast ? '映画一括登録結果' : '処理結果'}
+      description={broadcast?.source ?? `ジョブID ${batchId}`}
       breadcrumbs={[{ to: '/settings/movie-registration', label: '映画一括登録' }]}
       actions={<Link className="theater-button" to="/settings/movie-registration">ジョブ一覧へ</Link>}
       narrow
@@ -215,12 +216,20 @@ export function MovieBatchRegisterResultPage() {
             <h2 id="import-summary-heading">実行概要</h2>
             <dl className="import-result-metadata">
               <div><dt>ステータス</dt><dd><ImportTaskStatus status={data.status} /></dd></div>
-              <div><dt>プロバイダー</dt><dd>{results.length > 0 ? normalizeProviderLabel(results[0].provider) : '—'}</dd></div>
+              {broadcast ? <>
+                <div><dt>登録元</dt><dd>放送予定のJSON一括登録</dd></div>
+                <div><dt>放送予定の入力</dt><dd>{broadcast.inputCount}件</dd></div>
+                <div><dt>新規登録した映画</dt><dd>{data.broadcastMovieCount ?? 0}件</dd></div>
+              </> : <div><dt>プロバイダー</dt><dd>{results.length > 0 ? normalizeProviderLabel(results[0].provider) : '—'}</dd></div>}
               <div><dt>開始</dt><dd>{formatDate(data.startedAt)}</dd></div>
               <div><dt>終了</dt><dd>{formatDate(data.completedAt)}</dd></div>
               <div><dt>所要時間</dt><dd>{formatDuration(data.startedAt, data.completedAt)}</dd></div>
             </dl>
-            {processing ? (
+            {broadcast ? (
+              <div className="settings-actions">
+                <Link className="theater-button" to={`/settings/movie-broadcasts/${data.taskId}`}>放送予定のJSON登録結果を見る</Link>
+              </div>
+            ) : processing ? (
               <div className="settings-actions">
                 <p className="settings-help" role="status">処理中です。</p>
                 <button type="button" className="theater-button" onClick={() => setFetchTrigger(t => t + 1)}>最新の状態に更新</button>
@@ -235,8 +244,8 @@ export function MovieBatchRegisterResultPage() {
           </section>
 
           <section className="theater-panel settings-stack" aria-labelledby="import-results-heading">
-            <h2 id="import-results-heading">登録結果</h2>
-            {results.length > 0 ? (
+            <h2 id="import-results-heading">{broadcast ? 'このジョブで登録した映画' : '登録結果'}</h2>
+            {!broadcast && results.length > 0 ? (
               <fieldset>
                 <legend>表示対象</legend>
                 <div className="settings-actions">
@@ -256,10 +265,10 @@ export function MovieBatchRegisterResultPage() {
                   <table className="settings-table import-result-table">
                     <thead>
                       <tr>
-                        <th scope="col">入力ID</th>
+                        <th scope="col">{broadcast ? 'TMDB ID' : '入力ID'}</th>
                         <th scope="col">作品</th>
                         <th scope="col">状態</th>
-                        <th scope="col">内訳</th>
+                        <th scope="col">{broadcast ? '作品情報の取得元' : '内訳'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -272,7 +281,7 @@ export function MovieBatchRegisterResultPage() {
                           <tr key={currentPage * PAGE_SIZE + index}>
                             <td>
                               {item.providerId ?? '—'}
-                              <p className="settings-help">{normalizeProviderLabel(item.provider)}</p>
+                              {!broadcast && <p className="settings-help">{normalizeProviderLabel(item.provider)}</p>}
                             </td>
                             <td>
                               {item.movieId != null && status !== 'Failed' ? (
@@ -283,7 +292,7 @@ export function MovieBatchRegisterResultPage() {
                               ) : title ?? '—'}
                             </td>
                             <td><span className={`settings-chip ${meta.className}`}>{meta.label}</span></td>
-                            <td className={status === 'Failed' ? 'settings-error' : 'settings-help'}>{item.errorMessage ?? '—'}</td>
+                            <td className={status === 'Failed' ? 'settings-error' : 'settings-help'}>{(broadcast ? item.source : item.errorMessage) ?? '—'}</td>
                           </tr>
                         )
                       })}

@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Identity.Client;
 using Moq;
+using MovieRegistry.Catalog.API.Domain.Entities;
 using MovieRegistry.Catalog.API.Infrastructures.Repository;
 using MovieCollector.Shared.Authorization;
 using MovieCollector.Shared.Enums;
@@ -191,6 +192,39 @@ public sealed partial class InternalCatalogTests
         Assert.Equal(2, fixture.TaskChecks);
     }
 
+    /// <summary>放送予定の書込み直前に Collector が依頼者の最新権限を照合する。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BroadcastImportChecksAuthorizationBeforeCatalogWrite(bool revoked)
+    {
+        using var fixture = new HumanImportFixture(this);
+        var movieId = await fixture.SeedBroadcastMovieAsync();
+        using var register = fixture.Register();
+        using var client = Open(register);
+        await InitializeAsync(register);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/broadcast-imports")
+        {
+            Content = JsonContent.Create(new
+            {
+                items = new[] { new { movieId, band = "BS", channelName = "認可テスト局",
+                    startsAt = "2030-12-02T21:00:00+09:00", endsAt = "2030-12-02T23:00:00+09:00" } }
+            })
+        };
+        request.Headers.Authorization = new("Bearer", Token(firebase: true, firebaseRole: "Writer"));
+        using var receipt = await client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, receipt.StatusCode);
+        var taskId = (await receipt.Content.ReadFromJsonAsync<AcceptedImport>(Ct))!.TaskId;
+        Assert.EndsWith($"/api/v1/tasks/{taskId:D}", receipt.Headers.Location?.OriginalString);
+
+        if (revoked) fixture.BeforeCatalogWrite = () => fixture.State = "demotion";
+        var task = await RunWorkerAsync(register, taskId);
+
+        Assert.Equal(revoked ? ImportTaskStatus.Error : ImportTaskStatus.Completed, task.Status);
+        Assert.Equal(revoked ? 0 : 1, await fixture.BroadcastCountAsync());
+        Assert.Equal(revoked, await HasStoredImportPayloadAsync(register, taskId));
+    }
+
     private async Task<Guid> SubmitAsync(HttpClient client, int movieCount = 1)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/movies/import/json")
@@ -319,6 +353,22 @@ public sealed partial class InternalCatalogTests
                 services.AddHttpClient("UserAuthorization").ConfigurePrimaryHttpMessageHandler(() =>
                     new CheckTaskTransport(this, checkToken));
             });
+        }
+
+        internal async Task<long> SeedBroadcastMovieAsync()
+        {
+            using var scope = _catalog.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
+            var movie = new Movie { Title = "放送予定の認可テスト映画" };
+            db.Movies.Add(movie);
+            await db.SaveChangesAsync(Ct);
+            return movie.Id;
+        }
+
+        internal async Task<int> BroadcastCountAsync()
+        {
+            using var scope = _catalog.Factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<MovieDbContext>().MovieBroadcastSchedules.CountAsync(Ct);
         }
 
         internal async Task<(int Movies, int Genres)> CatalogCountsAsync()

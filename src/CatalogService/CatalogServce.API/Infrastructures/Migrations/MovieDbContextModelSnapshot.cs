@@ -17,10 +17,24 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.BroadcastImportCommit", b =>
+                {
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("TaskId");
+
+                    b.ToTable("BroadcastImportCommits", (string)null);
+                });
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.ExternalServiceId", b =>
                 {
@@ -165,6 +179,9 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("BroadcastProductionYear")
+                        .HasColumnType("int");
 
                     b.Property<string>("Countries")
                         .IsRequired()

@@ -45,6 +45,9 @@ namespace MovieRegistry.Catalog.API.Domain.Entities
         /// </summary>
         public DateOnly ReleasedDate { get; set; }
 
+        /// <summary>放送予定の入力に含まれる製作年。</summary>
+        public int? BroadcastProductionYear { get; set; }
+
         /// <summary>
         /// 上映時間（分）
         /// </summary>

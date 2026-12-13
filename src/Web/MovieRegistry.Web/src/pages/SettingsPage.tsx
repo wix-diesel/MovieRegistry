@@ -59,7 +59,7 @@ const SETTINGS_GROUPS: readonly { title: string; cards: readonly NavigationCard[
       {
         icon: 'live_tv',
         title: 'BS・CS放送管理',
-        description: '番組を個別入力またはJSONで登録',
+        description: '手動登録・JSON一括登録・登録履歴',
         path: '/settings/movie-broadcasts',
         requiredRoles: WRITER_ROLES,
       },

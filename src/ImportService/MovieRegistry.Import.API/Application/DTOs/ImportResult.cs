@@ -13,4 +13,8 @@ public sealed record ImportResult(
     int SuccessCount,
     int FailureCount,
     int SkipCount,
-    IReadOnlyList<ImportItemResultDto> Results);
+    IReadOnlyList<ImportItemResultDto> Results)
+{
+    /// <summary>放送予定の一括登録の場合の詳細。</summary>
+    public BroadcastImportOutcome? Broadcast { get; init; }
+}

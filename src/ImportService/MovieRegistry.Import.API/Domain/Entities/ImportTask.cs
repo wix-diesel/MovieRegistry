@@ -25,6 +25,12 @@ public class ImportTask
     /// <summary>各アイテムの登録結果を JSON シリアライズした文字列（完了時のみ設定）。</summary>
     public string? Results { get; set; }
 
+    /// <summary>放送予定ジョブの入力元、件数、処理方針。</summary>
+    public string? BroadcastReceipt { get; set; }
+
+    /// <summary>放送予定の登録時に新規追加した映画数。</summary>
+    public int? BroadcastMovieCount { get; set; }
+
     /// <summary>旧ペイロードのファイル参照。SQL に保存した入力は空文字列。</summary>
     public string PayloadFilePath { get; set; } = string.Empty;
 

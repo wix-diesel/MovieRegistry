@@ -116,7 +116,33 @@ legend { margin-bottom: 5px; color: var(--quiet); font-size: .8rem; font-weight:
 .data-table td .button { min-height: 33px; padding: 5px 8px; font-size: .76rem; }
 .data-table td:last-child .button-row { gap: 5px; }
 .data-table a { overflow-wrap: anywhere; }
+.data-table time { white-space: nowrap; }
 .screen code { color: var(--accent); font-family: Consolas, monospace; }
+.import-heading { margin-bottom: 0; }
+.import-note { margin-top: 7px; }
+.import-format { border-top: 1px solid var(--border); padding-top: 12px; }
+.import-format summary { width: fit-content; color: var(--quiet); font-size: .8rem; font-weight: 650; }
+.import-format summary::before { content: '▸'; display: inline-block; margin-inline-end: 6px; color: var(--accent); }
+.import-format[open] summary::before { transform: rotate(90deg); }
+.import-format p { margin-top: 8px; color: var(--muted); }
+.import-policies { padding-block: 14px; border-block: 1px solid var(--border); }
+.import-options { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
+.import-options label { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; color: var(--quiet); cursor: pointer; font-size: .8rem; }
+.import-options label:has(:checked) { color: var(--accent); border-color: var(--accent); background: var(--bg); }
+.import-options input { accent-color: var(--accent); }
+.import-policies fieldset:disabled .import-options label { background: transparent; border-color: var(--border); color: var(--muted); cursor: default; }
+.import-error { color: #ffb4c5; font-size: .82rem; }
+.import-metadata { margin: 0; }
+.import-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.import-totals div { padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); }
+.import-totals dt, .import-cell-note { color: var(--muted); font-size: .74rem; }
+.import-totals dd { margin: 3px 0 0; color: var(--ink); font-size: 1.2rem; font-weight: 720; }
+.import-cell-note { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+.import-pagination { align-items: center; margin-top: 0; }
+.import-pagination .button { min-height: 36px; }
+@media (max-width: 640px) {
+  .import-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .film-row { display: flex; align-items: center; gap: 11px; }
 .film-row img { width: 33px; height: 44px; object-fit: cover; border-radius: 4px; }
 .film-row small { display: block; color: var(--muted); font-size: .72rem; margin-top: 3px; }

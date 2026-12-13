@@ -43,3 +43,13 @@ export const toJstDateTimeInput = (value: string) => {
 }
 
 export const fromJstDateTimeInput = (value: string) => new Date(`${value}:00+09:00`).toISOString()
+
+const formatBroadcastImportDate = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo', dateStyle: 'short', timeStyle: 'short',
+})
+
+export const broadcastImportDate = (value: string | null) => {
+  if (!value) return '—'
+  const date = parseApiDateTime(value)
+  return Number.isNaN(date.getTime()) ? '—' : formatBroadcastImportDate.format(date)
+}

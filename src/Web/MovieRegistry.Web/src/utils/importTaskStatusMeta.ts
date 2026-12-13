@@ -52,7 +52,7 @@ const STATUS_BY_NUMERIC_VALUE: Record<number, ImportTaskStatus> = {
   5: 'Canceled',
 }
 
-const normalizeStatus = (status: ImportTaskStatusValue): ImportTaskStatus => {
+export const normalizeImportTaskStatus = (status: ImportTaskStatusValue): ImportTaskStatus => {
   if (typeof status === 'number') {
     return STATUS_BY_NUMERIC_VALUE[status] ?? 'Unknown'
   }
@@ -74,4 +74,4 @@ const normalizeStatus = (status: ImportTaskStatusValue): ImportTaskStatus => {
 
 /** ステータスに対応するアイコン・ラベル・CSSクラスを返す */
 export const getStatusMeta = (status: ImportTaskStatusValue): StatusMeta =>
-  STATUS_META_BY_STATUS[normalizeStatus(status)] ?? UNKNOWN_STATUS_META
+  STATUS_META_BY_STATUS[normalizeImportTaskStatus(status)] ?? UNKNOWN_STATUS_META

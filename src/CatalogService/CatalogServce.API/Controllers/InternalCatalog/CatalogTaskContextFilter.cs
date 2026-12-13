@@ -49,7 +49,7 @@ internal sealed class CatalogTaskContextFilter(CatalogTaskCallers callers, IHttp
         var status = await CheckAsync(task, http.RequestAborted);
         if (status == HttpStatusCode.NoContent)
         {
-            http.Items[typeof(ImportTaskContext)] = true;
+            http.Items[typeof(ImportTaskContext)] = task;
             await next();
             return;
         }

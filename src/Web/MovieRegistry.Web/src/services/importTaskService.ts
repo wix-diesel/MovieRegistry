@@ -1,3 +1,4 @@
+import type { BroadcastImportPreview, BroadcastImportRequest } from '../models/movieBroadcast'
 import type { CreateImportTaskResponse, ImportTask, ImportTaskDetail } from '../models/importTask'
 import { httpClient } from './httpClient'
 import { buildApiUrl, registerApiBase } from './apiUrls'
@@ -10,12 +11,13 @@ export const fetchTasks = (signal?: AbortSignal): Promise<ImportTask[]> =>
   httpClient.get<ImportTask[]>(registerUrl('/tasks'), true, signal)
 
 /** タスク詳細を取得する（GET /api/v1/tasks/{taskId}）。非GUID形式の場合は例外をスローする */
-export const fetchTaskDetail = (taskId: string): Promise<ImportTaskDetail> => {
+export const fetchTaskDetail = (taskId: string, signal?: AbortSignal): Promise<ImportTaskDetail> => {
   const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   if (!GUID_PATTERN.test(taskId)) {
     return Promise.reject(new Error('無効なタスクIDフォーマットです。'))
   }
-  return httpClient.get<ImportTaskDetail>(registerUrl(`/tasks/${taskId}`))
+  const url = registerUrl(`/tasks/${taskId}`)
+  return signal ? httpClient.get<ImportTaskDetail>(url, true, signal) : httpClient.get<ImportTaskDetail>(url)
 }
 
 /** 同一映画が既に登録されている場合の処理モード */
@@ -61,3 +63,11 @@ export const createTaskFromJson = (
     formData,
   )
 }
+
+/** 放送予定 JSON の照合結果を取得する。 */
+export const previewBroadcastImport = (request: BroadcastImportRequest) =>
+  httpClient.post<BroadcastImportPreview>(registerUrl('/broadcast-imports/preview'), request)
+
+/** 放送予定の登録ジョブを受付する。 */
+export const createBroadcastImport = (request: BroadcastImportRequest) =>
+  httpClient.post<CreateImportTaskResponse>(registerUrl('/broadcast-imports'), request)

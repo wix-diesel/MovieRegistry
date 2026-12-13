@@ -185,6 +185,7 @@ public partial class Program
     private static void RegisterApplicationServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<IMovieBroadcastService, MovieBroadcastService>();
+        services.AddScoped<BroadcastImportService>();
         services.AddHttpClient<TmdbService>();
         services.AddSingleton<CountryInfoProvider>();
         services.AddScoped<IGenreService, GenreService>();

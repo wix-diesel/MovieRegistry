@@ -23,6 +23,15 @@ namespace MovieCollector.Shared.DTOs
         /// <summary>各アイテムの登録結果一覧（Completed の場合のみ設定）。</summary>
         public IReadOnlyList<ImportItemResultDto>? Results { get; set; }
 
+        /// <summary>放送予定ジョブの受付情報。</summary>
+        public BroadcastImportReceipt? Broadcast { get; set; }
+
+        /// <summary>放送予定の登録時に追加した映画数。</summary>
+        public int? BroadcastMovieCount { get; set; }
+
+        /// <summary>放送予定の行別結果。</summary>
+        public IReadOnlyList<BroadcastImportRowResult>? BroadcastRows { get; set; }
+
         /// <summary>タスクが作成された日時 (UTC)。</summary>
         public DateTime CreatedAt { get; set; }
 

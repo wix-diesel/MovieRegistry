@@ -1,3 +1,5 @@
+import type { BroadcastImportReceipt, BroadcastImportRow } from './movieBroadcast'
+
 /** インポートタスクのステータス */
 export type ImportTaskStatus =
   | 'Ready'
@@ -21,6 +23,8 @@ export interface ImportTask {
   startedAt: string | null
   completedAt: string | null
   requestedByUserId: string | null
+  broadcast?: BroadcastImportReceipt | null
+  broadcastMovieCount?: number | null
 }
 
 /** POST /api/v1/movies/import/csv/file・/import/json/file・/import/text のレスポンス */
@@ -50,10 +54,12 @@ export interface ImportItemResult {
   errorMessage: string | null
   /** 登録成功またはスキップ時の映画ID（失敗時はnull） */
   movieId: number | null
+  source?: string | null
 }
 
 /** GET /api/v1/tasks/{taskId} のレスポンス（詳細ページ用、Results含む） */
 export interface ImportTaskDetail extends ImportTask {
   /** 各映画の登録結果一覧（Completed時のみ設定、それ以外はnullまたは空） */
   results: ImportItemResult[] | null
+  broadcastRows?: BroadcastImportRow[] | null
 }

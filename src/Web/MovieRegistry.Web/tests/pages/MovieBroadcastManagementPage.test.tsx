@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MovieBroadcastManagementPage } from '../../src/pages/MovieBroadcastManagementPage'
-import { ApiError } from '../../src/services/httpClient'
+import * as tasks from '../../src/services/importTaskService'
 import * as broadcasts from '../../src/services/movieBroadcastService'
 import { getMovieCoreDetail } from '../../src/services/movieService'
 import { BROADCAST_IMPORT_EXAMPLE } from '../../src/utils/parseBroadcastImport'
@@ -12,7 +12,9 @@ import type { MovieBroadcast } from '../../src/models/movieBroadcast'
 
 vi.mock('../../src/auth/AuthProvider', () => ({ useAuth: () => ({ logout: vi.fn(), accountName: 'Writer', roles: ['Writer'] }) }))
 vi.mock('../../src/services/movieService', () => ({ getMovieCoreDetail: vi.fn() }))
-vi.mock('../../src/services/movieBroadcastService', () => ({ getManagedMovieBroadcasts: vi.fn(), createMovieBroadcast: vi.fn(), updateMovieBroadcast: vi.fn(), deleteMovieBroadcast: vi.fn(), importMovieBroadcasts: vi.fn() }))
+vi.mock('../../src/services/movieBroadcastService', () => ({ getManagedMovieBroadcasts: vi.fn(), createMovieBroadcast: vi.fn(), updateMovieBroadcast: vi.fn(), deleteMovieBroadcast: vi.fn() }))
+
+vi.mock('../../src/services/importTaskService', () => ({ fetchTasks: vi.fn(), previewBroadcastImport: vi.fn(), createBroadcastImport: vi.fn() }))
 
 const row: MovieBroadcast = {
   id: 5, movieId: 123, band: 'BS', channelName: '映画チャンネル', channelNumber: null,
@@ -33,7 +35,14 @@ beforeEach(() => {
   vi.mocked(broadcasts.createMovieBroadcast).mockResolvedValue({ ...row, id: 6, channelName: '新規局' })
   vi.mocked(broadcasts.updateMovieBroadcast).mockResolvedValue({ ...row, channelName: '更新局' })
   vi.mocked(broadcasts.deleteMovieBroadcast).mockResolvedValue(null)
-  vi.mocked(broadcasts.importMovieBroadcasts).mockResolvedValue({ importedCount: 1, skippedCount: 0 })
+  vi.mocked(tasks.fetchTasks).mockResolvedValue([])
+  vi.mocked(tasks.previewBroadcastImport).mockImplementation(async request => ({
+    rows: request.items.map((input, index) => ({
+      lineNumber: index + 1, title: null, input, reason: null, status: 'Success', movieSource: null,
+    })),
+    movies: [],
+  }))
+  vi.mocked(tasks.createBroadcastImport).mockResolvedValue({ taskId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' })
 })
 
 describe('BS・CS放送管理', () => {
@@ -84,47 +93,52 @@ describe('BS・CS放送管理', () => {
     expect(broadcasts.deleteMovieBroadcast).toHaveBeenCalledWith(123, 5)
   })
 
-  it('TMDBとMovieRegistryの映画IDを確認してから登録し、結果件数を表示する', async () => {
+  it('既定で未登録映画をスキップする方針を送り、受付後に履歴を開く', async () => {
     const user = userEvent.setup()
     const schedule = { band: 'CS', channelName: '映画局', startsAt: '2026-12-01T21:00:00+09:00', endsAt: '2026-12-01T23:00:00+09:00' }
     const json = JSON.stringify({ items: [{ ...schedule, tmdbId: 550 }, { ...schedule, movieId: 7 }] })
-    vi.mocked(broadcasts.importMovieBroadcasts).mockResolvedValueOnce({ importedCount: 2, skippedCount: 0 })
     show()
     await user.click(screen.getByRole('button', { name: 'JSON一括登録' }))
+    expect(screen.getByRole('radio', { name: '放送予定をスキップ' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'JSONの作品情報で登録' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('JSONを貼り付け'), { target: { value: json } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
-    expect(broadcasts.importMovieBroadcasts).not.toHaveBeenCalled()
-    expect(screen.getByRole('cell', { name: 'TMDB 550' })).toBeInTheDocument()
+    expect(tasks.createBroadcastImport).not.toHaveBeenCalled()
+    expect(await screen.findByRole('cell', { name: 'TMDB 550' })).toBeInTheDocument()
     expect(screen.getByRole('cell', { name: 'MovieRegistry 7' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '2件を登録' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('2件を登録しました。重複0件')
-    expect(broadcasts.importMovieBroadcasts).toHaveBeenCalledWith([
-      expect.objectContaining({ tmdbId: 550, startsAt: '2026-12-01T12:00:00.000Z' }),
-      expect.objectContaining({ movieId: 7 }),
-    ])
-    expect(screen.queryByRole('button', { name: '2件を登録' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '登録を開始' }))
+    expect(await screen.findByRole('heading', { name: 'JSON登録履歴' })).toBeInTheDocument()
+    expect(screen.getByText(/登録ジョブを受け付けました/)).toBeInTheDocument()
+    expect(tasks.createBroadcastImport).toHaveBeenCalledWith({
+      items: [expect.objectContaining({ tmdbId: 550, startsAt: '2026-12-01T12:00:00.000Z' }), expect.objectContaining({ movieId: 7 })],
+      registerMissingMovies: false, registerWithoutTmdb: false,
+    })
   })
 
-  it('JSON変更で確認内容を破棄し、失敗時は入力を保持する', async () => {
+  it('JSONや設定を変更すると確認内容を破棄し、受付失敗時は入力を保持する', async () => {
     const user = userEvent.setup()
     show()
     await user.click(screen.getByRole('button', { name: 'JSON一括登録' }))
     const input = screen.getByLabelText('JSONを貼り付け')
     fireEvent.change(input, { target: { value: BROADCAST_IMPORT_EXAMPLE } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
+    await screen.findByRole('button', { name: '登録を開始' })
+    await user.click(screen.getByRole('radio', { name: '映画も新規登録する' }))
+    await user.click(screen.getByRole('radio', { name: 'JSONの作品情報で登録' }))
+    expect(screen.queryByRole('button', { name: '登録を開始' })).not.toBeInTheDocument()
     fireEvent.change(input, { target: { value: '{' } })
-    expect(screen.queryByRole('button', { name: '1件を登録' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('構文')
     fireEvent.change(input, { target: { value: BROADCAST_IMPORT_EXAMPLE } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
-    vi.mocked(broadcasts.importMovieBroadcasts).mockRejectedValueOnce(new ApiError('API リクエストに失敗しました。', 404))
-    await user.click(screen.getByRole('button', { name: '1件を登録' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('MovieRegistryで見つからない映画IDがあります')
+    vi.mocked(tasks.createBroadcastImport).mockRejectedValueOnce(new Error('登録サービスを利用できません'))
+    await user.click(await screen.findByRole('button', { name: '登録を開始' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('登録サービスを利用できません')
+    expect(tasks.createBroadcastImport).toHaveBeenCalledWith(expect.objectContaining({ registerMissingMovies: true, registerWithoutTmdb: true }))
     expect(input).toHaveValue(BROADCAST_IMPORT_EXAMPLE)
   })
 
-  it('JSONファイルを読み込んで確認・登録できる', async () => {
+  it('アップロードしたファイル名を履歴の入力元に送信する', async () => {
     const user = userEvent.setup()
     show()
     await user.click(screen.getByRole('button', { name: 'JSON一括登録' }))
@@ -133,7 +147,7 @@ describe('BS・CS放送管理', () => {
     await user.upload(screen.getByLabelText('JSONファイル（1MB以下）'), file)
     await waitFor(() => expect(screen.getByLabelText('JSONを貼り付け')).toHaveValue(BROADCAST_IMPORT_EXAMPLE))
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
-    await user.click(screen.getByRole('button', { name: '1件を登録' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('1件を登録しました')
+    await user.click(await screen.findByRole('button', { name: '登録を開始' }))
+    expect(tasks.createBroadcastImport).toHaveBeenCalledWith(expect.objectContaining({ source: 'broadcasts.json' }))
   })
 })

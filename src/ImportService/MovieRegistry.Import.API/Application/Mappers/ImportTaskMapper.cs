@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MovieCollector.Shared.DTOs;
 using MovieCollector.Shared.Enums;
 using MovieRegistry.Import.API.Domain.Entities;
@@ -11,6 +12,8 @@ namespace MovieRegistry.Import.API.Application.Mappers;
 [Mapper]
 public partial class ImportTaskMapper
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     // 基本フィールド（TaskId / Status / CreatedAt / UpdatedAt）を Mapperly で自動マッピングする。
     // SuccessCount / FailureCount / SkipCount / Results はビジネスロジックが伴うため、
     // ToResponse / ToDetailResponse メソッドで明示的に設定する。
@@ -22,6 +25,9 @@ public partial class ImportTaskMapper
     [MapperIgnoreSource(nameof(ImportTask.RequestedByAppUserId))]
     [MapperIgnoreSource(nameof(ImportTask.RequestedByClientId))]
     [MapperIgnoreSource(nameof(ImportTask.RequestedClaimsVersion))]
+    [MapperIgnoreSource(nameof(ImportTask.BroadcastReceipt))]
+    [MapperIgnoreTarget(nameof(ImportTaskStatusResponseDto.Broadcast))]
+    [MapperIgnoreTarget(nameof(ImportTaskStatusResponseDto.BroadcastRows))]
     private partial ImportTaskStatusResponseDto MapBase(ImportTask task);
 
     /// <summary>
@@ -31,6 +37,8 @@ public partial class ImportTaskMapper
     public ImportTaskStatusResponseDto ToResponse(ImportTask task)
     {
         var response = MapBase(task);
+        if (task.BroadcastReceipt is not null)
+            response.Broadcast = JsonSerializer.Deserialize<BroadcastImportReceipt>(task.BroadcastReceipt, JsonOptions);
         if (task.Status == ImportTaskStatus.Completed)
         {
             response.SuccessCount = task.SuccessCount;
@@ -47,14 +55,8 @@ public partial class ImportTaskMapper
     /// </summary>
     public ImportTaskStatusResponseDto ToDetailResponse(ImportTask task, IReadOnlyList<ImportItemResultDto>? results)
     {
-        var response = MapBase(task);
-        if (task.Status == ImportTaskStatus.Completed)
-        {
-            response.SuccessCount = task.SuccessCount;
-            response.FailureCount = task.FailureCount;
-            response.SkipCount = task.SkipCount ?? 0;
-            response.Results = results;
-        }
+        var response = ToResponse(task);
+        response.Results = task.Status == ImportTaskStatus.Completed ? results : null;
         return response;
     }
 }

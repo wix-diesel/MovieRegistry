@@ -49,6 +49,11 @@ public class ImportTaskRepository : IImportTaskRepository
                 Status = t.Status,
                 SuccessCount = t.SuccessCount,
                 FailureCount = t.FailureCount,
+                SkipCount = t.SkipCount,
+                StartedAt = t.StartedAt,
+                CompletedAt = t.CompletedAt,
+                BroadcastReceipt = t.BroadcastReceipt,
+                BroadcastMovieCount = t.BroadcastMovieCount,
                 CreatedAt = t.CreatedAt,
                 UpdatedAt = t.UpdatedAt,
                 // Results や Payload などの大容量カラムは意図的にプロジェクションしない。
@@ -167,6 +172,7 @@ public class ImportTaskRepository : IImportTaskRepository
                 .SetProperty(t => t.FailureCount, task.FailureCount)
                 .SetProperty(t => t.SkipCount, task.SkipCount)
                 .SetProperty(t => t.Results, task.Results)
+                .SetProperty(t => t.BroadcastMovieCount, task.BroadcastMovieCount)
                 .SetProperty(t => t.ProcessingLeaseId, (Guid?)null)
                 .SetProperty(t => t.ProcessingLeaseExpiresAt, (DateTime?)null), cancellationToken);
         if (affected == 0)

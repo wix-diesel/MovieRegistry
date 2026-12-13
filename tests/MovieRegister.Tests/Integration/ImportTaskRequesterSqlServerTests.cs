@@ -245,8 +245,17 @@ public sealed class ImportTaskRequesterSqlServerTests
             var ct = CancellationToken.None;
             ready.PayloadFilePath = await fileStorage.SaveAsync(ready.TaskId, json, ct);
             expired.PayloadFilePath = $"{expired.TaskId}.json";
-            db.ImportTasks.AddRange(ready, expired);
-            await db.SaveChangesAsync(ct);
+            // 現行の EF モデルを経由せず、移行元のスキーマに存在する列で旧タスクを作成する。
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO dbo.ImportTasks
+                    (TaskId, Status, PayloadFilePath, CreatedAt, UpdatedAt, ActorKind, RequestedByAppUserId,
+                     RequestedClaimsVersion, ProcessingLeaseId, ProcessingLeaseExpiresAt)
+                VALUES
+                    ({ready.TaskId}, N'Ready', {ready.PayloadFilePath}, {ready.CreatedAt}, {ready.UpdatedAt}, N'Human',
+                     {ready.RequestedByAppUserId}, {ready.RequestedClaimsVersion}, NULL, NULL),
+                    ({expired.TaskId}, N'InProgress', {expired.PayloadFilePath}, {expired.CreatedAt}, {expired.UpdatedAt}, N'Human',
+                     {expired.RequestedByAppUserId}, {expired.RequestedClaimsVersion}, {expired.ProcessingLeaseId}, {expired.ProcessingLeaseExpiresAt});
+                """, ct);
             await db.Database.MigrateAsync();
 
             var command = new LegacyImportPayloadMigration(contexts, fileStorage, NullLogger<LegacyImportPayloadMigration>.Instance);
@@ -264,6 +273,8 @@ public sealed class ImportTaskRequesterSqlServerTests
                 var stored = await repository.GetAsync(task.TaskId, ImportTaskAccess.ForOwner(requester), ct);
                 Assert.Equal(string.Empty, stored!.PayloadFilePath);
                 Assert.Equal(task.Status, stored.Status);
+                Assert.Null(stored.BroadcastReceipt);
+                Assert.Null(stored.BroadcastMovieCount);
                 var lease = Guid.NewGuid();
                 Assert.True(await repository.TryStartAsync(task.TaskId, lease, ct));
                 var payload = await repository.LoadPayloadAsync(task.TaskId, lease, ct);

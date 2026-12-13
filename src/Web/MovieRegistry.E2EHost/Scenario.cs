@@ -70,6 +70,7 @@ internal sealed class Scenario : IAsyncDisposable
         collectorSettings["M2MClients:ImportTaskAuthorization:Scope"] = "api://register/.default";
         var registerSettings = EntraSettings(ApplicationPermissions.ImportTaskVerify, CollectorCaller);
         registerSettings["MovieRegisterApi:UseInternalCatalog"] = "true";
+        registerSettings["Tmdb:BaseUrl"] = "https://tmdb.test/3/";
         registerSettings["M2MClients:Catalog:BaseUrl"] = "https://localhost/internal/v1/catalog/";
         registerSettings["M2MClients:Catalog:TenantId"] = "11111111-1111-1111-1111-111111111111";
         registerSettings["M2MClients:Catalog:ClientId"] = RegisterCaller;
@@ -110,6 +111,8 @@ internal sealed class Scenario : IAsyncDisposable
             TestDatabase.Replace<ImportTaskDbContext>(services);
             services.RemoveAll<IExternalMovieDataProvider>();
             services.AddSingleton<IExternalMovieDataProvider, TestMovieProvider>();
+            services.AddHttpClient<MovieRegister.Tmdb.TmdbApiClient>()
+                .ConfigurePrimaryHttpMessageHandler(() => new TestTmdbMovieTransport());
             // 署名付きの Register 専用 caller と二重照会は .NET の HTTP 結合テストで確認する。
             TestAuthorizationTransport.Register(services);
             services.AddKeyedSingleton<IEntraIdTokenProvider, TestCatalogTokenProvider>("Catalog");

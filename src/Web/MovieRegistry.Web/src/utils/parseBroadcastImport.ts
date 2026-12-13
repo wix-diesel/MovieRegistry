@@ -45,9 +45,15 @@ export const parseBroadcastImport = (json: string): MovieBroadcastImportItem[] =
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('放送予定はオブジェクトで指定してください。')
       const row = raw as Record<string, unknown>
       const { movieId, tmdbId } = row
+      const title = text(row.title, 'title', 256)
+      const productionYear = row.productionYear
+      if (productionYear != null && (!isPositiveId(productionYear) || productionYear > 9999)) {
+        throw new Error('productionYearは1〜9999の整数で指定してください。')
+      }
       const movieKey = tmdbId == null && isPositiveId(movieId) ? { movieId }
-        : movieId == null && isPositiveId(tmdbId) ? { tmdbId } : null
-      if (!movieKey) throw new Error('movieId または tmdbId のいずれか一方を正の整数で指定してください。')
+        : movieId == null && isPositiveId(tmdbId) ? { tmdbId }
+          : movieId == null && tmdbId == null && title ? { title } : null
+      if (!movieKey) throw new Error('movieId または tmdbId のいずれか一方を正の整数で指定するか、作品名（title）を指定してください。')
       const band = typeof row.band === 'string' ? row.band.trim().toUpperCase() : ''
       if (band !== 'BS' && band !== 'CS') throw new Error('bandはBSまたはCSを指定してください。')
       const channelName = text(row.channelName, 'channelName', 100, true)!
@@ -60,7 +66,7 @@ export const parseBroadcastImport = (json: string): MovieBroadcastImportItem[] =
       const programUrl = text(row.programUrl, 'programUrl', 2048)
       if (programUrl && !safeProgramUrl(programUrl)) throw new Error('programUrlには認証情報を含まないHTTPまたはHTTPSのURLを指定してください。')
       return {
-        ...movieKey, band, channelName, startsAt, endsAt, audio: audio as BroadcastAudio,
+        ...movieKey, ...(title ? { title } : {}), ...(typeof productionYear === 'number' ? { productionYear } : {}), band, channelName, startsAt, endsAt, audio: audio as BroadcastAudio,
         channelNumber: text(row.channelNumber, 'channelNumber', 16), isFree: row.isFree ?? null,
         quality: text(row.quality, 'quality', 20), programUrl,
       }

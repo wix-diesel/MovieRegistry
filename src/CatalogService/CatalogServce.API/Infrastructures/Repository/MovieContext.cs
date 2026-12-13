@@ -58,6 +58,14 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
                 });
             });
 
+            modelBuilder.Entity<BroadcastImportCommit>(entity =>
+            {
+                entity.ToTable("BroadcastImportCommits");
+                entity.HasKey(item => item.TaskId);
+                entity.Property(item => item.TaskId).ValueGeneratedNever();
+                entity.Property(item => item.Outcome).IsRequired();
+            });
+
             modelBuilder.Entity<MovieBroadcastSchedule>(entity =>
             {
                 entity.Property(b => b.Band).HasMaxLength(2).IsRequired();

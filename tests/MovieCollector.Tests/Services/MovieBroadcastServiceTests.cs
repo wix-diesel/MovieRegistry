@@ -222,7 +222,6 @@ public class MovieBroadcastServiceTests
 
     /// <summary>不正な行や存在しない映画がある場合に、正常な行も含めて保存しないことを検証します。</summary>
     [Theory]
-    [InlineData("movie")]
     [InlineData("id")]
     [InlineData("time")]
     [InlineData("null")]
@@ -233,7 +232,6 @@ public class MovieBroadcastServiceTests
         var item = ImportItem(2);
         switch (invalid)
         {
-            case "movie": item.MovieId = 999; break;
             case "id": item.MovieId = 0; break;
             case "time": item.EndsAt = item.StartsAt; break;
         }

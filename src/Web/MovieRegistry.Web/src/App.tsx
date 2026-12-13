@@ -20,6 +20,7 @@ import { MainPage } from './pages/MainPage'
 import { MovieBatchRegisterPage } from './pages/MovieBatchRegisterPage'
 import { MovieBatchRegisterResultPage } from './pages/MovieBatchRegisterResultPage'
 import { MovieDetailPage } from './pages/MovieDetailPage'
+import { MovieBroadcastImportResultPage } from './pages/MovieBroadcastImportResultPage'
 import { MovieBroadcastManagementPage } from './pages/MovieBroadcastManagementPage'
 import { MovieEditPage } from './pages/MovieEditPage'
 import { MoviesPage } from './pages/MoviesPage'
@@ -346,6 +347,11 @@ function AppRoutes() {
         <Route path="/settings/movie-broadcasts" element={
           <RequireAuth><RequireWriter>
             <MovieBroadcastManagementPage />
+          </RequireWriter></RequireAuth>
+        } />
+        <Route path="/settings/movie-broadcasts/:taskId" element={
+          <RequireAuth><RequireWriter>
+            <MovieBroadcastImportResultPage />
           </RequireWriter></RequireAuth>
         } />
         <Route

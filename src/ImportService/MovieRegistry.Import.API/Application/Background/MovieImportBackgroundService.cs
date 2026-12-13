@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DotNext;
 using Microsoft.Extensions.Options;
 using MovieCollector.Shared.Authorization;
 using MovieCollector.Shared.Enums;
@@ -195,6 +196,8 @@ public class MovieImportBackgroundService : BackgroundService
 
                 var importResult = payload.Type switch
                 {
+                    "broadcast" when payload.Broadcast is { } request => await ExecuteBroadcastAsync(
+                        scope.ServiceProvider, request, context, execution.Token),
                     "csv" => await importer.ImportFromCsvTextAsync(
                         payload.CsvText ?? string.Empty, payload.Provider, payload.DuplicateMode, execution.Token, payload.ContentType),
                     "json" => await importer.ImportFromJsonAsync(
@@ -215,7 +218,10 @@ public class MovieImportBackgroundService : BackgroundService
                 task.SuccessCount = result.SuccessCount;
                 task.FailureCount = result.FailureCount;
                 task.SkipCount = result.SkipCount;
-                task.Results = JsonSerializer.Serialize(result.Results, PayloadJsonOptions);
+                task.Results = result.Broadcast is { } broadcast
+                    ? JsonSerializer.Serialize(broadcast, PayloadJsonOptions)
+                    : JsonSerializer.Serialize(result.Results, PayloadJsonOptions);
+                task.BroadcastMovieCount = result.Broadcast?.Movies.Count;
                 _logger.LogInformation(
                     "タスク {TaskId} が完了しました。成功: {SuccessCount} 件、失敗: {FailureCount} 件、スキップ: {SkipCount} 件。",
                     taskId, result.SuccessCount, result.FailureCount, result.SkipCount);
@@ -259,6 +265,17 @@ public class MovieImportBackgroundService : BackgroundService
             execution.Cancel();
             await renewal;
         }
+    }
+
+    private static async Task<Result<ImportResult>> ExecuteBroadcastAsync(IServiceProvider services,
+        BroadcastImportRequest request, ImportTaskContext context, CancellationToken ct)
+    {
+        var outcome = await services.GetRequiredService<BroadcastImportApplicationService>().ExecuteAsync(request, context, ct);
+        return Result.FromValue(new ImportResult(
+            outcome.Rows.Count(row => row.Status == RegisterStatus.Success),
+            outcome.Rows.Count(row => row.Status == RegisterStatus.Failure),
+            outcome.Rows.Count(row => row.Status == RegisterStatus.Skipped),
+            outcome.Movies) { Broadcast = outcome });
     }
 }
 

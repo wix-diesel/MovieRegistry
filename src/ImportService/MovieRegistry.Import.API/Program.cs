@@ -97,6 +97,7 @@ public partial class Program
         {
             builder.Services.AddScoped<IMovieRegistrationOrchestrator, MovieRegistrationOrchestrator>();
             builder.Services.AddScoped<IMovieImportApplicationService, MovieImportApplicationService>();
+            builder.Services.AddScoped<BroadcastImportApplicationService>();
             builder.Services.AddHostedService<MovieImportBackgroundService>();
         }
 
