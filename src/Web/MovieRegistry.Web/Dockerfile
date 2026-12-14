@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 ARG BUILD_IMAGE=node:24-alpine
-ARG RUNTIME_IMAGE=nginx:1.27-alpine
+ARG RUNTIME_IMAGE=nginx:1.30.9-alpine
 
 FROM ${BUILD_IMAGE} AS build
 WORKDIR /app
@@ -36,6 +36,8 @@ RUN pnpm run build \
     && sed "s/__FIREBASE_PROJECT_ID__/$VITE_FIREBASE_PROJECT_ID/g" nginx-firebase-oauth.conf.template > /tmp/firebase-oauth.conf
 
 FROM ${RUNTIME_IMAGE} AS runtime
+# ベースイメージに未反映の BusyBox と zlib のセキュリティ修正を取り込む。
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client zlib
 WORKDIR /usr/share/nginx/html
 
 ARG VITE_FIREBASE_AUTH_DOMAIN
