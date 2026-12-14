@@ -27,6 +27,14 @@ updates:
           - "patch"
     # major は個別PRとなる（groupsに含まれないため自動的に1つずつ作成）
 
+  # Web 配信用の nginx を更新
+  - package-ecosystem: "docker"
+    directory: "/src/Web/MovieRegistry.Web"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-name: "nginx"
+
   # GitHub Actions の更新
   - package-ecosystem: "github-actions"
     directory: "/"
