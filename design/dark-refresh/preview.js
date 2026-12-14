@@ -6,7 +6,8 @@ const designs = {
 
 const query = new URLSearchParams(location.search);
 const adoptedPage = document.body.dataset.cinemaPage;
-const design = !adoptedPage && Object.hasOwn(designs, query.get('design')) ? query.get('design') : 'theater';
+const requestedDesign = query.get('design');
+const design = adoptedPage ? 'theater' : Object.keys(designs).find(key => key === requestedDesign) ?? 'theater';
 const page = (adoptedPage ?? query.get('page')) === 'detail' ? 'detail' : 'top';
 const isDetail = page === 'detail';
 const isCinemaDetail = adoptedPage === 'detail';

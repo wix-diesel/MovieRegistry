@@ -227,23 +227,28 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
 
   // 外部URL追加ハンドラ
   const handleAddExternalUrl = () => {
-    const url = externalUrlInput.trim()
-    if (!url) {
+    const input = externalUrlInput.trim()
+    if (!input) {
       setExternalUrlInputError('URL を入力してください。')
       return
     }
 
+    let url: URL
     try {
-      new URL(url)
+      url = new URL(input)
     } catch {
       setExternalUrlInputError('有効な URL 形式で入力してください。')
+      return
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      setExternalUrlInputError('有効な HTTP または HTTPS の URL を入力してください。')
       return
     }
 
     setExternalUrlInputError(null)
     setPendingExternalUrls((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), url, status: 'pending', errorMessage: null },
+      { id: crypto.randomUUID(), url: url.href, status: 'pending', errorMessage: null },
     ])
     setExternalUrlInput('')
   }

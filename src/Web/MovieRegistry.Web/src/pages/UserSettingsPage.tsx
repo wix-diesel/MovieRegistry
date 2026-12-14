@@ -5,7 +5,7 @@ import { safeReturnPath } from '../components/routing/returnPath'
 import { useUserProfile } from '../contexts/UserProfileContext'
 import type { CurrentUser, UserSettingsInput } from '../models/user'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
-import { IMAGE_ACCEPT, handleImageError } from '../constants/image'
+import { ALLOWED_IMAGE_TYPES, IMAGE_ACCEPT, handleImageError } from '../constants/image'
 import '../styles/user-settings-page.css'
 
 interface UserSettingsFormProps {
@@ -38,6 +38,15 @@ function UserSettingsForm({ user, returnPath, updateUser, uploadThumbnail }: Use
     const file = e.target.files?.[0]
     if (!file) return
 
+    const imageType = ALLOWED_IMAGE_TYPES.find(type => type === file.type)
+    if (!imageType) {
+      e.target.value = ''
+      setSelectedFile(null)
+      setPreviewUrl(null)
+      setError('JPEG、PNG、BMP、WebP 形式の画像を選択してください。')
+      return
+    }
+
     if (file.size > 5 * 1024 * 1024) {
       e.target.value = ''
       setSelectedFile(null)
@@ -47,7 +56,7 @@ function UserSettingsForm({ user, returnPath, updateUser, uploadThumbnail }: Use
     }
 
     setSelectedFile(file)
-    const url = URL.createObjectURL(file)
+    const url = URL.createObjectURL(new Blob([file], { type: imageType }))
     setPreviewUrl(url)
   }
 
