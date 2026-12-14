@@ -9,7 +9,7 @@
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <!-- DotNext -->
-    <PackageVersion Include="DotNext" Version="6.17.0" />
+    <PackageVersion Include="DotNext" Version="6.17.1" />
     <!-- Firebase管理SDK（UserManager専用） -->
     <PackageVersion Include="FirebaseAdmin" Version="3.7.1" />
     <!-- Microsoft ASP.NET Core packages -->
