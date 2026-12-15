@@ -6,7 +6,7 @@
 
 1. 対象 DB、Firebase プロジェクト、実行者を別の運用者と照合する。バックアップと復元手順を確認し、対象環境で API の書き込み、招待承認、管理作業、Claims 同期ジョブを止める。
 2. 既存ユーザーの場合は、[移行 CLI の照合手順](IdentityMigrationCli.md) で内部 UserId・旧 Entra OID・Collector の対応表を突き合わせる。UID 復旧では現在の UID を UserManager の identity 履歴から確認する。写真やサムネイルのストレージキーを含め、適用前後で内部 UserId と DataOwnerId が一致することを確認する。
-3. 本人に対象プロジェクトで再認証してもらい、UID と Google または Microsoft の provider subject を、対面・既知の電話番号・既知のメッセージ経路のいずれかで照合する。本人確認の根拠をアクセス制限された運用台帳に残し、その記録 ID と実行者 ID を依頼に記す。メールアドレスだけで候補者を選定しない。
+3. 本人に対象プロジェクトで再認証してもらい、UID と Google の provider subject を、対面・既知の電話番号・既知のメッセージ経路のいずれかで照合する。本人確認の根拠をアクセス制限された運用台帳に残し、その記録 ID と実行者 ID を依頼に記す。メールアドレスだけで候補者を選定しない。
 4. 確認後 5 分以内の Firebase ID token を権限を制限した一時ファイルに入れる。CLI は設定済みプロジェクトで署名・失効・停止・直近認証を確認し、UID、連携 provider subject、メール確認済み状態を照合する。コマンド引数、履歴、チャット、CI ログにトークンや資格情報を置かない。
 
 ## 設定と実行
@@ -22,7 +22,7 @@ dotnet /tmp/identity-migration-cli/IdentityMigration.CLI.dll bootstrap-admin \
   --request "$private_request" --id-token-file "$private_token" --report "$new_private_report" --apply
 ```
 
-依頼 JSON の共通項目は `ProjectId`、`Uid`（新しく使う UID）、`Provider`（`google.com` / `microsoft.com`）、`ProviderSubject`、`UserId`、`OperatorId`、`OperationId`、`VerificationMethod`（`InPerson` / `KnownPhone` / `KnownMessaging`）、`EvidenceId`、`Reason`。ID 項目のうち `UserId`、`OperatorId`、`OperationId`、`EvidenceId` は空でない GUID を指定する。
+依頼 JSON の共通項目は `ProjectId`、`Uid`（新しく使う UID）、`Provider`（`google.com`）、`ProviderSubject`、`UserId`、`OperatorId`、`OperationId`、`VerificationMethod`（`InPerson` / `KnownPhone` / `KnownMessaging`）、`EvidenceId`、`Reason`。ID 項目のうち `UserId`、`OperatorId`、`OperationId`、`EvidenceId` は空でない GUID を指定する。
 
 | コマンド | 追加項目と実行条件 |
 |---|---|

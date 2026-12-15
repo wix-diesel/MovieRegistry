@@ -2,7 +2,7 @@
 
 Docker Desktop で [ローカル用 Compose 構成](../../src/compose.local-firebase.yml) を使用する。SQL Server と UserManager 用の Blob Storage は別途用意する。公開ポートはループバックにバインドされ、UI は `http://localhost:8082` で開く。
 
-Firebase Authentication で `localhost` を承認済みドメインに追加し、使う Google / Microsoft プロバイダーを有効にする。ローカル UI は既定の Firebase 認証ドメインとポップアップ認証を使う。`http://127.0.0.1:8082` で開くと、同じパスの `http://localhost:8082` に転送される。ステージングの同一オリジン構成は [OAuth helper の手順](FirebaseOAuthHelper.md) を参照する。
+Firebase Authentication で `localhost` を承認済みドメインに追加し、Google プロバイダーを有効にする。ローカル UI は既定の Firebase 認証ドメインとポップアップ認証を使う。`http://127.0.0.1:8082` で開くと、同じパスの `http://localhost:8082` に転送される。ステージングの同一オリジン構成は [OAuth helper の手順](FirebaseOAuthHelper.md) を参照する。
 
 メール・パスワード認証を使う場合は、[開発環境の設定手順](PasswordLoginDev.md#環境別の設定)に沿って `compose.env` と3つの API の env ファイルで有効化する。
 

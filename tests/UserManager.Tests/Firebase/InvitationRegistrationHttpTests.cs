@@ -107,8 +107,8 @@ public sealed partial class AdminUsersHttpTests
         {
             var uid = Guid.NewGuid().ToString("N");
             host.ApplicantEmails[uid] = (email, verified);
-            host.Providers[uid] = [new FirebaseLinkedProvider("microsoft.com", "fixture-subject", providerEmail)];
-            await ExpectAcceptProblemAsync(client, host.SignInWithoutAppClaims(uid, "microsoft.com"), token, "email-check",
+            host.Providers[uid] = [new FirebaseLinkedProvider("google.com", "fixture-subject", providerEmail)];
+            await ExpectAcceptProblemAsync(client, host.SignInWithoutAppClaims(uid, "google.com"), token, "email-check",
                 HttpStatusCode.Forbidden, "invitation_email_not_verified");
         }
         Assert.Null((await LoadInvitationAsync(db, id)).CandidateFirebaseUid);
@@ -116,8 +116,8 @@ public sealed partial class AdminUsersHttpTests
 
         const string verifiedUid = "verified-fixture";
         host.ApplicantEmails[verifiedUid] = ("fixture@bücher.example", true);
-        host.Providers[verifiedUid] = [new FirebaseLinkedProvider("microsoft.com", "verified-subject", "fixture@bücher.example")];
-        using var applied = await ApplyAsync(client, host.SignInWithoutAppClaims(verifiedUid, "microsoft.com"), token, "apply");
+        host.Providers[verifiedUid] = [new FirebaseLinkedProvider("google.com", "verified-subject", "fixture@bücher.example")];
+        using var applied = await ApplyAsync(client, host.SignInWithoutAppClaims(verifiedUid, "google.com"), token, "apply");
         Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(applied, HttpStatusCode.OK)).Status);
     }
 
