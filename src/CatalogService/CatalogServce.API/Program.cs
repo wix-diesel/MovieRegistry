@@ -167,11 +167,13 @@ public partial class Program
         services.AddScoped<IImdbReviewScoreService, ImdbReviewScoreService>();
 
         // Wikidata 経由の外部リンク取り込み（Wikipedia / allcinema / AllMovie / Rotten Tomatoes / Metacritic）。
-        // 1 クエリに複数の IMDb ID をまとめるため、実行時間の上限はクライアント側で管理する
+        // 本文を含むタイムアウトと Retry-After に従う再試行は、Wikidata クライアントで管理する。
+#pragma warning disable EXTEXP0001
         services.AddHttpClient<IWikidataSparqlClient, WikidataSparqlClient>(client =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;
-        });
+        }).RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
         services.AddScoped<IWikidataLinkSyncService, WikidataLinkSyncService>();
 
         // TMDB からの配信情報の取り込み（定期取り込みと登録時取得）
