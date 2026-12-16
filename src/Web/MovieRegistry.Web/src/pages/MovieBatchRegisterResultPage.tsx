@@ -217,7 +217,7 @@ export function MovieBatchRegisterResultPage() {
             <dl className="import-result-metadata">
               <div><dt>ステータス</dt><dd><ImportTaskStatus status={data.status} /></dd></div>
               {broadcast ? <>
-                <div><dt>登録元</dt><dd>放送予定のJSON一括登録</dd></div>
+                <div><dt>登録元</dt><dd>放送予定の一括登録</dd></div>
                 <div><dt>放送予定の入力</dt><dd>{broadcast.inputCount}件</dd></div>
                 <div><dt>新規登録した映画</dt><dd>{data.broadcastMovieCount ?? 0}件</dd></div>
               </> : <div><dt>プロバイダー</dt><dd>{results.length > 0 ? normalizeProviderLabel(results[0].provider) : '—'}</dd></div>}
@@ -227,7 +227,7 @@ export function MovieBatchRegisterResultPage() {
             </dl>
             {broadcast ? (
               <div className="settings-actions">
-                <Link className="theater-button" to={`/settings/movie-broadcasts/${data.taskId}`}>放送予定のJSON登録結果を見る</Link>
+                <Link className="theater-button" to={`/settings/movie-broadcasts/${data.taskId}`}>放送予定の一括登録結果を見る</Link>
               </div>
             ) : processing ? (
               <div className="settings-actions">

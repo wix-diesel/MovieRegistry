@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { BroadcastImportPreview, BroadcastImportRequest } from '../../models/movieBroadcast'
 import { createBroadcastImport, previewBroadcastImport } from '../../services/importTaskService'
-import { BROADCAST_IMPORT_EXAMPLE, parseBroadcastImport } from '../../utils/parseBroadcastImport'
+import { BROADCAST_IMPORT_EXAMPLE, BROADCAST_CSV_EXAMPLE } from '../../utils/broadcastImportExamples'
 import { BroadcastImportCounts, BroadcastImportTable } from './BroadcastImportTable'
 
 export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) {
-  const [json, setJson] = useState('')
-  const [source, setSource] = useState<string>()
+  const [input, setInput] = useState('')
+  const [source, setSource] = useState<File>()
   const [registerMissingMovies, setRegisterMissingMovies] = useState(false)
   const [registerWithoutTmdb, setRegisterWithoutTmdb] = useState(false)
   const [preview, setPreview] = useState<{ request: BroadcastImportRequest; outcome: BroadcastImportPreview } | null>(null)
@@ -20,13 +20,16 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
 
   async function readFile(file: File) {
     invalidate()
+    setInput('')
+    setSource(undefined)
     setPending('file')
     try {
-      if (file.size > 1024 * 1024) throw new Error('JSONファイルは1MB以下にしてください。')
-      setJson(await file.text())
-      setSource(file.name)
+      if (file.size > 1024 * 1024) throw new Error('ファイルは1MB以下にしてください。')
+      if (!/\.(csv|json)$/i.test(file.name)) throw new Error('CSVまたはJSONファイルを指定してください。')
+      setInput(await file.text())
+      setSource(file)
     } catch (issue) {
-      setError(issue instanceof Error ? issue.message : 'JSONファイルを読み込めませんでした。')
+      setError(issue instanceof Error ? issue.message : 'ファイルを読み込めませんでした。')
     } finally {
       setPending(null)
     }
@@ -36,8 +39,10 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
     invalidate()
     setPending('preview')
     try {
+      const file = source ?? new File([input], 'paste.txt', { type: 'text/plain' })
+      if (file.size > 1024 * 1024) throw new Error('入力は1MB以下にしてください。')
       const request = {
-        items: parseBroadcastImport(json), source, registerMissingMovies,
+        file, registerMissingMovies,
         registerWithoutTmdb: registerMissingMovies && registerWithoutTmdb,
       }
       const outcome = await previewBroadcastImport(request)
@@ -56,7 +61,7 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
     try {
       await createBroadcastImport(preview.request)
       invalidate()
-      setJson('')
+      setInput('')
       setSource(undefined)
       onAccepted()
     } catch (issue) {
@@ -70,28 +75,30 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
     <>
       <form className="theater-panel settings-stack" aria-labelledby="broadcast-json-heading"
         onSubmit={event => { event.preventDefault(); if (!pending) void confirm() }}>
-        <h2 id="broadcast-json-heading">JSONでまとめて登録</h2>
+        <h2 id="broadcast-json-heading">JSON・CSVでまとめて登録</h2>
         <div className="broadcast-import-grid">
-          <label className="settings-field">JSONを貼り付け
-            <textarea rows={7} value={json} disabled={pending != null} spellCheck={false} placeholder={'{ "items": [...] }'}
-              onChange={event => { setJson(event.target.value); setSource(undefined); invalidate() }} />
+          <label className="settings-field">JSON・CSVを貼り付け
+            <textarea rows={7} value={input} disabled={pending != null} spellCheck={false} placeholder={'{ "items": [...] }'}
+              onChange={event => { setInput(event.target.value); setSource(undefined); invalidate() }} />
           </label>
           <div className="settings-stack">
-            <label className="settings-field">JSONファイル（1MB以下）
-              <input type="file" accept=".json,application/json" disabled={pending != null} onChange={event => {
+            <label className="settings-field">JSON・CSVファイル（1MB以下）
+              <input type="file" accept=".json,application/json,.csv,text/csv" disabled={pending != null} onChange={event => {
                 const file = event.target.files?.[0]
                 event.target.value = ''
                 if (file) void readFile(file)
               }} />
             </label>
-            {source && <p className="settings-help">読み込んだファイル {source}</p>}
-            <p className="settings-help">1回500件まで。映画は <code>movieId</code>、<code>tmdbId</code>、作品名のいずれかで指定します。</p>
+            {source && <p className="settings-help">読み込んだファイル {source.name}</p>}
+            <p className="settings-help">1回500件まで。CSVはUTF-8で保存してください。映画は <code>movieId</code>、<code>tmdbId</code>、作品名のいずれかで指定します。</p>
           </div>
         </div>
         <details className="broadcast-json-example">
-          <summary>JSONの書式とサンプル</summary>
-          <p>各行に放送種別（<code>band</code>）、放送局（<code>channelName</code>）、開始・終了日時（<code>startsAt</code>・<code>endsAt</code>）を指定します。日時には +09:00 や Z を付けます。</p>
-          <p>作品名は <code>title</code>、製作年は <code>productionYear</code> で指定します。JSONの作品情報から映画を登録する場合は作品名が必須です。</p>
+          <summary>JSON・CSVの書式とサンプル</summary>
+          <p>CSVは先頭行に列名を指定します。タイムゾーンのない日時は日本時間として扱います。</p>
+          <pre tabIndex={0} role="region" aria-label="CSVのサンプル">{BROADCAST_CSV_EXAMPLE}</pre>
+          <p>各行に放送種別（<code>band</code>）、放送局（<code>channelName</code>）、開始・終了日時（<code>startsAt</code>・<code>endsAt</code>）を指定します。JSONの日時には +09:00 や Z を付けます。</p>
+          <p>作品名は <code>title</code>、製作年は <code>productionYear</code> で指定します。入力した作品情報から映画を登録する場合は作品名が必須です。</p>
           <p><code>audio</code> は Unknown（未確認・省略時）、Subtitled（字幕）、Dubbed（吹替）、Original（原語）。<code>isFree</code> は true（無料）、false（有料）、null（未確認）です。</p>
           <pre tabIndex={0} role="region" aria-label="JSONのサンプル">{BROADCAST_IMPORT_EXAMPLE}</pre>
         </details>
@@ -112,15 +119,15 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
               <label><input type="radio" name="broadcast-tmdb" checked={!registerWithoutTmdb}
                 onChange={() => { setRegisterWithoutTmdb(false); invalidate() }} />スキップ</label>
               <label><input type="radio" name="broadcast-tmdb" checked={registerWithoutTmdb}
-                onChange={() => { setRegisterWithoutTmdb(true); invalidate() }} />JSONの作品情報で登録</label>
+                onChange={() => { setRegisterWithoutTmdb(true); invalidate() }} />入力した作品情報で登録</label>
             </div>
             <p id="broadcast-tmdb-help" className="settings-help">{registerMissingMovies ? '作品名がない行はスキップします。' : '「映画も新規登録する」を選ぶと設定できます。'}</p>
           </fieldset>
         </div>
         <div className="settings-actions">
-          <button type="submit" className="theater-button theater-button-primary" disabled={pending != null || !json.trim()}>取り込み内容を確認</button>
+          <button type="submit" className="theater-button theater-button-primary" disabled={pending != null || !input.trim()}>取り込み内容を確認</button>
         </div>
-        {pending === 'file' && <p className="settings-notice" role="status">JSONファイルを読み込み中...</p>}
+        {pending === 'file' && <p className="settings-notice" role="status">ファイルを読み込み中...</p>}
         {pending === 'preview' && <p className="settings-notice" role="status">映画と取り込み内容を確認中...</p>}
         {error && !preview && <p className="settings-error" role="alert">{error}</p>}
       </form>

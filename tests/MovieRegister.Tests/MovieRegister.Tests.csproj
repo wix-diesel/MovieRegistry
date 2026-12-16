@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Update="TestData/BroadcastImports/*.csv;TestData/BroadcastImports/*.json"
+          CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/authentication/scripts/backfill-register-import-task-owners.sql"
           Link="backfill-register-import-task-owners.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

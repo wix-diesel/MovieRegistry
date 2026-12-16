@@ -58,7 +58,7 @@ export function BroadcastImportTable({ rows, preview = false }: { rows: Broadcas
                   </td>
                   <td><span className={`settings-chip ${row.status === 'Success' ? 'settings-success' : row.status === 'Failure' ? 'settings-error' : ''}`}>{label}</span>
                     {row.reason && <small className="settings-help">{row.reason}</small>}
-                    {row.movieSource && <small className="settings-help">映画も{preview ? '新規登録' : '新規登録済み'}（{row.movieSource}）</small>}
+                    {row.movieSource && <small className="settings-help">映画も{preview ? '新規登録' : '新規登録済み'}（{row.movieSource === 'JSON' ? '入力した作品情報' : row.movieSource}）</small>}
                   </td>
                 </tr>
               )

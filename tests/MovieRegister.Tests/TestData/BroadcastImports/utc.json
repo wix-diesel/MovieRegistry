@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "movieId": 1,
+      "band": "CS",
+      "channelName": "局",
+      "startsAt": "2026-01-01T00:00Z",
+      "endsAt": "2026-01-01T01:00Z"
+    }
+  ]
+}

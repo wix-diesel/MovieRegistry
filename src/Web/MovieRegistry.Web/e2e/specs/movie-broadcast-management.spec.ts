@@ -41,7 +41,7 @@ for (const { timezoneId, startTime, endTime } of [
   })
 }
 
-test('JSON履歴で未登録映画と再投入した放送予定のスキップを確認できる', async ({ page, scenario, signIn }) => {
+test('JSONで登録した放送予定をCSVで再投入すると重複をスキップする', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.writer)
   await page.goto('/settings/movie-broadcasts')
   const schedule = { band: 'CS', channelName: 'JSON登録局',
@@ -49,13 +49,19 @@ test('JSON履歴で未登録映画と再投入した放送予定のスキップ�
 
   for (const registered of [true, false]) {
     const json = JSON.stringify({ items: [{ ...schedule, movieId: scenario.movieId }, { ...schedule, movieId: 99999 }] })
-    await page.getByRole('button', { name: 'JSON一括登録', exact: true }).click()
-    await page.getByLabel('JSONファイル（1MB以下）').setInputFiles({ name: 'broadcasts.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-    await expect(page.getByLabel('JSONを貼り付け')).toHaveValue(json)
+    await page.getByRole('button', { name: 'JSON・CSV一括登録', exact: true }).click()
+    const csv = ['movieId,band,channelName,startsAt,endsAt', ...[scenario.movieId, 99999].map(id =>
+      `${id},CS,${schedule.channelName},2030-12-02 21:00,2030-12-02 23:00`)].join('\n')
+    const name = registered ? 'broadcasts.json' : 'broadcasts.csv'
+    const input = registered ? json : csv
+    await page.getByLabel('JSON・CSVファイル（1MB以下）').setInputFiles({
+      name, mimeType: registered ? 'application/json' : 'text/csv', buffer: Buffer.from(input),
+    })
+    await expect(page.getByLabel('JSON・CSVを貼り付け')).toHaveValue(input)
     await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
     await expect(page.getByText('指定した映画 ID がMovieRegistryに存在しません。')).toBeVisible()
     await page.getByRole('button', { name: '登録を開始', exact: true }).click()
-    const job = page.getByRole('row').filter({ hasText: 'broadcasts.json' }).first()
+    const job = page.getByRole('row').filter({ hasText: name }).first()
     await expect.poll(async () => {
       if (await job.getByRole('link', { name: '結果を見る' }).count()) return true
       const refresh = page.getByRole('button', { name: '更新', exact: true })
@@ -64,10 +70,10 @@ test('JSON履歴で未登録映画と再投入した放送予定のスキップ�
     }).toBe(true)
     await expect(job).toContainText(registered ? '1件登録 / 1件スキップ' : '0件登録 / 2件スキップ')
     await job.getByRole('link', { name: '結果を見る' }).click()
-    await expect(page.getByRole('heading', { name: '放送予定のJSON登録結果' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '放送予定の一括登録結果' })).toBeVisible()
     await expect(page.getByRole('link', { name: '映画一括登録のジョブを見る' })).toHaveCount(0)
     if (!registered) await expect(page.getByText('放送予定が重複しています。')).toBeVisible()
-    await page.getByRole('link', { name: 'JSON登録履歴へ', exact: true }).click()
+    await page.getByRole('link', { name: '一括登録履歴へ', exact: true }).click()
   }
   await page.getByRole('button', { name: '手動登録', exact: true }).click()
   await page.getByLabel('MovieRegistryの映画ID').fill(String(scenario.movieId))
@@ -90,9 +96,9 @@ test('同じJSONから新規登録した10作品を1件の映画ジョブで確�
     endsAt: new Date(Date.UTC(2030, 11, 3, index * 3 + 2)).toISOString(),
   }))
   const json = JSON.stringify({ items })
-  await page.getByLabel('JSONファイル（1MB以下）').setInputFiles({ name: 'hundred.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-  await expect(page.getByLabel('JSONを貼り付け')).toHaveValue(json)
-  const tmdbFallback = page.getByRole('radio', { name: 'JSONの作品情報で登録' })
+  await page.getByLabel('JSON・CSVファイル（1MB以下）').setInputFiles({ name: 'hundred.json', mimeType: 'application/json', buffer: Buffer.from(json) })
+  await expect(page.getByLabel('JSON・CSVを貼り付け')).toHaveValue(json)
+  const tmdbFallback = page.getByRole('radio', { name: '入力した作品情報で登録' })
   await expect(tmdbFallback).toBeDisabled()
   await page.getByRole('radio', { name: '映画も新規登録する' }).check()
   await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
@@ -114,7 +120,7 @@ test('同じJSONから新規登録した10作品を1件の映画ジョブで確�
   await page.getByRole('link', { name: '映画一括登録のジョブを見る' }).click()
   await expect(page.getByRole('heading', { name: 'このジョブで登録した映画' })).toBeVisible()
   await expect(page.getByRole('region', { name: '取込結果' }).locator('tbody tr')).toHaveCount(10)
-  await expect(page.getByRole('link', { name: '放送予定のJSON登録結果を見る' })).toHaveAttribute('href', resultPath!)
+  await expect(page.getByRole('link', { name: '放送予定の一括登録結果を見る' })).toHaveAttribute('href', resultPath!)
   await page.getByRole('link', { name: 'ジョブ一覧へ' }).click()
   await expect(page.getByRole('row').filter({ hasText: 'hundred.json' })).toHaveCount(1)
   await expect(page.getByRole('row').filter({ hasText: 'hundred.json' })).toContainText('10件')

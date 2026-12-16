@@ -79,16 +79,16 @@ export const MovieBroadcastManagementPage = () => {
   }
 
   return (
-    <SettingsLayout title="BS・CS放送管理" description="映画IDを指定して、放送予定を個別またはJSONで登録できます。" breadcrumbs={[]} narrow>
+    <SettingsLayout title="BS・CS放送管理" description="映画IDを指定して、放送予定を個別またはJSON・CSVで登録できます。" breadcrumbs={[]} narrow>
       <fieldset>
         <legend>放送予定の管理</legend>
         <div className="settings-actions">
           <button type="button" className="theater-button" aria-pressed={mode === 'manual'} disabled={pending}
             aria-controls="broadcast-manual" onClick={() => selectMode('manual')}>手動登録</button>
           <button type="button" className="theater-button" aria-pressed={mode === 'json'} disabled={pending}
-            aria-controls="broadcast-json" onClick={() => selectMode('json')}>JSON一括登録</button>
+            aria-controls="broadcast-json" onClick={() => selectMode('json')}>JSON・CSV一括登録</button>
           <button type="button" className="theater-button" aria-pressed={mode === 'history'} disabled={pending}
-            aria-controls="broadcast-history" onClick={() => selectMode('history')}>JSON登録履歴</button>
+            aria-controls="broadcast-history" onClick={() => selectMode('history')}>一括登録履歴</button>
         </div>
       </fieldset>
       {feedback ? (

@@ -46,7 +46,10 @@ const responseError = async (response: Response, firebase: boolean): Promise<Api
   let code: string | undefined
   if (response.headers.get('Content-Type')?.includes('json')) {
     try {
-      const problem = JSON.parse(message) as { code?: unknown } | null
+      const problem = JSON.parse(message) as { code?: unknown; detail?: unknown } | null
+      if ((status === 400 || status === 413) && problem?.code === 'broadcast_input' && typeof problem.detail === 'string') {
+        return new ApiError(problem.detail, status, problem.code)
+      }
       if (typeof problem?.code === 'string') code = problem.code
     } catch {
       // JSON 形式でない応答も HTTP ステータスで扱う。
