@@ -1,3 +1,4 @@
+using DotNext;
 using MovieCollector.Shared.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -50,8 +51,18 @@ public sealed class MovieRegistrationOrchestrator : IMovieRegistrationOrchestrat
 		=> RegisterAsync(externalMovieId, cancellationToken, duplicateMode, forBroadcast: false);
 
 	/// <inheritdoc />
-	public Task<RegisterMovieResult> RegisterBroadcastMovieAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken)
-		=> RegisterAsync(externalMovieId, cancellationToken, DuplicateHandlingMode.Skip, forBroadcast: true);
+	public async Task<Result<RegisterMovieResult>> RegisterBroadcastMovieAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken)
+	{
+		try
+		{
+			var registered = await RegisterAsync(externalMovieId, cancellationToken, DuplicateHandlingMode.Skip, forBroadcast: true);
+			return Result.FromValue(registered);
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+		{
+			return Result.FromException<RegisterMovieResult>(ex);
+		}
+	}
 
 	private async Task<RegisterMovieResult> RegisterAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken,
 		DuplicateHandlingMode duplicateMode, bool forBroadcast)

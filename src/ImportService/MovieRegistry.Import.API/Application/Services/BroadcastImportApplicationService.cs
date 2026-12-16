@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DotNext;
@@ -174,36 +175,10 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
                 if (match.Ambiguous) return new(input, null, null, "TMDB IDが複数の登録済み映画に対応しています。", true);
                 if (match.MovieId.HasValue) return new(input, match, null);
             }
-            try
-            {
-                if (!preview)
-                {
-                    var registered = await registration.RegisterBroadcastMovieAsync(
-                        new(ExternalProvider.Tmdb, tmdbId.Value.ToString(CultureInfo.InvariantCulture)), ct);
-                    return registered.MovieId is { } id
-                        ? new(input, new(id, registered.Title), null)
-                        : new(input, null, null, "MovieRegistryに映画が見つかりません。");
-                }
-
-                var movie = await tmdb.GetMovieAsync(tmdbId.Value.ToString(CultureInfo.InvariantCulture), ct);
-                if (movie.Id != tmdbId || string.IsNullOrWhiteSpace(movie.Title))
-                    return new(input, null, null, "TMDBから有効な作品情報を取得できませんでした。", true);
-                return new(input, null, new(movie.Title, movie.OriginalTitle,
-                    DateOnly.TryParseExact(movie.ReleaseDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var released)
-                        ? released : null, movie.Runtime, movie.Overview, null, tmdbId));
-            }
-            catch (TmdbTitleNotFoundException) { }
-            catch (HttpRequestException ex) when (!preview && ex.StatusCode == HttpStatusCode.Conflict)
-            {
-                match = await LookupAsync(client, null, tmdbId, null, null, ct);
-                return match.MovieId.HasValue ? new(input, match, null)
-                    : new(input, null, null, "映画の登録が競合しました。", true);
-            }
-            catch (Exception ex) when (ex is not ImportAuthorizationException && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
-            {
-                logger.LogWarning(ex, "放送予定の TMDB 映画の処理に失敗しました。TMDB ID: {TmdbId}", tmdbId);
-                return new(input, null, null, preview ? "TMDBへの照会に失敗しました。" : "TMDB映画の登録に失敗しました。", true);
-            }
+            var resolution = preview
+                ? await PreviewTmdbMovieAsync(input, tmdbId.Value, ct)
+                : await RegisterTmdbMovieAsync(input, tmdbId.Value, client, ct);
+            if (resolution is not null) return resolution;
         }
 
         if (!request.RegisterWithoutTmdb) return new(input, null, null, "TMDBに作品が見つかりません。");
@@ -212,6 +187,52 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
         if (existing.Ambiguous) return new(input, null, null, "MovieRegistryに複数の候補が見つかりました。", true);
         return existing.MovieId.HasValue ? new(input, existing, null)
             : new(input, null, new(title, title, null, null, string.Empty, input.ProductionYear, null));
+    }
+
+    private async Task<BroadcastImportPlanRow?> PreviewTmdbMovieAsync(BroadcastImportItem input, long tmdbId, CancellationToken ct)
+    {
+        try
+        {
+            var movie = await tmdb.GetMovieAsync(tmdbId.ToString(CultureInfo.InvariantCulture), ct);
+            if (movie.Id != tmdbId || string.IsNullOrWhiteSpace(movie.Title))
+                return new(input, null, null, "TMDBから有効な作品情報を取得できませんでした。", true);
+            return new(input, null, new(movie.Title, movie.OriginalTitle,
+                DateOnly.TryParseExact(movie.ReleaseDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var released)
+                    ? released : null, movie.Runtime, movie.Overview, null, tmdbId));
+        }
+        catch (TmdbTitleNotFoundException) { return null; }
+        catch (Exception ex) when (ex is not ImportAuthorizationException && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+        {
+            logger.LogWarning(ex, "放送予定の TMDB 映画の照会に失敗しました。TMDB ID: {TmdbId}", tmdbId);
+            return new(input, null, null, "TMDBへの照会に失敗しました。", true);
+        }
+    }
+
+    private async Task<BroadcastImportPlanRow?> RegisterTmdbMovieAsync(BroadcastImportItem input, long tmdbId, HttpClient client, CancellationToken ct)
+    {
+        var result = await registration.RegisterBroadcastMovieAsync(
+            new(ExternalProvider.Tmdb, tmdbId.ToString(CultureInfo.InvariantCulture)), ct);
+        if (result.IsSuccessful)
+        {
+            var registered = result.Value;
+            return registered.MovieId is { } id
+                ? new(input, new(id, registered.Title), null)
+                : new(input, null, null, "MovieRegistryに映画が見つかりません。");
+        }
+
+        var error = result.Error;
+        if (error is ImportAuthorizationException)
+            ExceptionDispatchInfo.Throw(error);
+        if (error is TmdbTitleNotFoundException) return null;
+        if (error is HttpRequestException { StatusCode: HttpStatusCode.Conflict })
+        {
+            var match = await LookupAsync(client, null, tmdbId, null, null, ct);
+            return match.MovieId.HasValue ? new(input, match, null)
+                : new(input, null, null, "映画の登録が競合しました。", true);
+        }
+
+        logger.LogWarning(error, "放送予定の TMDB 映画の登録に失敗しました。TMDB ID: {TmdbId}", tmdbId);
+        return new(input, null, null, "TMDB映画の登録に失敗しました。", true);
     }
 
     private static async Task<BroadcastMovieMatch> LookupAsync(HttpClient client, long? movieId, long? tmdbId,

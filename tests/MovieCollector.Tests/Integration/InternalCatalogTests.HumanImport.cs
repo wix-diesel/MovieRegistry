@@ -225,9 +225,11 @@ public sealed partial class InternalCatalogTests
         Assert.Equal(revoked, await HasStoredImportPayloadAsync(register, taskId));
     }
 
-    /// <summary>放送予定ジョブで新規映画の画像、人物、あらすじ、外部 ID を通常の登録経路から保存する。</summary>
-    [Fact]
-    public async Task BroadcastJobRegistersCompleteTmdbMovie()
+    /// <summary>放送予定ジョブで新規映画の全項目を保存し、実行権を失った場合は書込みを停止する。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BroadcastJobRegistersCompleteTmdbMovie(bool revoked)
     {
         using var fixture = new HumanImportFixture(this);
         using var register = fixture.Register();
@@ -246,7 +248,17 @@ public sealed partial class InternalCatalogTests
         using var receipt = await client.SendAsync(request, Ct);
         Assert.Equal(HttpStatusCode.Accepted, receipt.StatusCode);
         var taskId = (await receipt.Content.ReadFromJsonAsync<AcceptedImport>(Ct))!.TaskId;
+        if (revoked) fixture.BeforeCatalogWrite = () => fixture.State = "demotion";
         var task = await RunWorkerAsync(register, taskId);
+
+        if (revoked)
+        {
+            Assert.Equal(ImportTaskStatus.Error, task.Status);
+            Assert.Equal(0, await fixture.BroadcastCountAsync());
+            Assert.Equal((0, 0), await fixture.CatalogCountsAsync());
+            Assert.True(await HasStoredImportPayloadAsync(register, taskId));
+            return;
+        }
 
         Assert.Equal(ImportTaskStatus.Completed, task.Status);
         Assert.Equal(1, task.SuccessCount);

@@ -1,3 +1,4 @@
+using DotNext;
 using MovieRegister.Domain;
 using MovieRegister.MovieRegisterApi.Dto;
 
@@ -18,7 +19,7 @@ public interface IMovieRegistrationOrchestrator
 	Task<RegisterMovieResult> RegisterAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken, DuplicateHandlingMode duplicateMode = DuplicateHandlingMode.Skip);
 
 	/// <summary>通常の映画登録を実行し、放送予定タスクと作成結果を関連付ける。</summary>
-	Task<RegisterMovieResult> RegisterBroadcastMovieAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken);
+	Task<Result<RegisterMovieResult>> RegisterBroadcastMovieAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken);
 
 	/// <summary>
 	/// <see cref="MovieImportDto"/> をもとに映画登録を実行する。

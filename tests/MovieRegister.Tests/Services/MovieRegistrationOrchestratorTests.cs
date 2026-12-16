@@ -153,7 +153,11 @@ public class MovieRegistrationOrchestratorTests
             .Callback<MovieCreateDto, CancellationToken>((movie, _) => saved = movie)
             .ReturnsAsync(new MovieDetailDto { Id = 1 });
         if (forBroadcast)
-            await orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, CancellationToken.None);
+        {
+            var result = await orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, CancellationToken.None);
+            Assert.True(result.IsSuccessful);
+            Assert.Equal(1, result.Value.MovieId);
+        }
         else
             await orchestrator.RegisterAsync(TmdbMovieId, CancellationToken.None);
 
@@ -173,6 +177,35 @@ public class MovieRegistrationOrchestratorTests
         Assert.Equal("https://image.tmdb.org/t/p/original/poster.jpg", Assert.Single(saved.Images).Path);
         Assert.Equal("English overview", saved.Overview);
         Assert.Contains(saved.ExternalIds, id => id.Provider == ExternalProvider.Imdb && id.ExternalId == "tt0137523");
+    }
+
+    /// <summary>放送予定経由で登録に失敗した理由を結果に保持する。</summary>
+    [Fact]
+    public async Task RegisterBroadcastMovieReturnsRegistrationFailure()
+    {
+        var ct = CancellationToken.None;
+        var failure = new HttpRequestException("TMDB に接続できません。");
+        _mockProvider.Setup(provider => provider.GetMovieAsync(TmdbMovieId.ExternalId, ct, TmdbMovieId.ContentType))
+            .ThrowsAsync(failure);
+
+        var result = await _orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, ct);
+
+        Assert.False(result.IsSuccessful);
+        Assert.Same(failure, result.Error);
+    }
+
+    /// <summary>呼び出し元が要求したキャンセルをジョブに伝播する。</summary>
+    [Fact]
+    public async Task RegisterBroadcastMoviePropagatesRequestedCancellation()
+    {
+        var ct = new CancellationToken(canceled: true);
+        _mockProvider.Setup(provider => provider.GetMovieAsync(TmdbMovieId.ExternalId, ct, TmdbMovieId.ContentType))
+            .ThrowsAsync(new OperationCanceledException(ct));
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, ct));
+
+        Assert.Equal(ct, error.CancellationToken);
     }
 
     #region Person bulk registration
