@@ -1,3 +1,4 @@
+using DotNext;
 using MovieRegister.Domain;
 using MovieRegister.MovieRegisterApi.Dto;
 
@@ -16,6 +17,9 @@ public interface IMovieRegistrationOrchestrator
 	/// <param name="duplicateMode">同一映画が既に登録されている場合の処理モード。</param>
 	/// <returns>登録結果（タイトルとスキップ有無を含む）。</returns>
 	Task<RegisterMovieResult> RegisterAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken, DuplicateHandlingMode duplicateMode = DuplicateHandlingMode.Skip);
+
+	/// <summary>通常の映画登録を実行し、放送予定タスクと作成結果を関連付ける。</summary>
+	Task<Result<RegisterMovieResult>> RegisterBroadcastMovieAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken);
 
 	/// <summary>
 	/// <see cref="MovieImportDto"/> をもとに映画登録を実行する。
@@ -61,7 +65,10 @@ public enum DuplicateHandlingMode
 	/// <summary>
 	/// 既に登録済みの場合は、空でない新しい値で既存データを更新する。
 	/// </summary>
-	Update = 1
+	Update = 1,
+
+	/// <summary>外部 ID が一致する既存作品の未登録項目を補完する。</summary>
+	FillMissing = 2
 }
 
 /// <summary>

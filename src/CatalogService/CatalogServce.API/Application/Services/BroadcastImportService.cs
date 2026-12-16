@@ -7,6 +7,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using MovieCollector.Shared.DTOs;
 using MovieCollector.Shared.Enums;
+using MovieRegistry.Catalog.API.Application.Common;
+using MovieRegistry.Catalog.API.Application.DTOs;
 using MovieRegistry.Catalog.API.Domain.Entities;
 using MovieRegistry.Catalog.API.Infrastructures.Repository;
 
@@ -19,6 +21,32 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
     {
         Converters = { new JsonStringEnumConverter() }
     };
+
+    /// <summary>通常の映画登録と同じトランザクションで、放送予定タスクに作成結果を記録する。</summary>
+    internal async Task RecordMovieAsync(Guid taskId, MovieDetailDto movie, CancellationToken ct)
+    {
+        var tmdbId = movie.ExternalIds.SingleOrDefault(id => id.Provider == ExternalProvider.Tmdb)?.ExternalId;
+        if (string.IsNullOrWhiteSpace(tmdbId))
+            throw new ArgumentException("放送予定から登録する映画には TMDB ID が必要です。");
+
+        var commit = await db.Set<BroadcastImportCommit>().FindAsync([taskId], ct);
+        var pending = commit is null ? new BroadcastImportOutcome([], []) : ReadOutcome(commit);
+        if (pending.Rows.Count > 0)
+            throw new ConflictException("放送予定タスクは確定済みです。");
+
+        var movieResult = new ImportItemResultDto
+        {
+            Title = movie.Title, MovieId = movie.Id, Status = RegisterStatus.Success, Source = "TMDB",
+            Provider = ExternalProvider.Tmdb, ProviderId = tmdbId
+        };
+        if (commit is null)
+        {
+            commit = new BroadcastImportCommit { TaskId = taskId };
+            db.Set<BroadcastImportCommit>().Add(commit);
+        }
+        commit.Outcome = JsonSerializer.Serialize(new BroadcastImportOutcome([], [.. pending.Movies, movieResult]), JsonOptions);
+        await db.SaveChangesAsync(ct);
+    }
 
     /// <summary>映画 ID、TMDB ID、または作品名で既存映画を照合する。</summary>
     public async Task<Result<BroadcastMovieMatch>> LookupAsync(long? movieId, long? tmdbId, string? title, int? year, CancellationToken ct)
@@ -39,7 +67,7 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
     public async Task<Result<BroadcastImportOutcome>> ApplyAsync(Guid taskId, List<BroadcastImportPlanRow> rows, CancellationToken ct)
     {
         if (rows is not { Count: > 0 and <= 500 } || rows.Any(row => row?.Input is null || row.Input.ValidateItem() is not null ||
-            row.Movie is { } movie && (string.IsNullOrWhiteSpace(movie.Title) || movie.TmdbId is <= 0 || row.Input.MovieId.HasValue)))
+            row.Movie is { } movie && (string.IsNullOrWhiteSpace(movie.Title) || movie.TmdbId.HasValue || row.Input.MovieId.HasValue)))
             return Result.FromException<BroadcastImportOutcome>(new ArgumentException("放送予定の登録候補が不正です。"));
 
         for (var attempt = 0; ; attempt++)
@@ -61,11 +89,14 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var previous = await db.Set<BroadcastImportCommit>().FindAsync([taskId], ct);
-        if (previous is not null)
-            return JsonSerializer.Deserialize<BroadcastImportOutcome>(previous.Outcome, JsonOptions)!;
+        var previousOutcome = previous is null ? null : ReadOutcome(previous);
+        if (previousOutcome?.Rows.Count > 0)
+            return previousOutcome;
 
         var results = new List<BroadcastImportRowResult>(rows.Count);
-        var movies = new List<ImportItemResultDto>();
+        var movies = previousOutcome?.Movies.ToList() ?? [];
+        var newMoviesById = movies.ToDictionary(movie => movie.MovieId!.Value);
+        var reportedMovies = new HashSet<long>();
         var planned = new HashSet<(long MovieId, string Band, string Channel, DateTime Start)>();
         for (var index = 0; index < rows.Count; index++)
         {
@@ -86,17 +117,16 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
                 continue;
             }
 
-            string? movieSource = null;
             if (match.MovieId is null && draft is not null)
             {
                 var movie = await AddMovieAsync(draft, ct);
-                movieSource = draft.TmdbId.HasValue ? "TMDB" : "JSON";
-                movies.Add(new ImportItemResultDto
+                var movieResult = new ImportItemResultDto
                 {
-                    Title = movie.Title, MovieId = movie.Id, Status = RegisterStatus.Success, Source = movieSource,
-                    Provider = draft.TmdbId.HasValue ? ExternalProvider.Tmdb : ExternalProvider.Unknown,
-                    ProviderId = draft.TmdbId?.ToString(CultureInfo.InvariantCulture)
-                });
+                    Title = movie.Title, MovieId = movie.Id, Status = RegisterStatus.Success, Source = "JSON",
+                    Provider = ExternalProvider.Unknown
+                };
+                movies.Add(movieResult);
+                newMoviesById.Add(movie.Id, movieResult);
                 match = new(movie.Id, movie.Title);
             }
 
@@ -112,18 +142,25 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
             }
 
             db.MovieBroadcastSchedules.Add(schedule);
+            var movieSource = newMoviesById.TryGetValue(schedule.MovieId, out var created) && reportedMovies.Add(schedule.MovieId)
+                ? created.Source : null;
             results.Add(new(index + 1, input, match.Title, RegisterStatus.Success, null, movieSource));
         }
 
         var outcome = new BroadcastImportOutcome(results, movies);
-        db.Set<BroadcastImportCommit>().Add(new BroadcastImportCommit
+        if (previous is null)
         {
-            TaskId = taskId, Outcome = JsonSerializer.Serialize(outcome, JsonOptions)
-        });
+            previous = new BroadcastImportCommit { TaskId = taskId };
+            db.Set<BroadcastImportCommit>().Add(previous);
+        }
+        previous.Outcome = JsonSerializer.Serialize(outcome, JsonOptions);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return outcome;
     }
+
+    private static BroadcastImportOutcome ReadOutcome(BroadcastImportCommit commit) =>
+        JsonSerializer.Deserialize<BroadcastImportOutcome>(commit.Outcome, JsonOptions)!;
 
     private async Task<BroadcastMovieMatch> FindMovieAsync(long? movieId, long? tmdbId, string? title, int? year, CancellationToken ct)
     {
@@ -155,14 +192,6 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
             Overview = draft.Overview, Runtime = draft.Runtime, BroadcastProductionYear = draft.ProductionYear,
             CreatedAt = now, UpdatedAt = now
         };
-        if (draft.TmdbId is { } tmdbId)
-        {
-            movie.ExternalIds.Add(new ExternalServiceId
-            {
-                Provider = ExternalProvider.Tmdb, ExternalId = tmdbId.ToString(CultureInfo.InvariantCulture),
-                Url = $"https://www.themoviedb.org/movie/{tmdbId}", CreatedAt = now, UpdatedAt = now
-            });
-        }
         db.Movies.Add(movie);
         await db.SaveChangesAsync(ct);
         return movie;

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using MovieCollector.Shared.DTOs;
 using MovieCollector.Shared.Enums;
+using MovieRegistry.Catalog.API.Application.DTOs;
 using MovieRegistry.Catalog.API.Application.Services;
 using MovieRegistry.Catalog.API.Domain.Entities;
 using MovieRegistry.Catalog.API.Infrastructures.Repository;
@@ -13,6 +14,44 @@ namespace MovieCollector.Tests.Services;
 /// <summary>放送予定ジョブの映画登録と再実行時の整合性を検証する。</summary>
 public sealed class BroadcastImportServiceTests
 {
+    /// <summary>通常登録で保存した映画の結果を、別スコープから放送予定の確定と再実行に引き継ぐ。</summary>
+    [Fact]
+    public async Task CompletesBroadcastWithMovieRecordedByNormalRegistration()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(ct);
+        var options = new DbContextOptionsBuilder<MovieDbContext>().UseSqlite(connection).Options;
+        var task = Guid.NewGuid();
+        await using (var db = new MovieDbContext(options))
+        {
+            await db.Database.EnsureCreatedAsync(ct);
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            db.Movies.Add(new Movie { Id = 1, Title = "通常登録した映画" });
+            await db.SaveChangesAsync(ct);
+            var service = new BroadcastImportService(db, TimeProvider.System, NullLogger<BroadcastImportService>.Instance);
+            await service.RecordMovieAsync(task, new MovieDetailDto
+            {
+                Id = 1, Title = "通常登録した映画", ExternalIds = [new() { Provider = ExternalProvider.Tmdb, ExternalId = "550" }]
+            }, ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        await using var restarted = new MovieDbContext(options);
+        var broadcast = new BroadcastImportService(restarted, TimeProvider.System, NullLogger<BroadcastImportService>.Instance);
+        var start = new DateTimeOffset(2030, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        var input = new BroadcastImportItem { TmdbId = 550, Band = "BS", ChannelName = "映画局", StartsAt = start, EndsAt = start.AddHours(2) };
+        var rows = new List<BroadcastImportPlanRow> { new(input, new(1, "通常登録した映画"), null) };
+        var applied = await broadcast.ApplyAsync(task, rows, ct);
+        var replay = await broadcast.ApplyAsync(task, rows, ct);
+
+        applied.IsSuccessful.Should().BeTrue();
+        applied.Value.Movies.Should().ContainSingle().Which.ProviderId.Should().Be("550");
+        applied.Value.Rows.Should().ContainSingle().Which.MovieSource.Should().Be("TMDB");
+        replay.Value.Should().BeEquivalentTo(applied.Value);
+        (await restarted.MovieBroadcastSchedules.CountAsync(ct)).Should().Be(1);
+    }
+
     /// <summary>同一ジョブの再実行は最初の結果を返し、放送予定や映画を重複登録しない。</summary>
     [Fact]
     public async Task ReplayPreservesNewMovieHistoryAndSchedules()

@@ -166,9 +166,16 @@ public sealed class MovieRegisterApiClient : IMovieRegisterApiClient
     /// <summary>
     /// 映画を登録する。
     /// </summary>
-    public async Task<MovieDetailDto> CreateMovieAsync(MovieCreateDto dto, CancellationToken cancellationToken)
+	public Task<MovieDetailDto> CreateMovieAsync(MovieCreateDto dto, CancellationToken cancellationToken)
+		=> CreateMovieAsync(dto, $"{Prefix}movies", cancellationToken);
+
+	/// <inheritdoc />
+	public Task<MovieDetailDto> CreateBroadcastMovieAsync(MovieCreateDto dto, CancellationToken cancellationToken)
+		=> CreateMovieAsync(dto, $"{Prefix}movies?broadcastImport=true", cancellationToken);
+
+	private async Task<MovieDetailDto> CreateMovieAsync(MovieCreateDto dto, string path, CancellationToken cancellationToken)
 	{
-		using var response = await _httpClient.PostAsJsonAsync($"{Prefix}movies", dto, _jsonOptions, cancellationToken);
+		using var response = await _httpClient.PostAsJsonAsync(path, dto, _jsonOptions, cancellationToken);
 		response.EnsureSuccessStatusCode();
 		return await EnsureContentAsync<MovieDetailDto>(response, cancellationToken);
 	}
@@ -176,9 +183,16 @@ public sealed class MovieRegisterApiClient : IMovieRegisterApiClient
 	/// <summary>
 	/// 映画データをアップデートする。画像データは更新しない。
 	/// </summary>
-	public async Task<MovieDetailDto> UpdateMovieAsync(long id, MovieUpdateRequestDto dto, CancellationToken cancellationToken)
+	public Task<MovieDetailDto> UpdateMovieAsync(long id, MovieUpdateRequestDto dto, CancellationToken cancellationToken)
+		=> UpdateMovieAsync($"{Prefix}movies/{id}", dto, cancellationToken);
+
+	/// <inheritdoc />
+	public Task<MovieDetailDto> FillMissingMovieAsync(long id, MovieUpdateRequestDto dto, CancellationToken cancellationToken)
+		=> UpdateMovieAsync($"{Prefix}movies/{id}?fillMissing=true", dto, cancellationToken);
+
+	private async Task<MovieDetailDto> UpdateMovieAsync(string path, MovieUpdateRequestDto dto, CancellationToken cancellationToken)
 	{
-		using var response = await _httpClient.PutAsJsonAsync($"{Prefix}movies/{id}", dto, _jsonOptions, cancellationToken);
+		using var response = await _httpClient.PutAsJsonAsync(path, dto, _jsonOptions, cancellationToken);
 		response.EnsureSuccessStatusCode();
 		return await EnsureContentAsync<MovieDetailDto>(response, cancellationToken);
 	}

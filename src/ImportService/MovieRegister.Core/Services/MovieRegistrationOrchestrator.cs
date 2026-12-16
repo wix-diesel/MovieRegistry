@@ -1,3 +1,4 @@
+using DotNext;
 using MovieCollector.Shared.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -46,7 +47,25 @@ public sealed class MovieRegistrationOrchestrator : IMovieRegistrationOrchestrat
 	private bool IsUploadMode => _imageRegistrationOptions.Mode == ImageRegistrationMode.Upload;
 
 	/// <inheritdoc />
-	public async Task<RegisterMovieResult> RegisterAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken, DuplicateHandlingMode duplicateMode = DuplicateHandlingMode.Skip)
+	public Task<RegisterMovieResult> RegisterAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken, DuplicateHandlingMode duplicateMode = DuplicateHandlingMode.Skip)
+		=> RegisterAsync(externalMovieId, cancellationToken, duplicateMode, forBroadcast: false);
+
+	/// <inheritdoc />
+	public async Task<Result<RegisterMovieResult>> RegisterBroadcastMovieAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken)
+	{
+		try
+		{
+			var registered = await RegisterAsync(externalMovieId, cancellationToken, DuplicateHandlingMode.Skip, forBroadcast: true);
+			return Result.FromValue(registered);
+		}
+		catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+		{
+			return Result.FromException<RegisterMovieResult>(ex);
+		}
+	}
+
+	private async Task<RegisterMovieResult> RegisterAsync(ExternalMovieId externalMovieId, CancellationToken cancellationToken,
+		DuplicateHandlingMode duplicateMode, bool forBroadcast)
 	{
 		var provider = _providers.FirstOrDefault(p => p.Provider == externalMovieId.Provider);
 		if (provider is null)
@@ -72,7 +91,20 @@ public sealed class MovieRegistrationOrchestrator : IMovieRegistrationOrchestrat
 
 		// スキップモードは存在確認のみ、更新モードはマージ用に既存映画の詳細を取得する
 		MovieDetailDto? existing = null;
-		if (duplicateMode == DuplicateHandlingMode.Update)
+		if (forBroadcast)
+		{
+			existing = await FindExistingMovieAsync(movie, externalMovieId, cancellationToken);
+			if (existing is not null)
+				return new RegisterMovieResult(existing.Title, IsSkipped: true, MovieId: existing.Id);
+		}
+		else if (duplicateMode == DuplicateHandlingMode.FillMissing)
+		{
+			existing = await _apiClient.GetMovieByExternalIdAsync(externalMovieId.Provider.ToString(),
+				externalMovieId.ExternalId, cancellationToken);
+			if (existing is null)
+				return new RegisterMovieResult(movie.OriginalTitle, IsSkipped: true);
+		}
+		else if (duplicateMode == DuplicateHandlingMode.Update)
 		{
 			existing = await FindExistingMovieAsync(movie, externalMovieId, cancellationToken);
 		}
@@ -113,7 +145,11 @@ public sealed class MovieRegistrationOrchestrator : IMovieRegistrationOrchestrat
 		if (existing is not null)
 		{
 			var updateDto = BuildMergedUpdateDto(existing, movie, genreIds, seriesIds, productionCompanyIds, credits, updateImages);
-			var updatedMovie = await _apiClient.UpdateMovieAsync(existing.Id, updateDto, cancellationToken);
+			var updatedMovie = duplicateMode == DuplicateHandlingMode.FillMissing
+				? await _apiClient.FillMissingMovieAsync(existing.Id, updateDto, cancellationToken)
+				: await _apiClient.UpdateMovieAsync(existing.Id, updateDto, cancellationToken);
+			if (duplicateMode == DuplicateHandlingMode.FillMissing && IsUploadMode && updatedMovie.Images.Count == 0)
+				await UploadMovieImagesAsync(updatedMovie.Id, rawImages, cancellationToken);
 			_logger.LogInformation("映画 '{Title}' を更新しました。", movie.OriginalTitle);
 			return new RegisterMovieResult(movie.OriginalTitle, IsSkipped: false, MovieId: updatedMovie.Id);
 		}
@@ -135,7 +171,9 @@ public sealed class MovieRegistrationOrchestrator : IMovieRegistrationOrchestrat
 			ExternalIds = movie.ExternalIds.Select(MapExternalId).ToList()
 		};
 
-		var createdMovie = await _apiClient.CreateMovieAsync(movieCreateDto, cancellationToken);
+		var createdMovie = forBroadcast
+			? await _apiClient.CreateBroadcastMovieAsync(movieCreateDto, cancellationToken)
+			: await _apiClient.CreateMovieAsync(movieCreateDto, cancellationToken);
 		if (IsUploadMode)
 		{
 			await UploadMovieImagesAsync(createdMovie.Id, rawImages, cancellationToken);

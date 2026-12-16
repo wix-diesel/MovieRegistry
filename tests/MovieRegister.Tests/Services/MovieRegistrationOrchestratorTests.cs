@@ -98,9 +98,11 @@ public class MovieRegistrationOrchestratorTests
         return new MovieAggregate(movie, persons?.ToArray() ?? Array.Empty<PersonMetadata>());
     }
 
-    /// <summary>TMDB ID の一括照合を優先し、旧データへの名前照合を経た新規人物だけ翻訳・作成する。</summary>
-    [Fact]
-    public async Task RegisterTmdbMovie_ReusesPersonIdsAndOnlyEnrichesNewPeople()
+    /// <summary>通常登録と放送予定経由で同じクレジット、画像、あらすじ、外部 ID を登録する。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RegisterTmdbMovie_ReusesPersonIdsAndOnlyEnrichesNewPeople(bool forBroadcast)
     {
         var paths = new ConcurrentQueue<string>();
         var handler = new Mock<HttpMessageHandler>();
@@ -112,11 +114,13 @@ public class MovieRegistrationOrchestratorTests
                 paths.Enqueue(path);
                 var body = path switch
                 {
+                    "/3/movie/550" when request.RequestUri.Query.Contains("language=en-US", StringComparison.Ordinal) =>
+                        """{"overview":"English overview"}""",
                     "/3/movie/550" => """
                         {"id":550,"original_title":"Test Movie","title":"テスト映画","credits":{
                           "cast":[{"id":10,"character":"Lead"},{"id":20},{"id":30}],
                           "crew":[{"id":10,"job":"Director"}]
-                        }}
+                        },"images":{"posters":[{"file_path":"/poster.jpg"}]},"external_ids":{"imdb_id":"tt0137523"}}
                         """,
                     "/3/person/20" => """{"id":20,"name":"旧データの人物"}""",
                     "/3/person/30" => """{"id":30,"name":"新規人物"}""",
@@ -141,9 +145,23 @@ public class MovieRegistrationOrchestratorTests
         _mockApiClient.Setup(client => client.CreatePersonsAsync(It.IsAny<IEnumerable<PersonRegisterDto>>(), CancellationToken.None))
             .ReturnsAsync([new PersonDetailDto { Id = 300, Name = "新規人物" }]);
 
-        await orchestrator.RegisterAsync(TmdbMovieId, CancellationToken.None);
+        MovieCreateDto? saved = null;
+        _mockApiClient.Setup(client => client.CreateMovieAsync(It.IsAny<MovieCreateDto>(), CancellationToken.None))
+            .Callback<MovieCreateDto, CancellationToken>((movie, _) => saved = movie)
+            .ReturnsAsync(new MovieDetailDto { Id = 1 });
+        _mockApiClient.Setup(client => client.CreateBroadcastMovieAsync(It.IsAny<MovieCreateDto>(), CancellationToken.None))
+            .Callback<MovieCreateDto, CancellationToken>((movie, _) => saved = movie)
+            .ReturnsAsync(new MovieDetailDto { Id = 1 });
+        if (forBroadcast)
+        {
+            var result = await orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, CancellationToken.None);
+            Assert.True(result.IsSuccessful);
+            Assert.Equal(1, result.Value.MovieId);
+        }
+        else
+            await orchestrator.RegisterAsync(TmdbMovieId, CancellationToken.None);
 
-        Assert.Equal<string>(["/3/movie/550", "/3/person/20", "/3/person/30", "/3/person/30/translations"], paths.Order(StringComparer.Ordinal));
+        Assert.Equal<string>(["/3/movie/550", "/3/movie/550", "/3/person/20", "/3/person/30", "/3/person/30/translations"], paths.Order(StringComparer.Ordinal));
         _mockApiClient.Verify(client => client.GetPersonIdsByTmdbIdsAsync(
             It.Is<IEnumerable<string>>(ids => ids.SequenceEqual(new[] { "10", "20", "30" })), CancellationToken.None), Times.Once);
         _mockApiClient.Verify(client => client.FindPersonIdWithoutTmdbIdAsync(It.IsAny<string>(), CancellationToken.None), Times.Exactly(2));
@@ -151,9 +169,43 @@ public class MovieRegistrationOrchestratorTests
         _mockApiClient.Verify(client => client.CreatePersonsAsync(It.Is<IEnumerable<PersonRegisterDto>>(items =>
             items.Count() == 1 && items.Single().EnglishName == "New Person" &&
             items.Single().ExternalIds.Single().ExternalId == "30"), CancellationToken.None), Times.Once);
-        _mockApiClient.Verify(client => client.CreateMovieAsync(It.Is<MovieCreateDto>(movie =>
-            movie.Credits.Cast.Select(credit => credit.PersonId).SequenceEqual(new long[] { 100, 200, 300 }) &&
-            movie.Credits.Crew.Single().PersonId == 100), CancellationToken.None), Times.Once);
+        _mockApiClient.Verify(client => client.CreateMovieAsync(It.IsAny<MovieCreateDto>(), CancellationToken.None), forBroadcast ? Times.Never() : Times.Once());
+        _mockApiClient.Verify(client => client.CreateBroadcastMovieAsync(It.IsAny<MovieCreateDto>(), CancellationToken.None), forBroadcast ? Times.Once() : Times.Never());
+        Assert.NotNull(saved);
+        Assert.Equal([100L, 200L, 300L], saved.Credits.Cast.Select(credit => credit.PersonId));
+        Assert.Equal(100, Assert.Single(saved.Credits.Crew).PersonId);
+        Assert.Equal("https://image.tmdb.org/t/p/original/poster.jpg", Assert.Single(saved.Images).Path);
+        Assert.Equal("English overview", saved.Overview);
+        Assert.Contains(saved.ExternalIds, id => id.Provider == ExternalProvider.Imdb && id.ExternalId == "tt0137523");
+    }
+
+    /// <summary>放送予定経由で登録に失敗した理由を結果に保持する。</summary>
+    [Fact]
+    public async Task RegisterBroadcastMovieReturnsRegistrationFailure()
+    {
+        var ct = CancellationToken.None;
+        var failure = new HttpRequestException("TMDB に接続できません。");
+        _mockProvider.Setup(provider => provider.GetMovieAsync(TmdbMovieId.ExternalId, ct, TmdbMovieId.ContentType))
+            .ThrowsAsync(failure);
+
+        var result = await _orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, ct);
+
+        Assert.False(result.IsSuccessful);
+        Assert.Same(failure, result.Error);
+    }
+
+    /// <summary>呼び出し元が要求したキャンセルをジョブに伝播する。</summary>
+    [Fact]
+    public async Task RegisterBroadcastMoviePropagatesRequestedCancellation()
+    {
+        var ct = new CancellationToken(canceled: true);
+        _mockProvider.Setup(provider => provider.GetMovieAsync(TmdbMovieId.ExternalId, ct, TmdbMovieId.ContentType))
+            .ThrowsAsync(new OperationCanceledException(ct));
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => _orchestrator.RegisterBroadcastMovieAsync(TmdbMovieId, ct));
+
+        Assert.Equal(ct, error.CancellationToken);
     }
 
     #region Person bulk registration

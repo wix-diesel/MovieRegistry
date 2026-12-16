@@ -261,7 +261,8 @@ namespace MovieRegistry.Catalog.API.Application.Services
         /// </summary>
         public Task<Result<MovieDetailDto>> AddMovieAsync(MovieCreateDto dto) => AddMovieAsync(dto, null);
 
-        internal Task<Result<MovieDetailDto>> AddMovieAsync(MovieCreateDto dto, Func<Task>? validate)
+        internal Task<Result<MovieDetailDto>> AddMovieAsync(MovieCreateDto dto, Func<Task>? validate,
+            Func<MovieDetailDto, Task>? recordCreation = null)
         {
             if (dto.Runtime is < 0)
             {
@@ -289,7 +290,10 @@ namespace MovieRegistry.Catalog.API.Application.Services
                     dto.ProductionCompanyIds).ConfigureAwait(false);
 
                 var refreshed = await _movieRepository.GetMovieByIdAsync(added.Id).ConfigureAwait(false);
-                return (MapToMovieDetailDto(refreshed), []);
+                var detail = MapToMovieDetailDto(refreshed);
+                if (recordCreation is not null)
+                    await recordCreation(detail).ConfigureAwait(false);
+                return (detail, []);
             }, validate, enqueueWatchProviderFetch: true);
         }
 
@@ -298,7 +302,7 @@ namespace MovieRegistry.Catalog.API.Application.Services
         /// </summary>
         public Task<Result<MovieDetailDto>> UpdateMovieAsync(MovieUpdateDto dto) => UpdateMovieAsync(dto, null);
 
-        internal Task<Result<MovieDetailDto>> UpdateMovieAsync(MovieUpdateDto dto, Func<Task>? validate)
+        internal Task<Result<MovieDetailDto>> UpdateMovieAsync(MovieUpdateDto dto, Func<Task>? validate, bool fillMissing = false)
         {
             if (dto.Runtime is < 0)
             {
@@ -312,6 +316,9 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 {
                     throw new KeyNotFoundException($"Movie with ID {dto.Id} not found.");
                 }
+
+                if (fillMissing)
+                    PreserveRegisteredMetadata(dto, existing);
 
                 // ReleasedDate・Runtime が null の場合は既存の値を保持するため、マッピング前に保存しておく
                 var originalReleasedDate = existing.ReleasedDate;
@@ -364,8 +371,16 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 if (dto.ExternalIds.Count > 0)
                 {
                     var externalIdEntities = dto.ExternalIds
-                        .Select(e => new ExternalServiceId { Provider = e.Provider, ExternalId = e.ExternalId, Url = e.Url });
-                    await _movieRepository.SetMovieExternalIdsAsync(updated.Id, externalIdEntities).ConfigureAwait(false);
+                        .Select(e => new ExternalServiceId { MovieId = updated.Id, Provider = e.Provider, ExternalId = e.ExternalId, Url = e.Url });
+                    if (fillMissing)
+                    {
+                        _db.ExternalIds.AddRange(externalIdEntities);
+                        await _db.SaveChangesAsync().ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await _movieRepository.SetMovieExternalIdsAsync(updated.Id, externalIdEntities).ConfigureAwait(false);
+                    }
                 }
                 if (dto.Images.Count > 0)
                 {
@@ -383,6 +398,24 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 var refreshed = await _movieRepository.GetMovieByIdAsync(updated.Id).ConfigureAwait(false);
                 return (MapToMovieDetailDto(refreshed), preUpdateExternalIds);
             }, validate);
+        }
+
+        private static void PreserveRegisteredMetadata(MovieUpdateDto dto, Movie movie)
+        {
+            if (!string.IsNullOrWhiteSpace(movie.Title)) dto.Title = movie.Title;
+            if (!string.IsNullOrWhiteSpace(movie.OriginalTitle)) dto.OriginalTitle = movie.OriginalTitle;
+            if (!string.IsNullOrWhiteSpace(movie.Overview)) dto.Overview = movie.Overview;
+            if (movie.ReleasedDate != default) dto.ReleasedDate = movie.ReleasedDate;
+            if (movie.Runtime.HasValue) dto.Runtime = movie.Runtime;
+            if (movie.Countries.Count > 0) dto.Countries = movie.Countries;
+            if (movie.Languages.Count > 0) dto.Languages = movie.Languages;
+            if (movie.Genres.Count > 0) dto.GenreIds = movie.Genres.Select(item => (long)item.Id).ToList();
+            if (movie.Series.Count > 0) dto.SeriesIds = movie.Series.Select(item => item.Id).ToList();
+            if (movie.ProductionCompanies.Count > 0) dto.ProductionCompanyIds = movie.ProductionCompanies.Select(item => item.Id).ToList();
+            dto.TagIds = movie.Tags.Select(item => item.Id).ToList();
+            if (movie.Credits.Count > 0) dto.Credits = new();
+            if (movie.Images.Count > 0) dto.Images.Clear();
+            dto.ExternalIds.RemoveAll(id => movie.ExternalIds.Any(existing => existing.Provider == id.Provider));
         }
 
         private async Task<Result<MovieDetailDto>> SaveMovieAsync(

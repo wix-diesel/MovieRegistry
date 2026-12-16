@@ -17,6 +17,7 @@ using RegisterMovie = MovieRegister.MovieRegisterApi.Dto.MovieCreateDto;
 using UpdateMovie = MovieRegister.MovieRegisterApi.Dto.MovieUpdateRequestDto;
 using RegisterPerson = MovieRegister.MovieRegisterApi.Dto.PersonRegisterDto;
 using RegisterExternalId = MovieRegister.MovieRegisterApi.Dto.ExternalServiceIdRegisterDto;
+using RegisterImage = MovieRegister.MovieRegisterApi.Dto.RegisterImageDto;
 
 namespace MovieCollector.Tests.Integration;
 
@@ -76,6 +77,27 @@ public sealed partial class InternalCatalogTests
         Assert.Equal("updated-client-movie", updated.Title);
         Assert.Equal(95, updated.Runtime);
 
+        var filled = await client.FillMissingMovieAsync(movie.Id, new UpdateMovie
+        {
+            Title = "別の邦題", Runtime = 100, Overview = "新しいあらすじ",
+            ExternalIds = [new RegisterExternalId { Provider = ExternalProvider.Tmdb, ExternalId = "576" },
+                new RegisterExternalId { Provider = ExternalProvider.Imdb, ExternalId = "tt1111111" }],
+            Images = [new RegisterImage { Path = "https://image.tmdb.org/t/p/original/test.jpg", Description = "poster" }]
+        }, Ct);
+        Assert.Equal("updated-client-movie", filled.Title);
+        Assert.Equal(95, filled.Runtime);
+        Assert.Equal("新しいあらすじ", filled.Overview);
+        Assert.Contains(filled.ExternalIds, id => id.Provider == ExternalProvider.Tmdb && id.ExternalId == "575");
+        Assert.Contains(filled.ExternalIds, id => id.Provider == ExternalProvider.Imdb && id.ExternalId == "tt1111111");
+        Assert.Single(filled.Images);
+        var repeated = await client.FillMissingMovieAsync(movie.Id, new UpdateMovie
+        {
+            Title = "別の邦題", Overview = "上書きしないあらすじ",
+            Images = [new RegisterImage { Path = "https://image.tmdb.org/t/p/original/other.jpg" }]
+        }, Ct);
+        Assert.Equal("新しいあらすじ", repeated.Overview);
+        Assert.Equal(Assert.Single(filled.Images).Id, Assert.Single(repeated.Images).Id);
+
         byte[] image = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5l8AAAAASUVORK5CYII=");
         await client.UploadMovieImageAsync(movie.Id, image, "movie.png", "image/png", Ct);
         await client.UploadPersonImageAsync(person.Id, image, "person.png", "image/png", Ct);
@@ -85,7 +107,7 @@ public sealed partial class InternalCatalogTests
             person.Id, It.IsAny<Image>(), It.IsAny<CancellationToken>()), Times.Once);
         using var scope = host.Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
-        Assert.Equal(2, await db.Images.CountAsync(Ct));
+        Assert.Equal(3, await db.Images.CountAsync(Ct));
         Assert.Equal("updated-client-movie", (await db.Movies.SingleAsync(Ct)).Title);
         provider.Verify(value => value.GetAccessTokenAsync(It.IsAny<CancellationToken>()), Times.AtLeast(21));
     }

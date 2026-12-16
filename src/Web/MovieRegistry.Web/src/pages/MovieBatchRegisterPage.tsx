@@ -170,7 +170,7 @@ export function MovieBatchRegisterPage() {
     try {
       if (uploadFile) {
         if (isJsonFile(uploadFile)) {
-          await createTaskFromJson(uploadFile, duplicateMode)
+          await createTaskFromJson(uploadFile, duplicateMode === 'FillMissing' ? 'Skip' : duplicateMode)
         } else {
           await createTaskFromCsv(uploadFile, duplicateMode, contentType)
         }
@@ -260,11 +260,19 @@ export function MovieBatchRegisterPage() {
                 <input type="radio" name="duplicateMode" checked={duplicateMode === 'Update'} onChange={() => setDuplicateMode('Update')} />
                 更新
               </label>
+              {!isJsonUpload ? (
+                <label>
+                  <input type="radio" name="duplicateMode" checked={duplicateMode === 'FillMissing'} onChange={() => setDuplicateMode('FillMissing')} />
+                  不足項目を補完
+                </label>
+              ) : null}
             </div>
             <p className="settings-help">
-              {duplicateMode === 'Skip'
-                ? '登録済みの作品はスキップします。'
-                : '登録済みの作品は、空でない新しい値で更新します。'}
+              {duplicateMode === 'Update'
+                ? '登録済みの作品は、空でない新しい値で更新します。'
+                : duplicateMode === 'FillMissing' && !isJsonUpload
+                  ? 'TMDB ID が一致する登録済みの作品に、不足している情報を追加します。'
+                  : '登録済みの作品はスキップします。'}
             </p>
           </fieldset>
 

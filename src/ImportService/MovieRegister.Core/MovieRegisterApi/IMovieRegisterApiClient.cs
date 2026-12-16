@@ -59,6 +59,9 @@ public interface IMovieRegisterApiClient
 	/// </summary>
 	Task<MovieDetailDto> CreateMovieAsync(MovieCreateDto dto, CancellationToken cancellationToken);
 
+	/// <summary>放送予定のタスクに作成結果を記録し、映画を登録する。</summary>
+	Task<MovieDetailDto> CreateBroadcastMovieAsync(MovieCreateDto dto, CancellationToken cancellationToken);
+
 	/// <summary>
 	/// 映画データをアップデートする。画像データは更新しない。
 	/// </summary>
@@ -66,6 +69,9 @@ public interface IMovieRegisterApiClient
 	/// <param name="dto">アップデート内容。</param>
 	/// <param name="cancellationToken">キャンセル トークン。</param>
 	Task<MovieDetailDto> UpdateMovieAsync(long id, MovieUpdateRequestDto dto, CancellationToken cancellationToken);
+
+	/// <summary>既存映画の未登録項目を補完する。</summary>
+	Task<MovieDetailDto> FillMissingMovieAsync(long id, MovieUpdateRequestDto dto, CancellationToken cancellationToken);
 
 	/// <summary>
 	/// 外部プロバイダー ID で映画を検索する。見つからない場合は null を返す。

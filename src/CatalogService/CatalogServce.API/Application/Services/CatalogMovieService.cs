@@ -13,7 +13,10 @@ namespace MovieRegistry.Catalog.API.Application.Services;
 public sealed class CatalogMovieService(MovieDbContext db, MovieService movies)
 {
     /// <summary>外部 ID を再送時の重複判定キーとして共有映画を登録・更新する。</summary>
-    public Task<Result<MovieDetailDto>> SaveAsync(CatalogMovieWriteDto value, long? id = null)
+    public Task<Result<MovieDetailDto>> SaveAsync(CatalogMovieWriteDto value, long? id = null) => SaveAsync(value, id, null);
+
+    internal Task<Result<MovieDetailDto>> SaveAsync(CatalogMovieWriteDto value, long? id, Func<MovieDetailDto, Task>? recordCreation,
+        bool fillMissing = false)
     {
         if (!Valid(value, id))
             return Task.FromResult(Result.FromException<MovieDetailDto>(new ArgumentException("映画入力が無効です。")));
@@ -29,7 +32,7 @@ public sealed class CatalogMovieService(MovieDbContext db, MovieService movies)
                 Runtime = value.Runtime, Overview = value.Overview, GenreIds = value.GenreIds.Select(item => (long)item).ToList(),
                 SeriesIds = value.SeriesIds, TagIds = value.TagIds, ProductionCompanyIds = value.ProductionCompanyIds,
                 Credits = credits, Images = images, ExternalIds = value.ExternalIds.Cast<ExternalServiceIdUpdateDTO>().ToList()
-            }, ValidateAsync)
+            }, ValidateAsync, fillMissing)
             : movies.AddMovieAsync(new MovieCreateDto
             {
                 Title = value.Title, OriginalTitle = value.OriginalTitle, Countries = value.Countries, Languages = value.Languages,
@@ -37,7 +40,7 @@ public sealed class CatalogMovieService(MovieDbContext db, MovieService movies)
                 GenreIds = value.GenreIds, SeriesIds = value.SeriesIds, TagIds = value.TagIds,
                 ProductionCompanyIds = value.ProductionCompanyIds, Credits = credits, Images = images,
                 ExternalIds = value.ExternalIds.Select(item => new ExternalServiceIdRegisterDTO { Provider = item.Provider, ExternalId = item.ExternalId, Url = item.Url }).ToList()
-            }, ValidateAsync);
+            }, ValidateAsync, recordCreation);
     }
 
     private async Task ValidateRelationsAsync(CatalogMovieWriteDto value, long? id)
