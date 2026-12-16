@@ -26,6 +26,11 @@ internal sealed class BroadcastInput
             Errors.Add(new(line, field, issue));
             return;
         }
+        item.Band = item.Band.Trim().ToUpperInvariant();
+        item.ChannelName = item.ChannelName.Trim();
+        item.ChannelNumber = item.ChannelNumber?.Trim();
+        item.Quality = item.Quality?.Trim();
+        item.ProgramUrl = item.ProgramUrl?.Trim();
         item.StartsAt = item.StartsAt.ToUniversalTime();
         item.EndsAt = item.EndsAt.ToUniversalTime();
         Items.Add(item);

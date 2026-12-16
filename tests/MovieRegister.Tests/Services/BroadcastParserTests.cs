@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using MovieRegistry.Import.API.Application.Parsers;
 
 namespace MovieRegister.Tests.Services;
@@ -21,6 +22,25 @@ public class BroadcastParserTests
         Assert.Equal("映画,作品", item.Title);
         Assert.Equal(0, item.StartsAt.Hour);
         Assert.Equal(2, item.EndsAt.Hour);
+    }
+
+    /// <summary>前後の空白と放送種別の表記を正規化し、登録先のモデル検証を通す。</summary>
+    [Theory]
+    [InlineData("padded-schedule.json")]
+    [InlineData("padded-schedule.csv")]
+    public void NormalizesScheduleBeforeRegistration(string fileName)
+    {
+        IBroadcastImportParser parser = fileName.EndsWith(".json", StringComparison.Ordinal)
+            ? new BroadcastJsonParser() : new BroadcastCsvParser();
+        var result = parser.Parse(Read(fileName));
+        Assert.Empty(result.Errors);
+        var item = Assert.Single(result.Items);
+        Validator.ValidateObject(item, new ValidationContext(item), validateAllProperties: true);
+        Assert.Equal("CS", item.Band);
+        Assert.Equal("映画局", item.ChannelName);
+        Assert.Equal("100ch", item.ChannelNumber);
+        Assert.Equal("HD", item.Quality);
+        Assert.Equal("https://example.com/movie", item.ProgramUrl);
     }
 
     /// <summary>件数上限を検証する。</summary>

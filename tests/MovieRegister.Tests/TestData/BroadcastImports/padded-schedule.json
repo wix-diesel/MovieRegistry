@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "tmdbId": 550,
+      "band": " cs ",
+      "channelName": " 映画局 ",
+      "channelNumber": " 100ch ",
+      "quality": " HD ",
+      "programUrl": " https://example.com/movie ",
+      "startsAt": "2026-12-01T09:00:00+09:00",
+      "endsAt": "2026-12-01T10:00:00+09:00"
+    }
+  ]
+}

@@ -82,7 +82,7 @@ internal sealed class BroadcastCsvParser : IBroadcastImportParser
                 var item = new BroadcastImportItem
                 {
                     MovieId = Id("movieId"), TmdbId = Id("tmdbId"), Title = Get("title"),
-                    ProductionYear = (int?)Id("productionYear"), Band = Get("band")?.ToUpperInvariant() ?? (number != null ? "BS" : ""),
+                    ProductionYear = (int?)Id("productionYear"), Band = Get("band") ?? (number != null ? "BS" : ""),
                     ChannelName = channel, ChannelNumber = Get("channelNumber") ?? number,
                     StartsAt = Date("startsAt"), EndsAt = Date("endsAt"), Audio = Get("audio") ?? "Unknown",
                     IsFree = free is "true" or "false" ? free == "true" : null,
