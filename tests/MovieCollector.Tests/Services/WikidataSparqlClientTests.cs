@@ -2,9 +2,12 @@ using System.Net;
 using System.Text;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using MovieRegistry.Catalog.API.Application.DTOs;
+using MovieRegistry.Catalog.API.Application.Interfaces;
 using MovieRegistry.Catalog.API.Application.Options;
 using MovieRegistry.Catalog.API.Infrastructures.Wikidata;
 using MovieCollector.Shared.Enums;
@@ -212,5 +215,28 @@ public class WikidataSparqlClientTests
             TestContext.Current.CancellationToken);
 
         results.Should().BeNull();
+    }
+
+    /// <summary>HTTP 429 の再試行回数には Wikidata クライアントの設定だけを適用する。</summary>
+    [Fact]
+    public async Task LookupAsyncUsesConfiguredRetryLimitForRateLimiting()
+    {
+        var handler = new StubHandler(HttpStatusCode.TooManyRequests, string.Empty);
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration["WikidataLink:MaxRetryCount"] = "0";
+        builder.Services.ConfigureHttpClientDefaults(client => client.AddStandardResilienceHandler(options =>
+        {
+            options.Retry.Delay = TimeSpan.Zero;
+            options.Retry.UseJitter = false;
+        }));
+        MovieRegistry.Catalog.API.Program.RegisterSyncServices(builder);
+        builder.Services.AddHttpClient(nameof(IWikidataSparqlClient)).ConfigurePrimaryHttpMessageHandler(() => handler);
+        using var host = builder.Build();
+
+        var client = host.Services.GetRequiredService<IWikidataSparqlClient>();
+        var result = await client.LookupAsync(WikidataTargetKind.Movie, ["tt0111161"], TestContext.Current.CancellationToken);
+
+        result.Should().BeNull();
+        handler.RequestCount.Should().Be(1);
     }
 }
