@@ -98,6 +98,16 @@ Azurite を別のコンテナで起動する場合は、`BlobStorage__Connection
 
 ## 起動と確認
 
+`src/dockerbuild_firebase.ps1` を使う場合は、環境ディレクトリの `compose.env` に `PROJECT_NAME` と必要なポート番号（`COLLECTOR_PORT`、`REGISTER_PORT`、`USERMANAGER_PORT`、`UI_PORT`、`REDIS_PORT`）を指定し、`ui.env` に `VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_API_KEY`、`VITE_FIREBASE_APP_ID`、`VITE_FIREBASE_AUTH_DOMAIN` を指定する。各 API の env ファイルと `firebase-admin.json` も同じディレクトリに置く。
+
+```powershell
+./src/dockerbuild_firebase.ps1
+./src/dockerbuild_firebase.ps1 -EnvironmentDirectory ./.env/secondary -Action Validate
+```
+
+`-Action Validate` は起動せずに Compose の構成を検証し、`-Action Down` は対象プロジェクトを停止する。`-WithoutImport` はインポート連携を無効にする。環境を同時に起動する場合は、プロジェクト名、ポート、API の接続先を環境ごとに分ける。
+
+手動で操作する場合は、
 リポジトリ直下から次を実行する。
 
 ```sh
