@@ -7,7 +7,9 @@ import { MovieBroadcastManagementPage } from '../../src/pages/MovieBroadcastMana
 import * as tasks from '../../src/services/importTaskService'
 import * as broadcasts from '../../src/services/movieBroadcastService'
 import { getMovieCoreDetail } from '../../src/services/movieService'
-import { BROADCAST_IMPORT_EXAMPLE } from '../../src/utils/broadcastImportExamples'
+import schedulesJson from '../fixtures/broadcasts/schedules.json?raw'
+import schedulesCsv from '../fixtures/broadcasts/schedules.csv?raw'
+import truncatedJson from '../fixtures/broadcasts/truncated.json?raw'
 import type { MovieBroadcast } from '../../src/models/movieBroadcast'
 
 vi.mock('../../src/auth/AuthProvider', () => ({ useAuth: () => ({ logout: vi.fn(), accountName: 'Writer', roles: ['Writer'] }) }))
@@ -95,13 +97,11 @@ describe('BS・CS放送管理', () => {
 
   it('既定で未登録映画をスキップする方針を送り、受付後に履歴を開く', async () => {
     const user = userEvent.setup()
-    const schedule = { band: 'CS', channelName: '映画局', startsAt: '2026-12-01T21:00:00+09:00', endsAt: '2026-12-01T23:00:00+09:00' }
-    const json = JSON.stringify({ items: [{ ...schedule, tmdbId: 550 }, { ...schedule, movieId: 7 }] })
     show()
     await user.click(screen.getByRole('button', { name: 'JSON・CSV一括登録' }))
     expect(screen.getByRole('radio', { name: '放送予定をスキップ' })).toBeChecked()
     expect(screen.getByRole('radio', { name: '入力した作品情報で登録' })).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('JSON・CSVを貼り付け'), { target: { value: json } })
+    fireEvent.change(screen.getByLabelText('JSON・CSVを貼り付け'), { target: { value: schedulesJson } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     expect(tasks.createBroadcastImport).not.toHaveBeenCalled()
     expect(await screen.findByRole('cell', { name: 'TMDB 550' })).toBeInTheDocument()
@@ -110,7 +110,7 @@ describe('BS・CS放送管理', () => {
     expect(await screen.findByRole('heading', { name: '一括登録履歴' })).toBeInTheDocument()
     expect(screen.getByText(/登録ジョブを受け付けました/)).toBeInTheDocument()
     expect(tasks.createBroadcastImport).toHaveBeenCalledWith({
-      file: expect.objectContaining({ name: 'paste.txt', size: new Blob([json]).size }),
+      file: expect.objectContaining({ name: 'paste.txt', size: new Blob([schedulesJson]).size }),
       registerMissingMovies: false, registerWithoutTmdb: false,
     })
   })
@@ -120,33 +120,33 @@ describe('BS・CS放送管理', () => {
     show()
     await user.click(screen.getByRole('button', { name: 'JSON・CSV一括登録' }))
     const input = screen.getByLabelText('JSON・CSVを貼り付け')
-    fireEvent.change(input, { target: { value: BROADCAST_IMPORT_EXAMPLE } })
+    fireEvent.change(input, { target: { value: schedulesJson } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     await screen.findByRole('button', { name: '登録を開始' })
     await user.click(screen.getByRole('radio', { name: '映画も新規登録する' }))
     await user.click(screen.getByRole('radio', { name: '入力した作品情報で登録' }))
     expect(screen.queryByRole('button', { name: '登録を開始' })).not.toBeInTheDocument()
     vi.mocked(tasks.previewBroadcastImport).mockRejectedValueOnce(new Error('JSONの構文が不正です。'))
-    fireEvent.change(input, { target: { value: '{' } })
+    fireEvent.change(input, { target: { value: truncatedJson } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('構文')
-    fireEvent.change(input, { target: { value: BROADCAST_IMPORT_EXAMPLE } })
+    fireEvent.change(input, { target: { value: schedulesJson } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     vi.mocked(tasks.createBroadcastImport).mockRejectedValueOnce(new Error('登録サービスを利用できません'))
     await user.click(await screen.findByRole('button', { name: '登録を開始' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('登録サービスを利用できません')
     expect(tasks.createBroadcastImport).toHaveBeenCalledWith(expect.objectContaining({ registerMissingMovies: true, registerWithoutTmdb: true }))
-    expect(input).toHaveValue(BROADCAST_IMPORT_EXAMPLE)
+    expect(input).toHaveValue(schedulesJson)
   })
 
   it('アップロードしたファイル名を履歴の入力元に送信する', async () => {
     const user = userEvent.setup()
     show()
     await user.click(screen.getByRole('button', { name: 'JSON・CSV一括登録' }))
-    const file = new File([BROADCAST_IMPORT_EXAMPLE], 'broadcasts.json', { type: 'application/json' })
-    Object.defineProperty(file, 'text', { value: async () => BROADCAST_IMPORT_EXAMPLE })
+    const file = new File([schedulesJson], 'broadcasts.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', { value: async () => schedulesJson })
     await user.upload(screen.getByLabelText('JSON・CSVファイル（1MB以下）'), file)
-    await waitFor(() => expect(screen.getByLabelText('JSON・CSVを貼り付け')).toHaveValue(BROADCAST_IMPORT_EXAMPLE))
+    await waitFor(() => expect(screen.getByLabelText('JSON・CSVを貼り付け')).toHaveValue(schedulesJson))
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     await user.click(await screen.findByRole('button', { name: '登録を開始' }))
     expect(tasks.createBroadcastImport).toHaveBeenCalledWith(expect.objectContaining({ file }))
@@ -157,10 +157,8 @@ it('previewsAndSubmitsCsv', async () => {
   const user = userEvent.setup()
   show()
   await user.click(screen.getByRole('button', { name: 'JSON・CSV一括登録' }))
-  const csv = ['tmdbId,band,channelName,startsAt,endsAt', ...Array.from({ length: 2 },
-    (_, i) => `${i + 1},BS,映画局,2026-12-01 12:00,2026-12-01 14:00`)].join('\n')
-  const file = new File([csv], 'schedule.csv', { type: 'text/csv' })
-  Object.defineProperty(file, 'text', { value: async () => csv })
+  const file = new File([schedulesCsv], 'schedule.csv', { type: 'text/csv' })
+  Object.defineProperty(file, 'text', { value: async () => schedulesCsv })
   await user.upload(screen.getByLabelText('JSON・CSVファイル（1MB以下）'), file)
   await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
   const request = vi.mocked(tasks.previewBroadcastImport).mock.calls[0][0]

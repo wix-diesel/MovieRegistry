@@ -53,19 +53,21 @@ public sealed class RegisterAuthorizationHttpTests
     {
         await using var app = new RegisterFactory();
         using var client = await app.OpenAsync(app.Token(OwnerId, role));
-        const string json = """{"items":[{"tmdbId":550,"band":"BS","channelName":"局","startsAt":"2026-12-01T09:00:00+09:00","endsAt":"2026-12-01T10:00:00+09:00"}]}""";
-        var content = name switch
+        var fileName = name switch
         {
-            "large.csv" => new string('a', 1024 * 1024 + 1),
-            "invalid.csv" => "tmdbId,band,channelName,startsAt,endsAt\nabc,BS,局,2026-01-01 11:00,2026-01-01 12:00",
-            "broadcast.csv" => "\uFEFF作品名,tmdbId,TMDB,チャンネル,開始日時（日本時間）,終了日時（日本時間）,備考\r\n映画,550,,WOWOWライブ,2026-12-01 09:00,2026-12-01 10:00,",
-            _ => json
+            "paste.txt" or "json" => "broadcast.json",
+            "large.csv" => "broadcast.csv",
+            _ => name
         };
+        var path = Path.Combine(AppContext.BaseDirectory, "TestData", "BroadcastImports", fileName);
+        var content = await File.ReadAllBytesAsync(path);
+        if (name == "large.csv") Array.Resize(ref content, 1024 * 1024 + 1);
+
         foreach (var suffix in new[] { "/preview", "" })
         {
             using HttpContent body = name == "json"
-                ? new StringContent(content, System.Text.Encoding.UTF8, "application/json")
-                : new MultipartFormDataContent { { new StringContent(content), "file", name } };
+                ? new ByteArrayContent(content) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } }
+                : new MultipartFormDataContent { { new ByteArrayContent(content), "file", name } };
             using var response = await client.PostAsync("/api/v1/broadcast-imports" + suffix, body);
             Assert.Equal(expected == HttpStatusCode.Accepted && suffix != "" ? HttpStatusCode.OK : expected, response.StatusCode);
             if (name == "invalid.csv") Assert.Contains("tmdbId", await response.Content.ReadAsStringAsync());
