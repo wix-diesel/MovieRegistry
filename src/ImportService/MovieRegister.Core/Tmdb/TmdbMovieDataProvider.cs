@@ -56,6 +56,7 @@ public sealed class TmdbMovieDataProvider : IExternalMovieDataProvider
 	internal async Task<MovieMetadata> GetMovieMetadataAsync(string externalMovieId, CancellationToken cancellationToken, ExternalContentType contentType)
 	{
 		var movieResponse = await _client.GetMovieAsync(externalMovieId, cancellationToken, contentType);
+		movieResponse.Overview = await _client.GetMovieOverviewAsync(externalMovieId, contentType, movieResponse.Overview, cancellationToken);
 		var maxPeople = Math.Max(1, _options.Value.MaxPeople);
 		var credits = movieResponse.Credits;
 		var selectedCast = SelectCast(credits?.Cast, maxPeople);

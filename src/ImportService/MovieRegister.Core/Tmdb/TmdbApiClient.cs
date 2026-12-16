@@ -57,6 +57,28 @@ public sealed class TmdbApiClient
 		}
 	}
 
+	/// <summary>日本語のあらすじを優先し、空の場合は英語を取得する。</summary>
+	internal async Task<string> GetMovieOverviewAsync(string contentId, ExternalContentType contentType,
+		string? localizedOverview, CancellationToken cancellationToken)
+	{
+		var language = _options.Value.Language;
+		var endpoint = contentType == ExternalContentType.Tv ? "tv" : "movie";
+		async Task<string?> FetchOverviewAsync(string preferredLanguage) =>
+			(await SendAsync<TmdbOverview>($"{endpoint}/{contentId}",
+				new Dictionary<string, string?> { ["language"] = preferredLanguage }, cancellationToken)).Overview;
+
+		var japanese = IsLanguage(language, "ja") ? localizedOverview : await FetchOverviewAsync("ja-JP");
+		if (!string.IsNullOrWhiteSpace(japanese)) return japanese;
+		var english = IsLanguage(language, "en") ? localizedOverview : await FetchOverviewAsync("en-US");
+		return string.IsNullOrWhiteSpace(english) ? string.Empty : english;
+	}
+
+	private static bool IsLanguage(string? language, string code) =>
+		string.Equals(language, code, StringComparison.OrdinalIgnoreCase) ||
+		language?.StartsWith(code + "-", StringComparison.OrdinalIgnoreCase) == true;
+
+	private sealed record TmdbOverview(string? Overview);
+
 	/// <summary>
 	/// 人物の詳細を取得する。
 	/// </summary>

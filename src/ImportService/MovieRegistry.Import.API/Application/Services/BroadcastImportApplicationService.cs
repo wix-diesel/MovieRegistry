@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -6,6 +7,7 @@ using DotNext;
 using MovieCollector.Shared.Authorization;
 using MovieCollector.Shared.DTOs;
 using MovieCollector.Shared.Enums;
+using MovieRegister.Services;
 using MovieRegister.Tmdb;
 using MovieRegistry.Import.API.Application.DTOs;
 using MovieRegistry.Import.API.Domain.Entities;
@@ -15,7 +17,8 @@ namespace MovieRegistry.Import.API.Application.Services;
 
 /// <summary>放送予定の受付と映画照合を行う。</summary>
 public sealed class BroadcastImportApplicationService(IImportTaskRepository repository, IMovieImportQueue queue,
-    IHttpClientFactory httpClients, TmdbApiClient tmdb, ILogger<BroadcastImportApplicationService> logger)
+    IHttpClientFactory httpClients, TmdbApiClient tmdb, IMovieRegistrationOrchestrator registration,
+    ILogger<BroadcastImportApplicationService> logger)
 {
     internal const int MaxRequestBytes = 2 * 1024 * 1024;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -31,7 +34,7 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
         try
         {
             using var client = httpClients.CreateClient("Catalog");
-            var plan = await BuildPlanAsync(request, client, ct);
+            var plan = await BuildPlanAsync(request, client, preview: true, ct);
             var uniqueMovies = new HashSet<object>();
             var schedules = new HashSet<(object Identity, string Band, string Channel, DateTime Start)>();
             var movies = new List<ImportItemResultDto>();
@@ -91,7 +94,7 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
     internal async Task<BroadcastImportOutcome> ExecuteAsync(BroadcastImportRequest request, ImportTaskContext context, CancellationToken ct)
     {
         using var client = httpClients.CreateClient("Catalog");
-        var plan = await BuildPlanAsync(request, client, ct);
+        var plan = await BuildPlanAsync(request, client, preview: false, ct);
         async Task<BroadcastImportOutcome> ApplyAsync()
         {
             using var message = new HttpRequestMessage(HttpMethod.Post, CatalogPath) { Content = JsonContent.Create(plan, options: JsonOptions) };
@@ -122,21 +125,22 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
         return null;
     }
 
-    private async Task<BroadcastImportPlanRow[]> BuildPlanAsync(BroadcastImportRequest request, HttpClient client, CancellationToken ct)
+    private async Task<BroadcastImportPlanRow[]> BuildPlanAsync(BroadcastImportRequest request, HttpClient client, bool preview, CancellationToken ct)
     {
         var groups = request.Items.Select((item, index) => (item, index))
             .GroupBy(row => (row.item.MovieId, row.item.TmdbId, Title: row.item.Title?.Trim(), row.item.ProductionYear));
         var plan = new BroadcastImportPlanRow[request.Items.Count];
 
-        await Parallel.ForEachAsync(groups, new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct }, async (group, token) =>
+        // 映画登録時は人物やジャンルを同じバッチ内で再利用できるよう、一作品ずつ処理する。
+        await Parallel.ForEachAsync(groups, new ParallelOptions { MaxDegreeOfParallelism = preview ? 6 : 1, CancellationToken = ct }, async (group, token) =>
         {
-            var resolution = await ResolveAsync(group.First().item, request, client, token);
+            var resolution = await ResolveAsync(group.First().item, request, client, preview, token);
             foreach (var (item, index) in group) plan[index] = resolution with { Input = item };
         });
         return plan;
     }
 
-    private async Task<BroadcastImportPlanRow> ResolveAsync(BroadcastImportItem input, BroadcastImportRequest request, HttpClient client, CancellationToken ct)
+    private async Task<BroadcastImportPlanRow> ResolveAsync(BroadcastImportItem input, BroadcastImportRequest request, HttpClient client, bool preview, CancellationToken ct)
     {
         var title = input.Title?.Trim();
         var match = await LookupAsync(client, input.MovieId, input.TmdbId, title, input.ProductionYear, ct);
@@ -172,6 +176,15 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
             }
             try
             {
+                if (!preview)
+                {
+                    var registered = await registration.RegisterBroadcastMovieAsync(
+                        new(ExternalProvider.Tmdb, tmdbId.Value.ToString(CultureInfo.InvariantCulture)), ct);
+                    return registered.MovieId is { } id
+                        ? new(input, new(id, registered.Title), null)
+                        : new(input, null, null, "MovieRegistryに映画が見つかりません。");
+                }
+
                 var movie = await tmdb.GetMovieAsync(tmdbId.Value.ToString(CultureInfo.InvariantCulture), ct);
                 if (movie.Id != tmdbId || string.IsNullOrWhiteSpace(movie.Title))
                     return new(input, null, null, "TMDBから有効な作品情報を取得できませんでした。", true);
@@ -180,10 +193,16 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
                         ? released : null, movie.Runtime, movie.Overview, null, tmdbId));
             }
             catch (TmdbTitleNotFoundException) { }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (HttpRequestException ex) when (!preview && ex.StatusCode == HttpStatusCode.Conflict)
             {
-                logger.LogWarning(ex, "TMDB の映画情報を取得できませんでした。");
-                return new(input, null, null, "TMDBへの照会に失敗しました。", true);
+                match = await LookupAsync(client, null, tmdbId, null, null, ct);
+                return match.MovieId.HasValue ? new(input, match, null)
+                    : new(input, null, null, "映画の登録が競合しました。", true);
+            }
+            catch (Exception ex) when (ex is not ImportAuthorizationException && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+            {
+                logger.LogWarning(ex, "放送予定の TMDB 映画の処理に失敗しました。TMDB ID: {TmdbId}", tmdbId);
+                return new(input, null, null, preview ? "TMDBへの照会に失敗しました。" : "TMDB映画の登録に失敗しました。", true);
             }
         }
 

@@ -225,6 +225,40 @@ public sealed partial class InternalCatalogTests
         Assert.Equal(revoked, await HasStoredImportPayloadAsync(register, taskId));
     }
 
+    /// <summary>放送予定ジョブで新規映画の画像、人物、あらすじ、外部 ID を通常の登録経路から保存する。</summary>
+    [Fact]
+    public async Task BroadcastJobRegistersCompleteTmdbMovie()
+    {
+        using var fixture = new HumanImportFixture(this);
+        using var register = fixture.Register();
+        using var client = Open(register);
+        await InitializeAsync(register);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/broadcast-imports")
+        {
+            Content = JsonContent.Create(new
+            {
+                registerMissingMovies = true,
+                items = new[] { new { tmdbId = 550, band = "BS", channelName = "テスト局",
+                    startsAt = "2030-12-02T21:00:00+09:00", endsAt = "2030-12-02T23:00:00+09:00" } }
+            })
+        };
+        request.Headers.Authorization = new("Bearer", Token(firebase: true, firebaseRole: "Writer"));
+        using var receipt = await client.SendAsync(request, Ct);
+        Assert.Equal(HttpStatusCode.Accepted, receipt.StatusCode);
+        var taskId = (await receipt.Content.ReadFromJsonAsync<AcceptedImport>(Ct))!.TaskId;
+        var task = await RunWorkerAsync(register, taskId);
+
+        Assert.Equal(ImportTaskStatus.Completed, task.Status);
+        Assert.Equal(1, task.SuccessCount);
+        Assert.Equal(1, task.BroadcastMovieCount);
+        Assert.Equal(1, await fixture.BroadcastCountAsync());
+        var movie = await fixture.GetRegisteredMovieAsync();
+        Assert.Equal("English overview", movie.Overview);
+        Assert.Equal("https://image.tmdb.org/t/p/original/poster.jpg", Assert.Single(movie.Images).Path);
+        Assert.Equal("出演者", Assert.Single(movie.Credits).Person?.Name);
+        Assert.Contains(movie.ExternalIds, id => id.Provider == ExternalProvider.Imdb && id.ExternalId == "tt0137523");
+    }
+
     private async Task<Guid> SubmitAsync(HttpClient client, int movieCount = 1)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/movies/import/json")
@@ -371,6 +405,14 @@ public sealed partial class InternalCatalogTests
             return await scope.ServiceProvider.GetRequiredService<MovieDbContext>().MovieBroadcastSchedules.CountAsync(Ct);
         }
 
+        internal async Task<Movie> GetRegisteredMovieAsync()
+        {
+            using var scope = _catalog.Factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
+            return await db.Movies.Include(movie => movie.Images).Include(movie => movie.ExternalIds)
+                .Include(movie => movie.Credits).ThenInclude(credit => credit.Person).AsSplitQuery().SingleAsync(Ct);
+        }
+
         internal async Task<(int Movies, int Genres)> CatalogCountsAsync()
         {
             using var scope = _catalog.Factory.Services.CreateScope();
@@ -484,8 +526,31 @@ public sealed partial class InternalCatalogTests
                     .ConfigurePrimaryHttpMessageHandler(() => new FirebaseKeysTransport(key));
                 services.Configure<JwtBearerOptions>(EntraM2MDefaults.AuthenticationScheme,
                     options => options.Backchannel = new HttpClient(new MetadataTransport(key)));
+                services.AddHttpClient<MovieRegister.Tmdb.TmdbApiClient>(client => client.BaseAddress = new Uri("https://tmdb.example.test/3/"))
+                    .ConfigurePrimaryHttpMessageHandler(() => new TmdbBroadcastTransport());
                 configure(services);
             });
+        }
+    }
+
+    private sealed class TmdbBroadcastTransport : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!;
+            var payload = path.AbsolutePath switch
+            {
+                "/3/movie/550" when path.Query.Contains("language=en-US", StringComparison.Ordinal) => """{"overview":"English overview"}""",
+                "/3/movie/550" => """
+                    {"id":550,"title":"テスト映画","original_title":"Test Movie","overview":"",
+                     "images":{"posters":[{"file_path":"/poster.jpg"}]},"credits":{"cast":[{"id":10,"character":"役名"}]},
+                     "external_ids":{"imdb_id":"tt0137523"}}
+                    """,
+                "/3/person/10" => """{"id":10,"name":"出演者"}""",
+                "/3/person/10/translations" => """{"translations":[]}""",
+                _ => throw new InvalidOperationException($"想定外の TMDB 経路です。{path.AbsolutePath}")
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(payload) });
         }
     }
 }

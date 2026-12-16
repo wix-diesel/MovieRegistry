@@ -150,6 +150,9 @@ namespace MovieRegistry.Import.API.Controllers
         [HttpPost("import/json")]
         public async Task<IActionResult> ImportJson([FromBody] IEnumerable<MovieImportDto> movies, CancellationToken cancellationToken, DuplicateHandlingMode duplicateMode = DuplicateHandlingMode.Skip)
         {
+            if (duplicateMode == DuplicateHandlingMode.FillMissing)
+                return BadRequest("不足項目の補完には TMDB ID を指定してください。");
+
             // バリデーション
             var movieList = movies?.ToList();
             if (!_importService.ValidateJsonMovies(movieList))
@@ -176,6 +179,9 @@ namespace MovieRegistry.Import.API.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> ImportJsonFile(IFormFile file, CancellationToken cancellationToken, DuplicateHandlingMode duplicateMode = DuplicateHandlingMode.Skip)
         {
+            if (duplicateMode == DuplicateHandlingMode.FillMissing)
+                return BadRequest("不足項目の補完には TMDB ID を指定してください。");
+
             if (file == null || file.Length == 0)
             {
                 return BadRequest("JSON ファイルが指定されていません。");

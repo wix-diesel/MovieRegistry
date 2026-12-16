@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MovieCollector.Shared.Authorization;
 using MovieRegistry.Catalog.API.Application.DTOs;
 using MovieRegistry.Catalog.API.Application.Interfaces;
 using MovieRegistry.Catalog.API.Application.Services;
@@ -10,7 +11,8 @@ namespace MovieRegistry.Catalog.API.Controllers.InternalCatalog;
 /// <param name="movies">既存映画サービス。</param>
 /// <param name="writer">内部の入力・保存境界。</param>
 [Route("internal/v1/catalog/movies")]
-public sealed class InternalCatalogMoviesController(IMovieService movies, CatalogMovieService writer) : InternalCatalogControllerBase
+/// <param name="broadcasts">放送予定タスクの作成結果を保存するサービス。</param>
+public sealed class InternalCatalogMoviesController(IMovieService movies, CatalogMovieService writer, BroadcastImportService broadcasts) : InternalCatalogControllerBase
 {
     /// <summary>個人条件を受け付けず共有映画を検索する。</summary>
     [HttpGet("search")]
@@ -48,10 +50,22 @@ public sealed class InternalCatalogMoviesController(IMovieService movies, Catalo
     /// <summary>共有映画を登録する。</summary>
     [HttpPost]
     [Authorize(Policy = EntraM2MDefaults.CatalogImportPolicy)]
-    public async Task<IActionResult> Post([FromBody] CatalogMovieWriteDto value) => Respond(await writer.SaveAsync(value), CatalogMovieDto.From, created: true);
+    public async Task<IActionResult> Post([FromBody] CatalogMovieWriteDto value, [FromQuery] bool broadcastImport = false,
+        CancellationToken ct = default)
+    {
+        if (!broadcastImport)
+            return Respond(await writer.SaveAsync(value), CatalogMovieDto.From, created: true);
+
+        if (HttpContext.Items[typeof(ImportTaskContext)] is not ImportTaskContext task)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return Respond(await writer.SaveAsync(value, null, movie => broadcasts.RecordMovieAsync(task.TaskId, movie, ct)),
+            CatalogMovieDto.From, created: true);
+    }
 
     /// <summary>既存の置換仕様で共有映画を更新する。個人データを変更しない。</summary>
     [HttpPut("{id:long}")]
     [Authorize(Policy = EntraM2MDefaults.CatalogImportPolicy)]
-    public async Task<IActionResult> Put(long id, [FromBody] CatalogMovieWriteDto value) => Respond(await writer.SaveAsync(value, id), CatalogMovieDto.From);
+    public async Task<IActionResult> Put(long id, [FromBody] CatalogMovieWriteDto value, [FromQuery] bool fillMissing = false) =>
+        Respond(await writer.SaveAsync(value, id, null, fillMissing), CatalogMovieDto.From);
 }

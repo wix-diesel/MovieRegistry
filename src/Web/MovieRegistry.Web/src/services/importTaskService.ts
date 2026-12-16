@@ -21,7 +21,7 @@ export const fetchTaskDetail = (taskId: string, signal?: AbortSignal): Promise<I
 }
 
 /** 同一映画が既に登録されている場合の処理モード */
-export type DuplicateMode = 'Skip' | 'Update'
+export type DuplicateMode = 'Skip' | 'Update' | 'FillMissing'
 
 /** TMDbから一括登録する作品種別 */
 export type ImportContentType = 'Movie' | 'Tv'
