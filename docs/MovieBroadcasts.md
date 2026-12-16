@@ -68,7 +68,7 @@
 
 `20261031180105_AddMovieBroadcastSchedules` で放送予定テーブル、映画への外部キー（映画削除時に連動削除）、映画IDと開始日時の索引を追加する。
 
-Collectorの `AddBroadcastImportCommits` はカタログへ書き込んだタスクの結果を保持し、Registerの `AddBroadcastImportHistory` は依頼者のタスク履歴に受付情報を追加する。両サービスの通常のデプロイ時の手順で適用する。手動適用の場合は、対象環境の接続設定を使用して以下を実行する。
+Collectorの `AddBroadcastImportCommits` はカタログへ書き込んだタスクの結果を保持し、Registerの `AddBroadcastImportHistory` は依頼者のタスク履歴に受付情報を追加する。両サービスの通常のデプロイ時の手順で適用する。手動適用の場合は、各コマンドの前に[接続文字列の環境変数](DatabaseMigrations.md)を対象 DB に設定する。
 
 ```sh
 dotnet ef database update --project src/CatalogService/CatalogServce.API --startup-project src/CatalogService/CatalogServce.API
