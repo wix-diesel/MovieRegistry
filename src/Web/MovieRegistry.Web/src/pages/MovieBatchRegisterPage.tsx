@@ -313,7 +313,7 @@ export function MovieBatchRegisterPage() {
                       <td>{formatDate(task.completedAt)}</td>
                       <td>{task.broadcast ? (
                         <Link className="theater-section-link" to={`/settings/movie-broadcasts/${task.taskId}`}>
-                          放送予定のJSON一括登録<br />
+                          放送予定の一括登録<br />
                           <span className="settings-help">{task.broadcast.source}</span>
                         </Link>
                       ) : '映画一括登録'}</td>

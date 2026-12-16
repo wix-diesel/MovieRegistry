@@ -45,9 +45,9 @@ function BroadcastJob({ taskId }: { taskId: string }) {
   const receipt = task?.broadcast
   const status = normalizeImportTaskStatus(task?.status)
   return (
-    <SettingsLayout title="放送予定のJSON登録結果" description={receipt?.source} narrow
+    <SettingsLayout title="放送予定の一括登録結果" description={receipt?.source} narrow
       breadcrumbs={[{ label: 'BS・CS放送管理', to: historyPath }]}
-      actions={<Link className="theater-button" to={historyPath}>JSON登録履歴へ</Link>}>
+      actions={<Link className="theater-button" to={historyPath}>一括登録履歴へ</Link>}>
       {busy && <p className="settings-notice" role="status">登録結果を読み込み中...</p>}
       {error && <div className="theater-panel settings-stack">
         <p className="settings-error" role="alert">{error}</p>
@@ -63,7 +63,7 @@ function BroadcastJob({ taskId }: { taskId: string }) {
             <div><dt>受付日時（JST）</dt><dd>{broadcastImportDate(task.createdAt)}</dd></div>
             <div><dt>完了日時（JST）</dt><dd>{broadcastImportDate(task.completedAt)}</dd></div>
             <div><dt>MovieRegistry未登録</dt><dd>{receipt.registerMissingMovies ? '映画も新規登録' : 'スキップ'}</dd></div>
-            <div><dt>TMDBで見つからない場合</dt><dd>{receipt.registerMissingMovies ? receipt.registerWithoutTmdb ? 'JSONの作品情報で登録' : 'スキップ' : '—'}</dd></div>
+            <div><dt>TMDBで見つからない場合</dt><dd>{receipt.registerMissingMovies ? receipt.registerWithoutTmdb ? '入力した作品情報で登録' : 'スキップ' : '—'}</dd></div>
           </dl>
           {status === 'Error' && <p className="settings-error">登録ジョブを完了できませんでした。</p>}
           {status === 'Completed' && <BroadcastImportCounts input={receipt.inputCount} movies={task.broadcastMovieCount ?? 0}

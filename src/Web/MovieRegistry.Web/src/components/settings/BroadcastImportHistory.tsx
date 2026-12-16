@@ -34,17 +34,17 @@ export function BroadcastImportHistory() {
   return (
     <section className="theater-panel settings-stack" aria-labelledby="broadcast-history-heading">
       <div className="settings-panel-heading">
-        <h2 id="broadcast-history-heading">JSON登録履歴</h2>
+        <h2 id="broadcast-history-heading">一括登録履歴</h2>
         <button className="theater-button" type="button" disabled={busy} onClick={() => {
           setError(undefined); setBusy(true); setVersion(value => value + 1)
         }}>更新</button>
       </div>
-      <p className="settings-help">JSONごとに処理状況と放送予定の結果を確認できます。</p>
+      <p className="settings-help">一括登録ごとに処理状況と放送予定の結果を確認できます。</p>
       {busy && <p className="settings-notice" role="status">登録履歴を読み込み中...</p>}
       {error && <p className="settings-error" role="alert">{error}</p>}
-      {!busy && !error && tasks.length === 0 && <p className="settings-notice">JSON登録ジョブがありません。</p>}
+      {!busy && !error && tasks.length === 0 && <p className="settings-notice">一括登録ジョブがありません。</p>}
       {tasks.length > 0 && (
-        <div className="settings-table-scroll" role="region" aria-label="JSON登録履歴の表" tabIndex={0}>
+        <div className="settings-table-scroll" role="region" aria-label="一括登録履歴の表" tabIndex={0}>
           <table className="settings-table">
             <thead><tr><th scope="col">受付日時（JST）</th><th scope="col">入力元</th><th scope="col">ステータス</th>
               <th scope="col">放送予定</th><th scope="col">新規映画</th><th scope="col">詳細</th></tr></thead>
@@ -64,7 +64,7 @@ export function BroadcastImportHistory() {
         </div>
       )}
       {tasks.length > PAGE_SIZE && (
-        <nav className="settings-pagination" aria-label="JSON登録履歴のページ">
+        <nav className="settings-pagination" aria-label="一括登録履歴のページ">
           <p className="settings-help">{tasks.length}件中 {start + 1}〜{Math.min(start + PAGE_SIZE, tasks.length)}件</p>
           <div className="settings-actions">
             <button type="button" className="theater-button" disabled={current === 0} onClick={() => setPage(current - 1)}>前へ</button>

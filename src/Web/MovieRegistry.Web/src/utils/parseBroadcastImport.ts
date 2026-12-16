@@ -40,6 +40,10 @@ export const parseBroadcastImport = (json: string): MovieBroadcastImportItem[] =
   try { data = JSON.parse(json) } catch { throw new Error('JSONの構文が不正です。') }
   const items = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>).items : undefined
   if (!Array.isArray(items) || items.length < 1 || items.length > 500) throw new Error('itemsに1〜500件の放送予定を指定してください。')
+  return validateBroadcastItems(items)
+}
+
+export function validateBroadcastItems(items: unknown[]): MovieBroadcastImportItem[] {
   return items.map((raw: unknown, index) => {
     try {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('放送予定はオブジェクトで指定してください。')
