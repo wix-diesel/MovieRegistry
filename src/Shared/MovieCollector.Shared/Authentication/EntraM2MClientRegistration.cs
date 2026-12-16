@@ -19,7 +19,7 @@ public static class EntraM2MClientRegistration
         if (!options.Enabled)
             throw new InvalidOperationException($"{section}:Enabled を無効にできません。");
         EntraIdTokenProvider.ValidateOptions(options, section);
-        var baseUri = ValidateBaseUrl(options.BaseUrl, environment);
+        var baseUri = ValidateBaseUrl(options.BaseUrl, environment, options.AllowLocalDockerHttp);
         var route = target switch
         {
             "Catalog" => "/internal/v1/catalog",
@@ -48,19 +48,22 @@ public static class EntraM2MClientRegistration
     internal static bool IsLocal(IHostEnvironment environment) =>
         environment.IsDevelopment() || environment.IsEnvironment("Testing");
 
-    internal static Uri ValidateBaseUrl(string value, IHostEnvironment environment)
+    internal static Uri ValidateBaseUrl(string value, IHostEnvironment environment, bool allowLocalDockerHttp)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && !(IsLocal(environment) && uri.Scheme == Uri.UriSchemeHttp &&
-                (uri.IsLoopback || IsLocalDockerEndpoint(uri)))) ||
+                (uri.IsLoopback || (allowLocalDockerHttp && IsLocalDockerEndpoint(uri))))) ||
             !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
             throw new InvalidOperationException("M2M 接続先には有効な HTTPS URL が必要です。開発・検証時は loopback と指定のローカル Docker 接続先の HTTP も利用できます。");
         return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
     }
 
     private static bool IsLocalDockerEndpoint(Uri uri) =>
-        uri.Host.Equals("host.docker.internal", StringComparison.OrdinalIgnoreCase) &&
-        ((uri.Port == 8080 && uri.AbsolutePath.TrimEnd('/') == "/internal/v1/catalog") ||
-         (uri.Port == 8086 && uri.AbsolutePath.TrimEnd('/') == AuthorizationCheckContract.Route) ||
-         (uri.Port == 8084 && uri.AbsolutePath.TrimEnd('/') == ImportTaskContext.Route));
+        ((uri.Host.Equals("collector", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.TrimEnd('/') == "/internal/v1/catalog") ||
+          (uri.Host.Equals("usermanager", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.TrimEnd('/') == AuthorizationCheckContract.Route) ||
+          (uri.Host.Equals("register", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.TrimEnd('/') == ImportTaskContext.Route)) ||
+        (uri.Host.Equals("host.docker.internal", StringComparison.OrdinalIgnoreCase) &&
+        (uri.AbsolutePath.TrimEnd('/') == "/internal/v1/catalog" ||
+         uri.AbsolutePath.TrimEnd('/') == AuthorizationCheckContract.Route ||
+         uri.AbsolutePath.TrimEnd('/') == ImportTaskContext.Route));
 }

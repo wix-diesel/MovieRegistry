@@ -87,20 +87,27 @@ public sealed class CatalogClientRegistrationTests
     [Theory]
     [InlineData("Development", "Catalog", "http://host.docker.internal:8080/internal/v1/catalog/")]
     [InlineData("Testing", "UserAuthorization", "http://host.docker.internal:8086/internal/v1/authorization/")]
+    [InlineData("Development", "Catalog", "http://collector:8080/internal/v1/catalog/")]
+    [InlineData("Development", "Catalog", "http://collector:9180/internal/v1/catalog/")]
+    [InlineData("Development", "UserAuthorization", "http://usermanager:8080/internal/v1/authorization/")]
+    [InlineData("Development", "UserAuthorization", "http://host.docker.internal:8186/internal/v1/authorization/")]
+    [InlineData("Testing", "ImportTaskAuthorization", "http://register:8080/internal/v1/import-authorization/")]
     public void LocalDockerInternalClientAcceptsExpectedEndpoints(string environment, string target, string address)
     {
         var settings = Settings();
         foreach (var field in new[] { "TenantId", "ClientId", "ClientSecret", "Scope" })
             settings[$"M2MClients:{target}:{field}"] = settings[$"M2MClients:Catalog:{field}"];
         settings[$"M2MClients:{target}:BaseUrl"] = address;
+        settings[$"M2MClients:{target}:AllowLocalDockerHttp"] = "true";
         new ServiceCollection().AddEntraM2MHttpClient(target, Config(settings), Environment(environment));
     }
 
-    /// <summary>開発環境以外や異なるホスト・ポート・経路への HTTP 送信を拒否する。</summary>
+    /// <summary>開発環境以外や異なるホスト・経路への HTTP 送信を拒否する。</summary>
     [Theory]
     [InlineData("Production", "http://host.docker.internal:8080/internal/v1/catalog/")]
+    [InlineData("Production", "http://collector:8080/internal/v1/catalog/")]
+    [InlineData("Development", "http://usermanager:8080/internal/v1/catalog/")]
     [InlineData("Staging", "http://host.docker.internal:8080/internal/v1/catalog/")]
-    [InlineData("Development", "http://host.docker.internal:8081/internal/v1/catalog/")]
     [InlineData("Development", "http://host.docker.internal:8080/internal/v1/catalog/other")]
     [InlineData("Development", "http://host.docker.internal.example:8080/internal/v1/catalog/")]
     [InlineData("Development", "http://host.docker.internal:8080/internal/v1/catalog/?query=1")]
@@ -108,8 +115,19 @@ public sealed class CatalogClientRegistrationTests
     {
         var settings = Settings();
         settings["M2MClients:Catalog:BaseUrl"] = address;
+        settings["M2MClients:Catalog:AllowLocalDockerHttp"] = "true";
         Assert.Throws<InvalidOperationException>(() =>
             new ServiceCollection().AddEntraM2MHttpClient("Catalog", Config(settings), Environment(environment)));
+    }
+
+    /// <summary>Docker 接続先への HTTP は明示的な許可がなければ拒否する。</summary>
+    [Fact]
+    public void LocalDockerInternalClientRequiresExplicitHttpPermission()
+    {
+        var settings = Settings();
+        settings["M2MClients:Catalog:BaseUrl"] = "http://collector:9180/internal/v1/catalog/";
+        Assert.Throws<InvalidOperationException>(() =>
+            new ServiceCollection().AddEntraM2MHttpClient("Catalog", Config(settings), Environment("Development")));
     }
 
     /// <summary>送信先ごとに異なる singleton token provider と HTTP client を保持する。</summary>

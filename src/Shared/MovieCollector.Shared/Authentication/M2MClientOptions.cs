@@ -8,4 +8,7 @@ public sealed class M2MClientOptions : AzureAdOptions
 
     /// <summary>対象 API の絶対ベース URL。</summary>
     public string BaseUrl { get; set; } = string.Empty;
+
+    /// <summary>開発・検証環境で指定の Docker 接続先への HTTP を許可する。</summary>
+    public bool AllowLocalDockerHttp { get; set; }
 }
