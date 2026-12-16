@@ -27,7 +27,6 @@ MOVIEREGISTRY_FIREBASE_AUTH_DOMAIN=<FIREBASE_AUTH_DOMAIN>
 ConnectionStrings__DefaultConnection=<COLLECTOR_SQL_CONNECTION_STRING>
 # Compose の Redis を使う場合のみ、次の行を有効にする。
 # ConnectionStrings__Redis=redis:6379
-M2MClients__UserAuthorization__BaseUrl=http://host.docker.internal:8086/internal/v1/authorization/
 M2MClients__UserAuthorization__TenantId=<TENANT_ID>
 M2MClients__UserAuthorization__ClientId=<COLLECTOR_CALLER_ID>
 M2MClients__UserAuthorization__ClientSecret=<COLLECTOR_CALLER_SECRET>
@@ -41,7 +40,6 @@ EntraM2M__ValidIssuer=<COLLECTOR_TOKEN_ISSUER>
 EntraM2M__RequiredIdtyp=app
 EntraM2M__PermissionClientAllowlist__Catalog.Import__0=<REGISTER_CALLER_ID>
 EntraM2M__HumanTaskCallerClientIds__0=<REGISTER_CALLER_ID>
-M2MClients__ImportTaskAuthorization__BaseUrl=http://host.docker.internal:8084/internal/v1/import-authorization/
 M2MClients__ImportTaskAuthorization__TenantId=<TENANT_ID>
 M2MClients__ImportTaskAuthorization__ClientId=<COLLECTOR_CALLER_ID>
 M2MClients__ImportTaskAuthorization__ClientSecret=<COLLECTOR_CALLER_SECRET>
@@ -55,12 +53,10 @@ CLI も使う場合は、専用 Client ID を Collector の `EntraM2M__Permissio
 ```dotenv
 ConnectionStrings__DefaultConnection=<REGISTER_SQL_CONNECTION_STRING>
 Tmdb__ApiKey=<TMDB_API_KEY>
-M2MClients__UserAuthorization__BaseUrl=http://host.docker.internal:8086/internal/v1/authorization/
 M2MClients__UserAuthorization__TenantId=<TENANT_ID>
 M2MClients__UserAuthorization__ClientId=<REGISTER_CALLER_ID>
 M2MClients__UserAuthorization__ClientSecret=<REGISTER_CALLER_SECRET>
 M2MClients__UserAuthorization__Scope=api://<USERMANAGER_RESOURCE_ID>/.default
-M2MClients__Catalog__BaseUrl=http://host.docker.internal:8080/internal/v1/catalog/
 M2MClients__Catalog__TenantId=<TENANT_ID>
 M2MClients__Catalog__ClientId=<REGISTER_CALLER_ID>
 M2MClients__Catalog__ClientSecret=<REGISTER_CALLER_SECRET>
@@ -95,6 +91,10 @@ EntraM2M__TaskCallerClientIds__0=<REGISTER_CALLER_ID>
 Azurite を別のコンテナで起動する場合は、`BlobStorage__ConnectionString` に `DefaultEndpointsProtocol=http` と、アカウント名、キー、Docker ホストから公開した `BlobEndpoint` を含める。エンドポイントの例は `http://host.docker.internal:10000/devstoreaccount1`。
 
 同じ Firebase プロジェクトのサービスアカウント JSON を `.env/firebase-admin.json` に配置する。Entra の application permission と設定値の意味は [設定契約](Configuration.md) を参照する。
+
+内部 API の接続先と開発環境での HTTP 許可は Compose が設定する。各コンテナーの待受ポートは `compose.env` の `COLLECTOR_INTERNAL_PORT`、`REGISTER_INTERNAL_PORT`、`USERMANAGER_INTERNAL_PORT` で変更でき、省略時はいずれも 8080。公開ポートの `COLLECTOR_PORT` などとは独立している。各 API の CORS 許可リストには `UI_PORT` で指定した UI のオリジンも追加される。
+
+Compose を使わず Docker の内部 API に HTTP 接続する場合は、接続先ごとに `M2MClients__<接続先>__BaseUrl` と `M2MClients__<接続先>__AllowLocalDockerHttp=true` を設定する。この許可は Development と Testing だけに適用される。
 
 ## 起動と確認
 

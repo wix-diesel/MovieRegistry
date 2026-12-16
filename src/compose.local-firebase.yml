@@ -11,7 +11,7 @@ services:
     image: usermanager:local-firebase
     container_name: "${MOVIEREGISTRY_USERMANAGER_CONTAINER:-UserManagerService}"
     restart: unless-stopped
-    ports: ["127.0.0.1:${USERMANAGER_PORT:-8086}:8080"]
+    ports: ["127.0.0.1:${USERMANAGER_PORT:-8086}:${USERMANAGER_INTERNAL_PORT:-8080}"]
     env_file:
       - path: "${MOVIEREGISTRY_USERMANAGER_ENV:?}"
         format: raw
@@ -22,6 +22,8 @@ services:
         read_only: true
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "${USERMANAGER_INTERNAL_PORT:-8080}"
+      Cors__AllowedOrigins__3: "http://localhost:${UI_PORT:-8082}"
       Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
       FirebaseAdmin__Enabled: "true"
       FirebaseAdmin__CredentialSource: ServiceAccountFile
@@ -34,26 +36,38 @@ services:
     image: moviecollector:local-firebase
     container_name: "${MOVIEREGISTRY_COLLECTOR_CONTAINER:-CatalogService}"
     restart: unless-stopped
-    ports: ["127.0.0.1:${COLLECTOR_PORT:-8080}:8080"]
+    ports: ["127.0.0.1:${COLLECTOR_PORT:-8080}:${COLLECTOR_INTERNAL_PORT:-8080}"]
     env_file:
       - path: "${MOVIEREGISTRY_COLLECTOR_ENV:?}"
         format: raw
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "${COLLECTOR_INTERNAL_PORT:-8080}"
+      Cors__AllowedOrigins__3: "http://localhost:${UI_PORT:-8082}"
       Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
       InternalCatalog__Enabled: "${MOVIEREGISTRY_IMPORT_ENABLED:-true}"
+      M2MClients__UserAuthorization__BaseUrl: "http://usermanager:${USERMANAGER_INTERNAL_PORT:-8080}/internal/v1/authorization/"
+      M2MClients__UserAuthorization__AllowLocalDockerHttp: "true"
+      M2MClients__ImportTaskAuthorization__BaseUrl: "http://register:${REGISTER_INTERNAL_PORT:-8080}/internal/v1/import-authorization/"
+      M2MClients__ImportTaskAuthorization__AllowLocalDockerHttp: "true"
   register:
     image: movieregister:local-firebase
     container_name: "${MOVIEREGISTRY_REGISTER_CONTAINER:-ImportService}"
     restart: unless-stopped
-    ports: ["127.0.0.1:${REGISTER_PORT:-8084}:8080"]
+    ports: ["127.0.0.1:${REGISTER_PORT:-8084}:${REGISTER_INTERNAL_PORT:-8080}"]
     env_file:
       - path: "${MOVIEREGISTRY_REGISTER_ENV:?}"
         format: raw
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "${REGISTER_INTERNAL_PORT:-8080}"
+      Cors__AllowedOrigins__3: "http://localhost:${UI_PORT:-8082}"
       Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
       MovieRegisterApi__UseInternalCatalog: "${MOVIEREGISTRY_IMPORT_ENABLED:-true}"
+      M2MClients__UserAuthorization__BaseUrl: "http://usermanager:${USERMANAGER_INTERNAL_PORT:-8080}/internal/v1/authorization/"
+      M2MClients__UserAuthorization__AllowLocalDockerHttp: "true"
+      M2MClients__Catalog__BaseUrl: "http://collector:${COLLECTOR_INTERNAL_PORT:-8080}/internal/v1/catalog/"
+      M2MClients__Catalog__AllowLocalDockerHttp: "true"
   ui:
     image: moviecollector-ui:local-firebase
     container_name: "${MOVIEREGISTRY_UI_CONTAINER:-WebService}"

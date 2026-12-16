@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures'
 
 const expectNoPageOverflow = (page: Page) =>
@@ -6,9 +6,28 @@ const expectNoPageOverflow = (page: Page) =>
     document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )).toBe(0)
 
+const expectTwoLineTitle = async (title: Locator, fullText: string) => {
+  await expect(title).toHaveAttribute('title', fullText)
+  await expect(title).toHaveText(fullText)
+  const dimensions = await title.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { height: element.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight) }
+  })
+  expect(dimensions.height).toBeLessThanOrEqual(dimensions.lineHeight * 2 + 1)
+}
+
 test('トップと映画詳細はデスクトップとスマートフォンで横にはみ出さず、操作をキーボードで行える', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.writer)
   const longTitle = 'シアターデザイン ' + 'LongMovieTitle'.repeat(12)
+
+  await page.route('**/api/v1/movies/search?take=10&**', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    await route.fulfill({ response, json: {
+      ...data,
+      results: data.results.map((movie: { title: string }) => ({ ...movie, title: longTitle })),
+    } })
+  })
 
   await page.route(`**/api/v1/movies/${scenario.movieId}/core`, async (route) => {
     const response = await route.fetch()
@@ -29,6 +48,12 @@ test('トップと映画詳細はデスクトップとスマートフォンで�
   await expect(page.getByRole('button', { name: 'メニュー', exact: true })).toHaveCount(0)
   const recentMovies = page.getByRole('region', { name: '最近追加された映画一覧' })
   await expect(recentMovies.getByRole('heading', { level: 3 })).toHaveCount(10)
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expectTwoLineTitle(page.locator('.top-hero h1'), longTitle)
+    await expectTwoLineTitle(recentMovies.getByRole('heading', { level: 3 }).first(), longTitle)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
   const portrait = page.getByRole('region', { name: '最近追加された人物一覧' }).locator('.catalog-tile-poster').first()
   await expect(portrait).toBeVisible()
   const assertPortraitRatio = async () => {
@@ -50,6 +75,7 @@ test('トップと映画詳細はデスクトップとスマートフォンで�
   const pixelTolerance = 2
   for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(viewport)
+    await expectTwoLineTitle(hero.getByRole('heading', { name: longTitle }), longTitle)
     await expectNoPageOverflow(page)
     await expect(externalLinks.getByRole('link')).toHaveCount(2)
     const [heroBox, editBox, recordBox, linksBox, tmdbBox, wikipediaBox] = await Promise.all([
