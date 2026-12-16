@@ -40,6 +40,40 @@ public sealed class RegisterAuthorizationHttpTests
     private static readonly Guid OwnerId = Guid.NewGuid();
     private static readonly Guid OtherId = Guid.NewGuid();
 
+    /// <summary>既存の JSON とファイルの認可、確認、登録、入力エラーを検証する。</summary>
+    [Theory]
+    [InlineData("broadcast.csv", AppRoles.Writer, HttpStatusCode.Accepted)]
+    [InlineData("broadcast.json", AppRoles.Writer, HttpStatusCode.Accepted)]
+    [InlineData("paste.txt", AppRoles.Writer, HttpStatusCode.Accepted)]
+    [InlineData("json", AppRoles.Writer, HttpStatusCode.Accepted)]
+    [InlineData("broadcast.csv", AppRoles.User, HttpStatusCode.Forbidden)]
+    [InlineData("invalid.csv", AppRoles.Writer, HttpStatusCode.BadRequest)]
+    [InlineData("large.csv", AppRoles.Writer, HttpStatusCode.RequestEntityTooLarge)]
+    public async Task BroadcastImportAcceptsSupportedInputs(string name, string role, HttpStatusCode expected)
+    {
+        await using var app = new RegisterFactory();
+        using var client = await app.OpenAsync(app.Token(OwnerId, role));
+        const string json = """{"items":[{"tmdbId":550,"band":"BS","channelName":"局","startsAt":"2026-12-01T09:00:00+09:00","endsAt":"2026-12-01T10:00:00+09:00"}]}""";
+        var content = name switch
+        {
+            "large.csv" => new string('a', 1024 * 1024 + 1),
+            "invalid.csv" => "tmdbId,band,channelName,startsAt,endsAt\nabc,BS,局,2026-01-01 11:00,2026-01-01 12:00",
+            "broadcast.csv" => "\uFEFF作品名,tmdbId,TMDB,チャンネル,開始日時（日本時間）,終了日時（日本時間）,備考\r\n映画,550,,WOWOWライブ,2026-12-01 09:00,2026-12-01 10:00,",
+            _ => json
+        };
+        foreach (var suffix in new[] { "/preview", "" })
+        {
+            using HttpContent body = name == "json"
+                ? new StringContent(content, System.Text.Encoding.UTF8, "application/json")
+                : new MultipartFormDataContent { { new StringContent(content), "file", name } };
+            using var response = await client.PostAsync("/api/v1/broadcast-imports" + suffix, body);
+            Assert.Equal(expected == HttpStatusCode.Accepted && suffix != "" ? HttpStatusCode.OK : expected, response.StatusCode);
+            if (name == "invalid.csv") Assert.Contains("tmdbId", await response.Content.ReadAsStringAsync());
+            await using var db = await app.Database.CreateDbContextAsync();
+            Assert.Equal(expected == HttpStatusCode.Accepted && suffix == "" ? 1 : 0, await db.ImportTasks.CountAsync());
+        }
+    }
+
     /// <summary>ロール階層を適用し、受付で確認した内部 ID とバージョンだけを新規タスクへ保存する。</summary>
     [Theory]
     [InlineData(AppRoles.User, HttpStatusCode.Forbidden)]
@@ -243,6 +277,12 @@ public sealed class RegisterAuthorizationHttpTests
                     options.UseSqlite($"Data Source={Path.Combine(_root, "tasks.db")};Pooling=False"));
                 services.Configure<PayloadStorageOptions>(options => options.BasePath = Path.Combine(_root, "payloads"));
 
+                services.AddHttpClient("Catalog")
+                    .ConfigurePrimaryHttpMessageHandler(() => new StubTransport(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = JsonContent.Create(new { movieId = 1, title = "映画" })
+                    }))
+                    .ConfigureAdditionalHttpMessageHandlers((handlers, _) => handlers.Clear());
                 services.AddHttpClient("FirebaseSigningKeys")
                     .ConfigurePrimaryHttpMessageHandler(() => new StubTransport(_ => KeyResponse()));
                 services.AddHttpClient("UserAuthorization")

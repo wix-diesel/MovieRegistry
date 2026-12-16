@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import type { BroadcastImportPreview, BroadcastImportRequest } from '../../models/movieBroadcast'
 import { createBroadcastImport, previewBroadcastImport } from '../../services/importTaskService'
-import { BROADCAST_IMPORT_EXAMPLE, parseBroadcastImport } from '../../utils/parseBroadcastImport'
-import { BROADCAST_CSV_EXAMPLE, parseBroadcastCsv } from '../../utils/parseBroadcastCsv'
+import { BROADCAST_IMPORT_EXAMPLE, BROADCAST_CSV_EXAMPLE } from '../../utils/broadcastImportExamples'
 import { BroadcastImportCounts, BroadcastImportTable } from './BroadcastImportTable'
 
 export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) {
   const [input, setInput] = useState('')
-  const [source, setSource] = useState<string>()
+  const [source, setSource] = useState<File>()
   const [registerMissingMovies, setRegisterMissingMovies] = useState(false)
   const [registerWithoutTmdb, setRegisterWithoutTmdb] = useState(false)
   const [preview, setPreview] = useState<{ request: BroadcastImportRequest; outcome: BroadcastImportPreview } | null>(null)
@@ -26,8 +25,9 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
     setPending('file')
     try {
       if (file.size > 1024 * 1024) throw new Error('ファイルは1MB以下にしてください。')
+      if (!/\.(csv|json)$/i.test(file.name)) throw new Error('CSVまたはJSONファイルを指定してください。')
       setInput(await file.text())
-      setSource(file.name)
+      setSource(file)
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : 'ファイルを読み込めませんでした。')
     } finally {
@@ -39,11 +39,10 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
     invalidate()
     setPending('preview')
     try {
-      const data = input.trimStart()
-      if (data.includes('�')) throw new Error('ファイルの文字コードをUTF-8にしてください。')
-      const items = data.startsWith('{') || data.startsWith('[') ? parseBroadcastImport(data) : parseBroadcastCsv(data)
+      const file = source ?? new File([input], 'paste.txt', { type: 'text/plain' })
+      if (file.size > 1024 * 1024) throw new Error('入力は1MB以下にしてください。')
       const request = {
-        items, source, registerMissingMovies,
+        file, registerMissingMovies,
         registerWithoutTmdb: registerMissingMovies && registerWithoutTmdb,
       }
       const outcome = await previewBroadcastImport(request)
@@ -90,7 +89,7 @@ export function BroadcastImportForm({ onAccepted }: { onAccepted: () => void }) 
                 if (file) void readFile(file)
               }} />
             </label>
-            {source && <p className="settings-help">読み込んだファイル {source}</p>}
+            {source && <p className="settings-help">読み込んだファイル {source.name}</p>}
             <p className="settings-help">1回500件まで。CSVはUTF-8で保存してください。映画は <code>movieId</code>、<code>tmdbId</code>、作品名のいずれかで指定します。</p>
           </div>
         </div>

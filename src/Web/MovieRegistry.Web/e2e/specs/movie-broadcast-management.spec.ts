@@ -41,7 +41,7 @@ for (const { timezoneId, startTime, endTime } of [
   })
 }
 
-test('JSON履歴で未登録映画と再投入した放送予定のスキップを確認できる', async ({ page, scenario, signIn }) => {
+test('JSONで登録した放送予定をCSVで再投入すると重複をスキップする', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.writer)
   await page.goto('/settings/movie-broadcasts')
   const schedule = { band: 'CS', channelName: 'JSON登録局',
@@ -50,12 +50,18 @@ test('JSON履歴で未登録映画と再投入した放送予定のスキップ�
   for (const registered of [true, false]) {
     const json = JSON.stringify({ items: [{ ...schedule, movieId: scenario.movieId }, { ...schedule, movieId: 99999 }] })
     await page.getByRole('button', { name: 'JSON・CSV一括登録', exact: true }).click()
-    await page.getByLabel('JSON・CSVファイル（1MB以下）').setInputFiles({ name: 'broadcasts.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-    await expect(page.getByLabel('JSON・CSVを貼り付け')).toHaveValue(json)
+    const csv = ['movieId,band,channelName,startsAt,endsAt', ...[scenario.movieId, 99999].map(id =>
+      `${id},CS,${schedule.channelName},2030-12-02 21:00,2030-12-02 23:00`)].join('\n')
+    const name = registered ? 'broadcasts.json' : 'broadcasts.csv'
+    const input = registered ? json : csv
+    await page.getByLabel('JSON・CSVファイル（1MB以下）').setInputFiles({
+      name, mimeType: registered ? 'application/json' : 'text/csv', buffer: Buffer.from(input),
+    })
+    await expect(page.getByLabel('JSON・CSVを貼り付け')).toHaveValue(input)
     await page.getByRole('button', { name: '取り込み内容を確認', exact: true }).click()
     await expect(page.getByText('指定した映画 ID がMovieRegistryに存在しません。')).toBeVisible()
     await page.getByRole('button', { name: '登録を開始', exact: true }).click()
-    const job = page.getByRole('row').filter({ hasText: 'broadcasts.json' }).first()
+    const job = page.getByRole('row').filter({ hasText: name }).first()
     await expect.poll(async () => {
       if (await job.getByRole('link', { name: '結果を見る' }).count()) return true
       const refresh = page.getByRole('button', { name: '更新', exact: true })

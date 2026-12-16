@@ -32,16 +32,26 @@ public class BroadcastScheduleInput
     public string? ProgramUrl { get; set; }
 
     /// <summary>共通の入力検証エラーを返す。</summary>
-    public string? ValidateSchedule()
+    public string? ValidateSchedule() => ValidateSchedule(out _);
+
+    /// <summary>検証エラーと入力項目名を返す。</summary>
+    public string? ValidateSchedule(out string field)
     {
+        field = "band";
         if (Band?.Trim().ToUpperInvariant() is not ("BS" or "CS")) return "放送種別はBSまたはCSを指定してください。";
+        field = "channelName";
         if (string.IsNullOrWhiteSpace(ChannelName) || ChannelName.Trim().Length > 100) return "チャンネル名は1〜100文字で入力してください。";
+        field = "startsAt";
         if (StartsAt == default) return "開始日時を指定してください。";
+        field = "endsAt";
         if (EndsAt == default) return "終了日時を指定してください。";
         if (EndsAt <= StartsAt) return "終了日時は開始日時より後にしてください。";
+        field = "audio";
         if (Audio is not ("Unknown" or "Subtitled" or "Dubbed" or "Original")) return "音声・字幕の種別が不正です。";
+        field = ChannelNumber?.Trim().Length > 16 ? "channelNumber" : "quality";
         if (ChannelNumber?.Trim().Length > 16 || Quality?.Trim().Length > 20) return "チャンネル番号または画質の文字数が上限を超えています。";
         var url = ProgramUrl?.Trim();
+        field = "programUrl";
         if (!string.IsNullOrEmpty(url) && (url.Length > 2048 || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || !string.IsNullOrEmpty(uri.UserInfo)))
             return "番組ページは認証情報を含まないHTTPまたはHTTPSのURLを入力してください。";
@@ -62,14 +72,20 @@ public sealed class BroadcastImportItem : BroadcastScheduleInput
     public int? ProductionYear { get; init; }
 
     /// <summary>映画指定と放送予定を検証する。</summary>
-    public string? ValidateItem()
+    public string? ValidateItem() => ValidateItem(out _);
+
+    /// <summary>検証エラーと入力項目名を返す。</summary>
+    public string? ValidateItem(out string field)
     {
+        field = TmdbId.HasValue ? "tmdbId" : "movieId";
         if (MovieId is <= 0 || TmdbId is <= 0 || (MovieId.HasValue && TmdbId.HasValue))
             return "movieId または tmdbId のどちらか一方を正の整数で指定してください。";
+        field = "title";
         if (!MovieId.HasValue && !TmdbId.HasValue && string.IsNullOrWhiteSpace(Title))
             return "映画 ID または作品名（title）を指定してください。";
+        field = Title?.Length > 256 ? "title" : "productionYear";
         if (Title?.Length > 256 || ProductionYear is < 1 or > 9999) return "作品名または製作年が不正です。";
-        return ValidateSchedule();
+        return ValidateSchedule(out field);
     }
 }
 

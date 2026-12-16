@@ -64,10 +64,18 @@ export const createTaskFromJson = (
   )
 }
 
-/** 放送予定 JSON の照合結果を取得する。 */
+function broadcastForm(request: BroadcastImportRequest) {
+  const form = new FormData()
+  form.append('file', request.file)
+  form.append('registerMissingMovies', String(request.registerMissingMovies))
+  form.append('registerWithoutTmdb', String(request.registerWithoutTmdb))
+  return form
+}
+
+/** 放送予定の照合結果を取得する。 */
 export const previewBroadcastImport = (request: BroadcastImportRequest) =>
-  httpClient.post<BroadcastImportPreview>(registerUrl('/broadcast-imports/preview'), request)
+  httpClient.postForm<BroadcastImportPreview>(registerUrl('/broadcast-imports/preview'), broadcastForm(request))
 
 /** 放送予定の登録ジョブを受付する。 */
 export const createBroadcastImport = (request: BroadcastImportRequest) =>
-  httpClient.post<CreateImportTaskResponse>(registerUrl('/broadcast-imports'), request)
+  httpClient.postForm<CreateImportTaskResponse>(registerUrl('/broadcast-imports'), broadcastForm(request))

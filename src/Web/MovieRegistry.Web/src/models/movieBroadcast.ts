@@ -33,13 +33,12 @@ export type MovieBroadcastImportItem = MovieBroadcastInput & (
 
 
 export interface BroadcastImportRequest {
-  items: MovieBroadcastImportItem[]
-  source?: string
+  file: File
   registerMissingMovies: boolean
   registerWithoutTmdb: boolean
 }
 
-export interface BroadcastImportReceipt extends Omit<BroadcastImportRequest, 'items' | 'source'> {
+export interface BroadcastImportReceipt extends Omit<BroadcastImportRequest, 'file'> {
   source: string
   inputCount: number
 }

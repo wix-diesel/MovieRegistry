@@ -13,7 +13,7 @@ using MovieRegistry.Import.API.Infrastructures.Repository;
 
 namespace MovieRegistry.Import.API.Application.Services;
 
-/// <summary>放送予定 JSON の受付と映画照合を行う。</summary>
+/// <summary>放送予定の受付と映画照合を行う。</summary>
 public sealed class BroadcastImportApplicationService(IImportTaskRepository repository, IMovieImportQueue queue,
     IHttpClientFactory httpClients, TmdbApiClient tmdb, ILogger<BroadcastImportApplicationService> logger)
 {
@@ -188,7 +188,7 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
         }
 
         if (!request.RegisterWithoutTmdb) return new(input, null, null, "TMDBに作品が見つかりません。");
-        if (string.IsNullOrEmpty(title)) return new(input, null, null, "JSONに作品名（title）がありません。");
+        if (string.IsNullOrEmpty(title)) return new(input, null, null, "入力に作品名（title）がありません。");
         var existing = await LookupAsync(client, null, null, title, input.ProductionYear, ct);
         if (existing.Ambiguous) return new(input, null, null, "MovieRegistryに複数の候補が見つかりました。", true);
         return existing.MovieId.HasValue ? new(input, existing, null)

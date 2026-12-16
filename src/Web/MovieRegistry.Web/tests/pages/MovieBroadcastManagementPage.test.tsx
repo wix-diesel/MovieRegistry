@@ -7,7 +7,7 @@ import { MovieBroadcastManagementPage } from '../../src/pages/MovieBroadcastMana
 import * as tasks from '../../src/services/importTaskService'
 import * as broadcasts from '../../src/services/movieBroadcastService'
 import { getMovieCoreDetail } from '../../src/services/movieService'
-import { BROADCAST_IMPORT_EXAMPLE } from '../../src/utils/parseBroadcastImport'
+import { BROADCAST_IMPORT_EXAMPLE } from '../../src/utils/broadcastImportExamples'
 import type { MovieBroadcast } from '../../src/models/movieBroadcast'
 
 vi.mock('../../src/auth/AuthProvider', () => ({ useAuth: () => ({ logout: vi.fn(), accountName: 'Writer', roles: ['Writer'] }) }))
@@ -36,8 +36,8 @@ beforeEach(() => {
   vi.mocked(broadcasts.updateMovieBroadcast).mockResolvedValue({ ...row, channelName: '更新局' })
   vi.mocked(broadcasts.deleteMovieBroadcast).mockResolvedValue(null)
   vi.mocked(tasks.fetchTasks).mockResolvedValue([])
-  vi.mocked(tasks.previewBroadcastImport).mockImplementation(async request => ({
-    rows: request.items.map((input, index) => ({
+  vi.mocked(tasks.previewBroadcastImport).mockImplementation(async () => ({
+    rows: [{ ...row, movieId: undefined, tmdbId: 550 }, { ...row, movieId: 7 }].map((input, index) => ({
       lineNumber: index + 1, title: null, input, reason: null, status: 'Success', movieSource: null,
     })),
     movies: [],
@@ -110,7 +110,7 @@ describe('BS・CS放送管理', () => {
     expect(await screen.findByRole('heading', { name: '一括登録履歴' })).toBeInTheDocument()
     expect(screen.getByText(/登録ジョブを受け付けました/)).toBeInTheDocument()
     expect(tasks.createBroadcastImport).toHaveBeenCalledWith({
-      items: [expect.objectContaining({ tmdbId: 550, startsAt: '2026-12-01T12:00:00.000Z' }), expect.objectContaining({ movieId: 7 })],
+      file: expect.objectContaining({ name: 'paste.txt', size: new Blob([json]).size }),
       registerMissingMovies: false, registerWithoutTmdb: false,
     })
   })
@@ -126,6 +126,7 @@ describe('BS・CS放送管理', () => {
     await user.click(screen.getByRole('radio', { name: '映画も新規登録する' }))
     await user.click(screen.getByRole('radio', { name: '入力した作品情報で登録' }))
     expect(screen.queryByRole('button', { name: '登録を開始' })).not.toBeInTheDocument()
+    vi.mocked(tasks.previewBroadcastImport).mockRejectedValueOnce(new Error('JSONの構文が不正です。'))
     fireEvent.change(input, { target: { value: '{' } })
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('構文')
@@ -148,7 +149,7 @@ describe('BS・CS放送管理', () => {
     await waitFor(() => expect(screen.getByLabelText('JSON・CSVを貼り付け')).toHaveValue(BROADCAST_IMPORT_EXAMPLE))
     await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
     await user.click(await screen.findByRole('button', { name: '登録を開始' }))
-    expect(tasks.createBroadcastImport).toHaveBeenCalledWith(expect.objectContaining({ source: 'broadcasts.json' }))
+    expect(tasks.createBroadcastImport).toHaveBeenCalledWith(expect.objectContaining({ file }))
   })
 })
 
@@ -163,8 +164,7 @@ it('previewsAndSubmitsCsv', async () => {
   await user.upload(screen.getByLabelText('JSON・CSVファイル（1MB以下）'), file)
   await user.click(screen.getByRole('button', { name: '取り込み内容を確認' }))
   const request = vi.mocked(tasks.previewBroadcastImport).mock.calls[0][0]
-  expect(request.items.map(item => item.tmdbId)).toEqual([1, 2])
-  expect(request.source).toBe('schedule.csv')
+  expect(request.file).toBe(file)
   expect(tasks.createBroadcastImport).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: '登録を開始' }))
   expect(tasks.createBroadcastImport).toHaveBeenCalledWith(request)

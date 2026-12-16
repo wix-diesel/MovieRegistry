@@ -63,6 +63,16 @@ WOWOW確認用CSVの「作品名」「チャンネル」「開始日時（日本
 
 ## API
 
+ImportService の `POST /api/v1/broadcast-imports/preview` と `POST /api/v1/broadcast-imports` は従来の `application/json` と `multipart/form-data` を受け付ける。ファイルを送る場合は以下のフィールドを使う。
+
+| フィールド | 内容 |
+| --- | --- |
+| `file` | UTF-8 の .csv または .json（1MB以下）。貼り付けの場合は paste.txt として送信し、サーバーが内容から判別する。 |
+| `registerMissingMovies` | 未登録映画も登録する場合は true。既定は false。 |
+| `registerWithoutTmdb` | 未登録映画の登録時に TMDB 未掲載作品も登録する場合は true。既定は false。 |
+
+画面は確認時と登録時に同じファイルと設定を送る。ファイル中の登録方針は使わない。ImportService は毎回解析と検証を行い、入力エラーがあればジョブを作らず HTTP 400 を返す。行別エラーの `errors` には `lineNumber`（CSV の行番号または JSON の先頭を1とする項目番号）、`field`、`message` を含める。容量超過は HTTP 413 を返す。
+
 | メソッド | パス | ポリシー | 成功 |
 | --- | --- | --- | --- |
 | GET | `/api/v1/movies/{movieId}/broadcasts` | Reader | 200：items / from / until |
