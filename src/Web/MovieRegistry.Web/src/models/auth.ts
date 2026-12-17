@@ -1,6 +1,6 @@
 import type { AppRole } from '../auth/roles'
 
-export type FirebaseLoginProvider = 'google' | 'microsoft'
+export type FirebaseLoginProvider = 'google'
 export type FirebaseLogin = FirebaseLoginProvider | { email: string; password: string }
 
 export interface AuthSession {

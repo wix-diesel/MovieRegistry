@@ -15,7 +15,7 @@
 | DB・画像・タスクと復元 | T0 の三 DB と保存領域を実際に復元し、下記の件数／本人照合が一致。T1 の新規・更新・削除を再適用し、剥奪と監査が残る | 未実施 |
 | 内部 GUID／旧 OID | dry-run、投入、再 dry-run で孤立・重複・衝突・未分類がゼロ。旧タスクの未解消分は管理者専用に隔離し処置を承認 | 未実施 |
 | 実 Entra token・manifest・CCF | [確認表 B–D](StagingChecklist.md#b-entra-manifest割当の読取確認) で issuer・audience・version・idtyp・割当と Register/CLI 分離を照合。Collector↔Register、Collector/Register→UserManager、CLI→Collector の正規呼出しを確認。誤 caller／誤 audience／人間 token は拒否 | 未実施 |
-| 実 Firebase OAuth・Safari | Google、Microsoft 個人、Microsoft 組織で個別に新規ログイン。iOS Safari と Chromium で [同一 origin redirect、ログアウト、複数タブ](FirebaseOAuthHelper.md#実機確認) を検証。未招待 UID、同じメールの別 UID は権限なし | 未実施 |
+| 実 Firebase OAuth・Safari | Google で新規ログイン。iOS Safari と Chromium で [同一 origin redirect、ログアウト、複数タブ](FirebaseOAuthHelper.md#実機確認) を検証。未招待 UID、同じメールの別 UID は権限なし | 未実施 |
 | Secret | [SA・OAuth・各 CCF の更新](UserManagerACAOperations.md#secretローテーション先にステージング演習)。最小権限、read-only 注入、旧 key の無効化、新規 process／認証セッションでの再取得を記録 | 未実施 |
 | 権限・障害・再起動 | 下記の受入試験で期待した応答と書き込み／監査の有無を確認 | 未実施 |
 | 本番成果物 | 配置予定の digest と実効構成で E2E 経路、unsigned Emulator JWT、旧人間 Entra JWT を拒否。必要な Firebase／M2M 経路は `Production` のまま有効化できる | 起動ガードにより切替不可 |

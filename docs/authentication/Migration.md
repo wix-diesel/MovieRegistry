@@ -22,7 +22,7 @@
 
 | 項目 | 採用方針 |
 |---|---|
-| 人間の認証 | Firebase ID token、Google/Microsoft。独自パスワード/独自JWT/SMS/追加Firestoreを導入しない |
+| 人間の認証 | Firebase ID token、Google。独自パスワード/独自JWT/SMS/追加Firestoreを導入しない |
 | 権限の正本 | 独立UserManager API/DB。Custom Claimsは`role`一値、`app_user_id`内部GUID、正整数`claims_version` |
 | ロール階層 | Reader=User/Writer/Admin、Writer=Writer/Admin、Admin=Admin。認証成功と招待済みActiveを区別 |
 | 通常操作 | 署名JWTで閲覧・単件個人操作を認可し、個人データは所有者を検証 |
@@ -63,7 +63,7 @@ FirebaseにはCASがないため外部Claimsの厳密な単調性を保証しな
 
 - 実DBの内部GUID/旧OID/四種の個人データ/ImportTaskを照合し、一意・孤立なし・衝突なし・件数一致を確認。実DBの確認結果を架空fixtureで代替しない。
 - 実Entra tokenとmanifestのissuer/audience/version/idtyp/application permission、Register専用callerを確認。M2M CCFの実呼出しが継続する。
-- Google/Microsoft個人・組織、未招待UID拒否、同一origin redirect、Safari/複数タブを実機で確認。
+- Google、未招待UID拒否、同一origin redirect、Safari/複数タブを実機で確認。
 - SA/OAuth Secretの最小権限・保管・更新・旧key無効化を演習。Secretや生tokenをGit/Issue/PR/CIログへ出さない。
 - 旧Writer/Admin JWT、同期timeout、UserManager停止、インポート待機中の権限剥奪を拒否する。
 - 本番artifactでE2E bypass、unsigned emulator token、`/__test/**`を拒否する。

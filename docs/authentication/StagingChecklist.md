@@ -28,9 +28,9 @@ Secret値、SA private_key、Bearer/refresh token、OAuth code、招待token、U
 |---|---|---|---|
 | C1 | 現行読取キーとLegacy/Firebase契約を区別。既存CCFと内部GUID/旧OIDを維持 | 確認済み（コード/文書） | 実効設定を秘密抜きで照合 |
 | F1 | Firebase project ID、Web App ID、API keyの対象projectが一致、Spark | 未確認（実環境） | Firebase管理面で確認、billingを追加しない |
-| F2 | Google/Microsoftのみ有効。SMS/独自パスワード/匿名認証を使わない | 未確認（実環境） | provider・同一メール/別UIDの挙動を確認 |
-| F3 | Microsoft専用Web登録、個人＋組織、tenant common、client ID、Secret期限、callback一致 | 未確認（実環境） | 専用登録の有無を確認、不足時の準備を別途計画 |
-| F4 | UI origin/authDomain/Authorized domains/Google・Microsoft redirect URI/proxyが一致 | 未確認（実環境） | [OAuth helper の運用手順](FirebaseOAuthHelper.md) で実ブラウザーを確認 |
+| F2 | Googleのみ有効。SMS/独自パスワード/匿名認証を使わない | 未確認（実環境） | provider・同一メール/別UIDの挙動を確認 |
+| F3 | Firebase の Microsoft プロバイダーが無効 | 設定確認 |
+| F4 | UI origin/authDomain/Authorized domains/Google redirect URI/proxyが一致 | 未確認（実環境） | [OAuth helper の運用手順](FirebaseOAuthHelper.md) で実ブラウザーを確認 |
 | E1 | 各resourceのtenant、appId、App ID URI、requestedAccessTokenVersion、idtyp | 未確認（実環境） | 以下のmanifest確認をCollector/UserManager別に実施 |
 | E2 | resourceのApplication限定role、callerへの割当と同意、実tokenのroles | 未確認（実環境） | resourceのrole IDとappRoleAssignmentを照合 |
 | E3 | Register/CLI callerのappId比較。Human task用Registerが専用identity | 未確認（実環境） | 同一なら有効化前にRegister専用identityを準備、CLIは保全 |
@@ -42,12 +42,12 @@ Secret値、SA private_key、Bearer/refresh token、OAuth code、招待token、U
 ## A. Firebase/OAuth入力の確認
 
 1. Firebaseコンソールのproject ID、Web構成、料金プランを記録し、三APIとUIのProjectIdを突き合わせる。project numberを代入しない。
-2. AuthenticationのSign-in methodでGoogle/Microsoftの有効状態と対象client IDを確認。Email/Password、Phone、Anonymousを初期構成へ含めない。
-3. Microsoft側でFirebase専用アプリのWebプラットフォーム、組織＋個人のsignInAudienceを確認。既存のM2M resource/callerや旧SPA登録と別であることをappIdで照合する。
-4. FirebaseのMicrosoft providerへ設定するClientId/Secretの対象と期限を、値を表示せず照合する。Secret IDとSecret値を取り違えない。OAuth用SecretをCCF用へ流用しない。
-5. 実際に使うHTTPS UI originからauthDomainとcallbackを決め、Firebase Authorized domains、Microsoft Web redirect URI、Google OAuthの許可URIと照合する。既定firebaseapp.comのcallbackとUI側callbackを別行で台帳に記録する。
+2. AuthenticationのSign-in methodでGoogleの有効状態と対象client IDを確認。Email/Password、Phone、Anonymousを初期構成へ含めない。
+3. Firebase の Microsoft プロバイダーが無効であることを確認する。
+4. 三 API の許可リストが未指定または Google のみであることを確認する。
+5. 実際に使うHTTPS UI originからauthDomainとcallbackを決め、Firebase Authorized domains、Google OAuthの許可URIと照合する。既定firebaseapp.comのcallbackとUI側callbackを別行で台帳に記録する。
 6. `/__/auth/handler`と`/__/auth/iframe`等のGET/POSTが固定projectへ透過proxyされることを確認する。helperの応答、`no-store`、アプリBearerが送信されないこと、`/__/firebase/init.json`のprojectを照合する。
-7. iPhone Safari、Chrome、別タブでGoogle・Microsoft個人・Microsoft組織のredirect復帰とログアウトを確認する。組織側の同意/Conditional Accessで止まる場合は原因を管理者と確認し、不合格または未実施を残す。
+7. iPhone Safari、Chrome、別タブでGoogleのredirect復帰とログアウトを確認する。組織側の同意/Conditional Accessで止まる場合は原因を管理者と確認し、不合格または未実施を残す。
 8. 同じメールの別UID、未招待ユーザー、claims未配布ではアプリ利用/Active化を許可しない。実機ログイン成功と招待・認可の成功を分けて記録する。
 
 ## B. Entra manifest・割当の読取確認
@@ -137,7 +137,7 @@ v1は`appid`、v2は`azp`を使う。両方の存在やどちらかへのfallbac
 
 | ID | 操作・不一致の作り方 | 合格条件 |
 |---|---|---|
-| V1 | 正しい三API/UI/CCF設定で起動・呼出し | Google/Microsoft復帰、正しいcaller×audience×permissionの内部操作が成功。個人DTOや人間Admin権限はM2Mへ露出しない |
+| V1 | 正しい三API/UI/CCF設定で起動・呼出し | Google復帰、正しいcaller×audience×permissionの内部操作が成功。個人DTOや人間Admin権限はM2Mへ露出しない |
 | V2 | Mode/ProjectId/tenant/audience/scope/caller配列/credential pathを一つずつ空・placeholder・未知値にする | 必須なら起動拒否。値や秘密を出さず項目名だけを示す。任意の未公開Claims.Reconcileの空配列は閉じたまま |
 | V3 | UIだけ別projectへ向ける、または三APIのProjectIdを不一致にする | 誤project tokenで401。UI/三APIの事前照合で不一致を検出。Legacyへfallbackしない |
 | V4 | authDomainの別ホスト、callback違い、proxyなし/302/SPA fallbackを設定コピーで再現 | redirect不一致・helper異常を検出しログイン合格にしない。token/認可codeを保存せず元設定へ復帰 |
@@ -147,23 +147,23 @@ v1は`appid`、v2は`azp`を使う。両方の存在やどちらかへのfallbac
 | V8 | CLI callerからcheck-task、Human task contextなしでRegister起点書込み、M2Mからusers/me/Adminを呼ぶ | 401/403。専用Register actor検証を迂回できない。後半は#595/#596後に確認 |
 | V9 | 隔離設定でCCF Secretを空/無効値にし、新しいprocessでtoken取得 | 取得失敗または必須設定の起動拒否。匿名送信・他credentialへのfallbackなし。生値をログへ出さない |
 | V10 | passwordCredentials.endDateTimeをUTC現在時刻と比較。既存の期限切れstaging Secretがあれば隔離hostで新規token取得 | 期限切れを事前検出。実取得も失敗。期限切れ検体がなければ取得試験は未実施と残し、本番Secretの期限を変更しない |
-| V11 | Microsoft OAuth用の無効/期限切れstaging Secretで再ログイン | Microsoftログインが失敗し識別可能なエラーを表示。Google/旧Entraへの自動fallbackで成功扱いしない。期限切れ検体がなければ未実施 |
+| V11 | Microsoft で認証した Firebase トークンを公開 API に渡す | 401 |
 | V12 | SAファイルなし、読取不能、project違い、権限不足、無効化した専用test keyで実SDK呼出し | 起動拒否または同期/照会の明示失敗。DBの降格/停止を戻さず、重要操作は503。JSONの読取だけで成功扱いしない |
 | V13 | 正しいSAの最小権限でGetUser、Claims更新、disable/revoke、read-back | 全操作成功、config変更/ユーザー作成削除/custom token署名の追加権限を不要と確認。対象は専用test userだけ |
 | V14 | 更新したOAuth/CCF/SAで新しいprocess/認証セッションを開始 | R1/R2が成功。古いaccess tokenが動くことを旧Secretの有効性の証拠にしない |
 
-V9/V10は送信CCF、V11はFirebase→MicrosoftのWeb OAuth、V12/V13はFirebase Adminの別経路。
+V9/V10は送信CCF、V11はMicrosoft ログインの拒否、V12/V13はFirebase Adminの別経路。
 Secret失効後も発行済みJWTが有効な場合があるため、期限切れ/更新試験は必ず新しいtoken取得で確認する。
 後続の起動時検証・HTTP試験で判明した差分は本表と設定契約へ反映する。
 
-## R1. Microsoft OAuth / CCF Secretの更新演習
+## R1. CCF Secretの更新演習
 
-1. 対象appId、用途、保存/注入先、key ID、UTC期限、担当者を台帳で確認する。OAuthとCCFを別の行で管理する。
+1. 対象appId、用途、保存/注入先、key ID、UTC期限、担当者を台帳で確認する。
 2. 対象staging登録に新Secretを追加し、安全な保管先へ渡す。値をコマンド引数・Issue・ログへ入れない。
-3. OAuthはFirebase Microsoft provider、CCFは対象callerのsecret参照を更新する。必要なrevision切替/再起動を行う。
-4. OAuthはGoogle・Microsoft個人/組織の新規セッションで復帰、CCFは新しいprocessでresource別token取得と内部呼出しを確認する。MSAL cacheの成功で代替しない。
+3. 対象callerのsecret参照を更新する。必要なrevision切替/再起動を行う。
+4. 新しいprocessでresource別token取得と内部呼出しを確認する。MSAL cacheの成功で代替しない。
 5. 新credentialの反映を確認してから旧Secretを無効化/削除し、再度新規取得を確認する。失敗時は本番へ進まず既知の有効設定を維持する。
-6. key ID/期限/設定版/試験結果だけを台帳へ追記する。WIFへ移行してもMicrosoft OAuth Secretは別途更新が必要。
+6. key ID/期限/設定版/試験結果だけを台帳へ追記する。
 
 ## R2. Firebase Admin SAキーの更新演習
 

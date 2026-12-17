@@ -26,7 +26,7 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
 
     internal static bool IsValid(IdentityMaintenanceMode mode, IdentityMaintenanceRequest input, string projectId) =>
         input.ProjectId == projectId && IsText(input.Uid, 128) && IsText(input.ProviderSubject, 256)
-        && input.Provider is "google.com" or "microsoft.com"
+        && input.Provider == "google.com"
         && input.UserId != Guid.Empty && input.OperatorId != Guid.Empty && input.OperationId != Guid.Empty
         && input.EvidenceId != Guid.Empty && input.VerificationMethod is "InPerson" or "KnownPhone" or "KnownMessaging"
         && (mode switch

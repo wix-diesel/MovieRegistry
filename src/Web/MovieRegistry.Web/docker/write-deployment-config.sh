@@ -37,15 +37,10 @@ firebase_project=${MOVIE_REGISTRY_FIREBASE_PROJECT_ID:-}
 firebase_api_key=${MOVIE_REGISTRY_FIREBASE_API_KEY:-}
 firebase_app_id=${MOVIE_REGISTRY_FIREBASE_APP_ID:-}
 password_login=false
-google_only=false
 
 if [ "${MOVIE_REGISTRY_ENABLE_PASSWORD_LOGIN:-}" = true ] &&
     [ -n "$firebase_project" ] && [ "${MOVIE_REGISTRY_PASSWORD_LOGIN_PROJECT_ID:-}" = "$firebase_project" ]; then
     password_login=true
-fi
-
-if [ "${MOVIE_REGISTRY_GOOGLE_ONLY:-}" = true ]; then
-    google_only=true
 fi
 
 is_host() {
@@ -107,7 +102,7 @@ fi
     if [ -n "$firebase_project" ]; then
         printf ',firebaseProjectId:"%s",firebaseApiKey:"%s",firebaseAppId:"%s"' "$firebase_project" "$firebase_api_key" "$firebase_app_id"
     fi
-    printf ',passwordLoginEnabled:%s,googleOnly:%s' "$password_login" "$google_only"
+    printf ',passwordLoginEnabled:%s' "$password_login"
     printf '});\n'
     write_announcements_config
 } > /usr/share/nginx/html/deployment-config.js

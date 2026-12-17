@@ -302,7 +302,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         if (providerId == "password")
             return new FirebaseLinkedProvider("password", verified.Uid, verified.Email);
 
-        if (providerId is not ("google.com" or "microsoft.com"))
+        if (providerId != "google.com")
             return null;
 
         var providers = verified.Providers.Where(provider => provider.Provider == providerId).Take(2).ToArray();

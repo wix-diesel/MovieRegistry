@@ -1,6 +1,6 @@
 # 認証・認可仕様
 
-公開 API は `FirebaseHuman` で Google または Microsoft の Firebase ID トークンを検証します。人間の権限の正本は UserManager DB です。クレームは `role`、内部 GUID の `app_user_id`、正整数の `claims_version` を使用します。
+公開 API は `FirebaseHuman` で Google の Firebase ID トークンを検証します。人間の権限の正本は UserManager DB です。クレームは `role`、内部 GUID の `app_user_id`、正整数の `claims_version` を使用します。
 
 | ポリシー | 用途 |
 | --- | --- |

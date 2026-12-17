@@ -7,20 +7,19 @@ const expectNoPageOverflow = (page: Page) =>
     document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )).toBe(0)
 
-test('ログイン画面は両方のプロバイダーと公式ボタン画像を表示する', async ({ page }) => {
+test('ログイン画面はGoogle の公式ボタンのみを表示する', async ({ page }) => {
   await page.goto('/login')
   const google = page.getByRole('button', { name: 'Sign in with Google' })
   const microsoft = page.getByRole('button', { name: 'Microsoft でログイン' })
   for (const viewport of widths) {
     await page.setViewportSize(viewport)
     await expect(google).toBeVisible()
-    await expect(microsoft).toBeVisible()
+    await expect(microsoft).toHaveCount(0)
     await expect.poll(() => google.locator('img').evaluate(img => img instanceof HTMLImageElement ? img.naturalWidth : 0)).toBeGreaterThan(0)
     await expectNoPageOverflow(page)
   }
   await google.focus()
-  await page.keyboard.press('Tab')
-  await expect(microsoft).toBeFocused()
+  await expect(google).toBeFocused()
 })
 
 test('利用状況の取得中・失敗と長いアカウント名を表示し、キーボードで招待の確認に進める', async ({ page, scenario, signIn }) => {

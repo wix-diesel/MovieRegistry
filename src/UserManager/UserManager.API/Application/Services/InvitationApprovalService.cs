@@ -99,7 +99,7 @@ public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationR
         var issuer = invitation.CandidateIssuer;
         var uid = invitation.CandidateFirebaseUid;
         if (issuer is null || uid is null || invitation.ClaimedAt is null ||
-            invitation.CandidateUserName is null || invitation.CandidateProvider is not ("google.com" or "microsoft.com") ||
+            invitation.CandidateUserName is null || invitation.CandidateProvider != "google.com" ||
             string.IsNullOrWhiteSpace(invitation.CandidateProviderSubject) ||
             invitation.InitialRole is not (AppRoles.User or AppRoles.Writer or AppRoles.Admin))
             return Reject<Guid>(FirebaseAdminUserErrorKind.Conflict, "invitation_not_pending");

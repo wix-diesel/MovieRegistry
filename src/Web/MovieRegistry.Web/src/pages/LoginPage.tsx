@@ -9,7 +9,7 @@ import {
   clearInvitationRedirect, getInvitationToken, invitationPath, rememberInvitationRedirect,
 } from '../auth/invitationToken'
 import type { FirebaseLogin } from '../models/auth'
-import { microsoftLoginEnabled, passwordLoginEnabled } from '../deploymentConfig'
+import { passwordLoginEnabled } from '../deploymentConfig'
 import { APP_TITLE, buildPageTitle } from '../config/appConfig'
 import { rememberLoginReturn } from '../components/routing/returnPath'
 import { startLoginFlowMetric } from '../services/analyticsService'
@@ -94,14 +94,6 @@ export const LoginPage = () => {
             >
               <img src={googleSignIn} width="180" height="40" alt="Sign in with Google" />
             </button>
-            {microsoftLoginEnabled && <button
-              type="button"
-              className="theater-button"
-              onClick={() => void onLogin('microsoft')}
-              disabled={authLoading}
-            >
-              Microsoft でログイン
-            </button>}
           </div>
           {passwordLoginEnabled && (
             <form className="auth-form" method="post" onSubmit={onPasswordSubmit} aria-busy={authLoading}>
