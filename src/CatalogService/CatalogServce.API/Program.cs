@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Azure.Storage.Blobs;
 using MovieRegistry.ImageJobs;
 using Microsoft.AspNetCore.RateLimiting;
@@ -30,6 +31,7 @@ public partial class Program
             return await CatalogSyncJob.RunAsync(args[1..]);
         }
 
+        var startupTimestamp = Stopwatch.GetTimestamp();
         var builder = WebApplication.CreateBuilder(args);
         builder.Configuration.RejectFirebaseEmulatorConfiguration();
         builder.AddServiceDefaults();
@@ -56,7 +58,9 @@ public partial class Program
 
         var app = builder.Build();
 
+        var migrationTimestamp = Stopwatch.GetTimestamp();
         await app.ApplyPendingMigrationsAsync<MovieDbContext>();
+        var migrationDuration = Stopwatch.GetElapsedTime(migrationTimestamp);
 
         app.MapDefaultEndpoints();
 
@@ -76,6 +80,10 @@ public partial class Program
 
         // ルートに付くメタデータを確定してから認可を検査し、選択した認証モードを適用する。
         app.MapControllers().Finally(CollectorAuthorization.ConfigureEndpoint);
+
+        app.Lifetime.ApplicationStarted.Register(() => app.Logger.LogInformation(
+            "カタログ API の起動が完了しました。起動 {StartupMilliseconds:F0} ms、マイグレーション処理 {MigrationMilliseconds:F0} ms",
+            Stopwatch.GetElapsedTime(startupTimestamp).TotalMilliseconds, migrationDuration.TotalMilliseconds));
 
         await app.RunAsync();
         return 0;
