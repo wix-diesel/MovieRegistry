@@ -100,7 +100,9 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
 
             var totalCount = await filterQuery.CountAsync().ConfigureAwait(false);
 
+            // 関連コレクションを個別に読み込み、一覧の行数が組み合わせで増えることを防ぐ。
             IQueryable<Movie> dataQuery = filterQuery
+                .AsSplitQuery()
                 .Include(m => m.Genres)
                 .Include(m => m.Images)
                 .Include(m => m.ExternalReviewScores);
