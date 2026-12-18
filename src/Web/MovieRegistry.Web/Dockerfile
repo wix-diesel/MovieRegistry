@@ -1,13 +1,14 @@
 # syntax=docker/dockerfile:1.7
 
-ARG BUILD_IMAGE=node:24-alpine
+ARG BUILD_IMAGE=node:26-alpine
 ARG RUNTIME_IMAGE=nginx:1.30.9-alpine
 
 FROM ${BUILD_IMAGE} AS build
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')" \
+    && pnpm install --frozen-lockfile
 
 COPY tsconfig*.json vite.config.ts index.html nginx-firebase-oauth.conf.template ./
 COPY public ./public

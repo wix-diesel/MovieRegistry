@@ -20,7 +20,7 @@ React は Azure Blob Storage の公開 `announcements/index.json` を直接読�
    ```
 
 3. 画像を添える場合は `announcements/articles/media/` に PNG、JPEG、WebP、GIF または AVIF を置き、Markdown で `![説明](media/filename.webp)` と参照します。外部画像と生 HTML は表示されません。
-4. Node.js 24 で `node .github/scripts/validate-announcements.mjs` を実行し、PR で原稿をレビューします。インデックスと本文は同じ PR に含めます。
+4. Node.js 26 で `node .github/scripts/validate-announcements.mjs` を実行し、PR で原稿をレビューします。インデックスと本文は同じ PR に含めます。
 5. 更新時は同じ ID を使います。掲載を終了するときはインデックスから項目を外します。配信処理は、古いインデックスの参照先を維持するため Blob を自動削除しません。ロールバックは原稿変更の revert を `main` にマージして再公開します。
 
 公開先は匿名で読み取れます。個人情報、認証情報、トークン、機密情報、未公開の脆弱性情報は原稿に含めないでください。未来日付は UI 上の表示条件です。公開前に秘匿が必要な記事は、公開時まで配信用ブランチにマージしないでください。キャッシュや閲覧者が保存済みのファイルは回収できません。

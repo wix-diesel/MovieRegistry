@@ -13,7 +13,7 @@ pnpm run test:e2e:ui
 pnpm exec playwright show-report
 ```
 
-Node.js 24 系・pnpm 10.22.0・`global.json` の .NET SDK を使用します。
+Node.js 26 系・pnpm 10.22.0・`global.json` の .NET SDK を使用します。
 初回は NuGet パッケージ取得と API のビルドが実行されます。
 Entra の資格情報、SQL Server、Redis、Azure Blob、TMDB API Key は不要です。
 既存の Chromium を明示的に使う環境では `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` に実行ファイルを指定できます。
