@@ -7,6 +7,8 @@ export default defineConfig({
     include: ['tests/**/*.test.{ts,tsx}'],
     globals: true,
     environment: 'jsdom',
+    // Node.js の Web Storage を無効にし、jsdom のストレージを使う。
+    execArgv: ['--no-experimental-webstorage'],
     setupFiles: './vitest.setup.ts',
     css: true,
     coverage: {
