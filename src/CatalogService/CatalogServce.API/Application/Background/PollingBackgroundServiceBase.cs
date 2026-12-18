@@ -52,7 +52,11 @@ namespace MovieRegistry.Catalog.API.Application.Background
 
             if (Options.RunOnStartup)
             {
+                var startTimestamp = _timeProvider.GetTimestamp();
+                _logger.LogInformation("起動時の同期処理を開始します。設定 {Section}", ConfigurationSection);
                 await RunOnceAsync(stoppingToken).ConfigureAwait(false);
+                _logger.LogInformation("起動時の同期処理が終了しました。設定 {Section}、経過 {ElapsedMilliseconds:F0} ms",
+                    ConfigurationSection, _timeProvider.GetElapsedTime(startTimestamp).TotalMilliseconds);
             }
 
             using var timer = new PeriodicTimer(Options.NormalizedPollingInterval, _timeProvider);
