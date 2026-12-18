@@ -51,11 +51,11 @@ public class FirebaseIdentitySqlServerTests
         var auditId = Guid.NewGuid();
         var thumbnail = $"thumbnails/{userId}";
         var now = DateTime.UtcNow;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO [Users] ([UserId],[EntraObjectId],[Email],[UserName],[ThumbnailUrl],[Role],[Status],[CreatedAt],[UpdatedAt])
             VALUES ({userId},{oid},N' Contact@Example.test ',N'既存ユーザー',{thumbnail},N'User',N'Active',{now},{now})
             """);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO [UserAuditLogs] ([Id],[ActorUserId],[TargetUserId],[Action],[Result],[CreatedAt])
             VALUES ({auditId},{actorOid},{oid},N'Create',N'Success',{now})
             """);
@@ -104,7 +104,7 @@ public class FirebaseIdentitySqlServerTests
         var oid1 = Guid.NewGuid();
         var oid2 = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO [Users] ([UserId],[EntraObjectId],[Email],[UserName],[Role],[Status],[CreatedAt],[UpdatedAt])
             VALUES ({id1},{oid1},N'Case@example.test',N'一人目',N'User',N'Active',{now},{now}),
                    ({id2},{oid2},N'case@example.test',N'二人目',N'User',N'Active',{now},{now})

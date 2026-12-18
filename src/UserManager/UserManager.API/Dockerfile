@@ -1,5 +1,5 @@
-ARG BUILD_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0
+ARG BUILD_IMAGE=mcr.microsoft.com/dotnet/sdk:11.0
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:11.0
 
 FROM ${RUNTIME_IMAGE} AS base
 USER $APP_UID

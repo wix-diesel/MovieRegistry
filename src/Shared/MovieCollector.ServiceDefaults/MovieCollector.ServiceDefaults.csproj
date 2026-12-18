@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <!-- 認証ライブラリの推移的依存が古い版に戻らないように固定する。 -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.Identity.Client" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
 

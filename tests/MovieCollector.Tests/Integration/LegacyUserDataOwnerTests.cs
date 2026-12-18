@@ -113,7 +113,7 @@ public sealed class LegacyUserDataOwnerTests
         await using var db = await OpenAsync();
         var appId = emptyAppId ? Guid.Empty : Guid.NewGuid();
         var ownerId = emptyAppId ? Guid.NewGuid() : Guid.Empty;
-        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => db.Database.ExecuteSqlInterpolatedAsync(
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => db.Database.ExecuteSqlAsync(
             $"INSERT INTO LegacyUserDataOwners (AppUserId, DataOwnerId, CreatedAt) VALUES ({appId}, {ownerId}, {DateTimeOffset.UtcNow})", Ct));
     }
 

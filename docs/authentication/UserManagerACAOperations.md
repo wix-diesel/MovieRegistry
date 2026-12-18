@@ -34,10 +34,10 @@ Collector/Register の最新権限クライアントの HTTP timeout は現行 8
 ## Migrationの明示工程
 
 1. DBバックアップ・復元、スキーマ差分、旧GUID/OID/個人データ保全、実行担当者・時間帯を確認。本番DBへテストは流さない。
-2. 同じcommit SHAと.NET 10/CIと同じEF CLIで、隔離環境に冪等 SQL を生成する。既存 DB の `dbo.__EFMigrationsHistory` で適用済み版を特定し、始点を確認する。以下は GUID 移行済みの例。新規 DB の始点は `0`。
+2. 同じcommit SHAと.NET 11/CIと同じEF CLIで、隔離環境に冪等 SQL を生成する。既存 DB の `dbo.__EFMigrationsHistory` で適用済み版を特定し、始点を確認する。以下は GUID 移行済みの例。新規 DB の始点は `0`。
 
    ```bash
-   dotnet tool install --global dotnet-ef --version 10.0.14
+   dotnet tool install --global dotnet-ef --version 11.0.1
    dotnet ef migrations script 20260613133811_ChangeUserPrimaryKeyToInternalGuid 20261117022855_AddInvitationsAndClaimsSync \
      --idempotent --project src/UserManager/UserManager.API --context UserDbContext \
      --configuration Release --output usermanager-migrations.review.sql

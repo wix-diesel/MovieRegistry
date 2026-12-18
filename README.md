@@ -34,7 +34,7 @@ Movie Registryは、映画情報を収集・管理するためのマイクロサ
 
 **技術スタック：**
 
-- ASP.NET Core 10.0
+- ASP.NET Core 11.0
 - Entity Framework Core
 - SQL Server
 - Swagger/OpenAPI (NSwag)
@@ -81,7 +81,7 @@ TMDBから映画情報を取得して登録するコンソールアプリケー�
 
 **技術スタック：**
 
-- .NET 10.0（コンソールアプリケーション）
+- .NET 11.0（コンソールアプリケーション）
 - Microsoft.Extensions.Hosting
 - HttpClient
 
@@ -108,7 +108,7 @@ python3 tools/broadcast-schedule/fetch_schedule.py --month 2026-11 --output broa
 ### 前提条件
 
 - Docker Desktop または Docker Engine
-- .NET SDK 10.0 (ローカル開発の場合)
+- .NET SDK 11.0 (ローカル開発の場合)
 - SQL Server (ローカル開発の場合)
 
 ### Dockerを使用したセットアップ

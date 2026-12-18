@@ -53,7 +53,7 @@ public sealed class ImportTaskRequesterSqlServerTests
             var otherGuid = Guid.NewGuid();
             var userId = Guid.NewGuid();
             var now = DateTime.UtcNow;
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO dbo.ImportTasks (TaskId, Status, PayloadFilePath, CreatedAt, UpdatedAt, RequestedByUserId, Results)
                 VALUES ({verified}, N'Completed', N'first.json', {now}, {now}, {legacyOid}, N'[]'),
                        ({unknown}, N'Ready', N'second.json', {now}, {now}, {otherGuid}, NULL)
@@ -71,7 +71,7 @@ public sealed class ImportTaskRequesterSqlServerTests
                     AppUserId uniqueidentifier NOT NULL
                 );
                 """);
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO #VerifiedImportTaskOwners (TaskId, LegacyOid, AppUserId)
                 VALUES ({verified}, {legacyOid}, {userId}), ({unknown}, {legacyOid}, {userId});
                 """);
@@ -82,7 +82,7 @@ public sealed class ImportTaskRequesterSqlServerTests
             Assert.Equal(51002, mismatch.Number);
             Assert.False(await db.ImportTasks.AnyAsync(task => task.RequestedByAppUserId != null));
 
-            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM #VerifiedImportTaskOwners WHERE TaskId = {unknown}");
+            await db.Database.ExecuteSqlAsync($"DELETE FROM #VerifiedImportTaskOwners WHERE TaskId = {unknown}");
             await db.Database.ExecuteSqlRawAsync(script);
             await db.Database.ExecuteSqlRawAsync(script);
 
@@ -246,7 +246,7 @@ public sealed class ImportTaskRequesterSqlServerTests
             ready.PayloadFilePath = await fileStorage.SaveAsync(ready.TaskId, json, ct);
             expired.PayloadFilePath = $"{expired.TaskId}.json";
             // 現行の EF モデルを経由せず、移行元のスキーマに存在する列で旧タスクを作成する。
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO dbo.ImportTasks
                     (TaskId, Status, PayloadFilePath, CreatedAt, UpdatedAt, ActorKind, RequestedByAppUserId,
                      RequestedClaimsVersion, ProcessingLeaseId, ProcessingLeaseExpiresAt)

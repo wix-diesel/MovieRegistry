@@ -41,7 +41,7 @@ internal sealed class TestImages(string scenarioId) : IFileStorageService, IThum
     /// <inheritdoc />
     public Task<(Stream Stream, string ContentType)?> DownloadAsync(string blobName, CancellationToken ct = default)
         => Task.FromResult(images.TryGetValue(blobName, out var image)
-            ? ((Stream)new MemoryStream(image.Content), image.ContentType) : ((Stream, string)?)null);
+            ? ((Stream)new ReadOnlyMemoryStream(image.Content), image.ContentType) : ((Stream, string)?)null);
 
     /// <inheritdoc />
     public Task DeleteAsync(string blobName, CancellationToken ct = default)

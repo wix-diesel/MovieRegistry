@@ -4,7 +4,7 @@ import baseConfig from '../../playwright.config'
 import { emulatorUrl, projectId } from './settings'
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url))
-const startHost = 'dotnet ../MovieRegistry.E2EHost/bin/Debug/net10.0/MovieRegistry.E2EHost.dll --auth-emulator'
+const startHost = 'dotnet ../MovieRegistry.E2EHost/bin/Debug/net11.0/MovieRegistry.E2EHost.dll --auth-emulator'
 
 export default defineConfig({
   ...baseConfig,

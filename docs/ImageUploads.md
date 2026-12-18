@@ -45,7 +45,7 @@ ImageJobs__LocalEvents=true
 **本番は Flex Consumption / On Demand / Always Ready 0 台に、ZIP パッケージで配備する。** ローカル用 Dockerfile をそのまま Azure の Premium プランへ配備すると固定費が発生するため、無料枠を使う構成とは分ける。
 
 1. 画像処理専用の GPv2 Storage と、Function ホスト用 GPv2 Storage を同じリージョンに用意する。画像用アカウントでは Blob の匿名アクセスを許可し、公開するコンテナは `images` だけに限定する。ホスト用アカウントは非公開。
-2. API とは別の Function App を Flex Consumption / .NET isolated 10.0 で作成する。API にも Managed Identity を割り当てる。
+2. API とは別の Function App を Flex Consumption / .NET isolated 11.0 で作成する。API にも Managed Identity を割り当てる。
 3. 画像用ストレージに入力・出力・状態・配信失敗用コンテナと `image-events` キューを作成する。Event Grid は原本コンテナの `BlobCreated` 通知をキューに配信する。API と Function App の各 Managed Identity には、使用するコンテナとキューの権限を割り当てる。Function App にはホスト用ストレージのアクセス権限も付与する。
 4. API と Function App に次の設定を追加し、各サービスの Managed Identity で画像用ストレージに接続する。
 

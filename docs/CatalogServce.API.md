@@ -21,7 +21,7 @@ CatalogServce.API は、映画・人物の共有カタログと、ユーザー�
 - 外部サービスIDの管理
 
 ### 技術スタック
-- **フレームワーク**: ASP.NET Core 10.0
+- **フレームワーク**: ASP.NET Core 11.0
 - **ORM**: Entity Framework Core
 - **データベース**: SQL Server
 - **API ドキュメント**: Swagger/OpenAPI (NSwag)
