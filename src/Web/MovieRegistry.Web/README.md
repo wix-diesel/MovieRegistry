@@ -4,9 +4,8 @@ Movie Registry のフロントエンド（React + TypeScript + Vite）です。
 
 ## 開発環境
 
-Node.js 24.15.0 以降の 24 系と pnpm 10.22.0 を使用してください。
-CI と Docker のビルドにも Node.js 24 系を使用します。
-Node.js 22 系を使用する場合は 22.22.2 以降が必要です。
+Node.js 26 系と pnpm 10.22.0 を使用してください。CI と Docker のビルドにも Node.js 26 系を使用します。
+pnpm が未インストールの場合は `npm install --global pnpm@10.22.0` でインストールできます。
 
 ## 必要な環境変数
 

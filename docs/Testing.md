@@ -5,8 +5,7 @@
 
 ## UI
 
-Node.js 24.15.0 以降の 24 系と pnpm 10.22.0 を使用します。
-古い Node.js では jsdom / undici の初期化に失敗してテストを開始できません。
+Node.js 26 系と pnpm 10.22.0 を使用します。
 
 ```bash
 cd src/Web/MovieRegistry.Web

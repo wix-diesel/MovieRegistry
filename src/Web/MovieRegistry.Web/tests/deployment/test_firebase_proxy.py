@@ -66,7 +66,7 @@ class FirebaseProxyTests(unittest.TestCase):
         resources.callback(docker, "network", "rm", network)
 
         stub = docker("create", "--network", network, "--network-alias", FIREBASE_HOST,
-                      "node:24-alpine", "node", "/fixture/stub.cjs")
+                      "node:26-alpine", "node", "/fixture/stub.cjs")
         resources.callback(docker, "rm", "-f", stub)
         docker("cp", str(fixture), f"{stub}:/fixture")
         docker("start", stub)
