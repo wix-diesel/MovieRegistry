@@ -45,6 +45,9 @@ public class User
     /// </summary>
     public string Role { get; set; } = AppRoles.User;
 
+    /// <summary>管理者が一般ユーザー向けの招待発行を許可したかどうか。</summary>
+    public bool CanInvite { get; set; }
+
     /// <summary>
     /// 利用状態。同期処理の状態とは別に管理する。
     /// </summary>

@@ -16,18 +16,23 @@ public sealed class InternalAuthorizationService(
 {
     internal async Task<Result<AuthorizationCheckDecision>> CheckAsync(AuthorizationCheckRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.UserToken))
-            return Finish(request.Action, Failure(CurrentUserAuthorizationFailure.Unauthenticated));
-
-        var validated = await authentication.ValidateForwardedFirebaseTokenAsync(request.UserToken, ct);
-        if (!validated.IsValid)
-            return Finish(request.Action, Failure(validated.FirebaseSigningKeysAreUnavailable()
-                ? CurrentUserAuthorizationFailure.Unavailable : CurrentUserAuthorizationFailure.Unauthenticated));
-
         var minimumRole = request.Action == PersonalBulk ? AppRoles.User : AppRoles.Writer;
-        var result = await resolver.ResolveActorAsync(new ClaimsPrincipal(validated.ClaimsIdentity), request.UserToken,
+        return Finish(request.Action, await ResolveForwardedAsync(request.UserToken, minimumRole, ct));
+    }
+
+    internal async Task<Result<CurrentUserResolver.FirebaseActor>> ResolveForwardedAsync(
+        string userToken, string minimumRole, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userToken))
+            return Failure(CurrentUserAuthorizationFailure.Unauthenticated);
+
+        var validated = await authentication.ValidateForwardedFirebaseTokenAsync(userToken, ct);
+        if (!validated.IsValid)
+            return Failure(validated.FirebaseSigningKeysAreUnavailable()
+                ? CurrentUserAuthorizationFailure.Unavailable : CurrentUserAuthorizationFailure.Unauthenticated);
+
+        return await resolver.ResolveActorAsync(new ClaimsPrincipal(validated.ClaimsIdentity), userToken,
             new FirebaseHumanCurrentRequirement(minimumRole), ct);
-        return Finish(request.Action, result);
     }
 
     internal async Task<Result<AuthorizationCheckDecision>> CheckTaskAsync(TaskAuthorizationCheckRequest request, CancellationToken ct)

@@ -34,7 +34,7 @@ public class Program
         var invitationApprovalEnabled = invitationRegistrationEnabled &&
             builder.Configuration.GetValue<bool>("InvitationApproval:Enabled");
         builder.Services.AddControllers().UseAdminUsersMode(firebaseAdminEnabled, invitationRegistrationEnabled,
-                invitationApprovalEnabled)
+                invitationApprovalEnabled, builder.Configuration.GetValue<bool>("UserInvitations:Enabled"))
             .AddInternalAuthorization(builder.Configuration);
 
         builder.Services.AddOpenApi();
@@ -44,6 +44,7 @@ public class Program
         builder.Services.AddConfiguredCors(builder.Configuration);
 
         RegisterServices(builder, firebaseAdminEnabled);
+        AddFriendServices(builder.Services);
         if (invitationRegistrationEnabled)
             AddInvitationRegistration(builder.Services);
 
@@ -79,8 +80,7 @@ public class Program
         app.UseCors();
         app.UseAuthentication();
         app.UseAuthorization();
-        if (invitationRegistrationEnabled)
-            app.UseRateLimiter();
+        app.UseRateLimiter();
         app.MapControllers();
 
         await app.RunAsync();
@@ -102,6 +102,21 @@ public class Program
         if (!builder.ShouldSerialize("Max Pool Size"))
             builder.MaxPoolSize = Math.Max(10, builder.MinPoolSize);
         return builder.ConnectionString;
+    }
+
+    internal static void AddFriendServices(IServiceCollection services)
+    {
+        services.AddScoped<FriendService>();
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("FriendRegistration", context =>
+                RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirst("app_user_id")?.Value ?? "",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+                    }));
+        });
     }
 
     private static void AddInvitationRegistration(IServiceCollection services)
@@ -131,7 +146,8 @@ public class Program
                 await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests,
                     extensions: new Dictionary<string, object?>
                     {
-                        ["code"] = "invitation_rate_limited",
+                        ["code"] = context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == "FriendRegistration"
+                            ? "friend_rate_limited" : "invitation_rate_limited",
                         ["traceId"] = context.TraceIdentifier
                     }).ExecuteAsync(context);
             };

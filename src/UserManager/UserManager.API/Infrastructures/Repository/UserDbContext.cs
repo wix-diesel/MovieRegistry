@@ -26,6 +26,12 @@ public class UserDbContext : DbContext
     /// <summary>ユーザーごとの永続的な同期予定。</summary>
     public DbSet<ClaimsSyncState> ClaimsSyncStates { get; set; } = null!;
 
+    /// <summary>フレンドコード。</summary>
+    public DbSet<FriendCode> FriendCodes => Set<FriendCode>();
+
+    /// <summary>本人ごとのフレンド登録。</summary>
+    public DbSet<FriendRegistration> FriendRegistrations => Set<FriendRegistration>();
+
     /// <summary>指定された接続構成でコンテキストを生成する。</summary>
     public UserDbContext(DbContextOptions<UserDbContext> options) : base(options)
     {
@@ -126,6 +132,17 @@ public class UserDbContext : DbContext
         audit.HasIndex(l => l.OperationId);
         audit.HasIndex(l => l.CorrelationId);
         audit.HasIndex(l => l.CreatedAt);
+
+        var code = modelBuilder.Entity<FriendCode>();
+        code.HasKey(c => c.UserId);
+        code.Property(c => c.Code).HasMaxLength(16).IsUnicode(false);
+        code.HasIndex(c => c.Code).IsUnique();
+        code.HasOne<User>().WithOne().HasForeignKey<FriendCode>(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        var registration = modelBuilder.Entity<FriendRegistration>();
+        registration.HasKey(r => new { r.UserId, r.FriendId });
+        registration.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
+        registration.HasOne<User>().WithMany().HasForeignKey(r => r.FriendId).OnDelete(DeleteBehavior.Restrict);
 
         UserManagementModelConfiguration.Configure(modelBuilder);
     }

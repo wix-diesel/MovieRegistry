@@ -321,6 +321,7 @@ public sealed partial class AdminUsersHttpTests
         internal ConcurrentDictionary<string, bool> Disabled { get; } = new();
         internal TimeProvider? Clock { get; init; }
         internal bool InvitationRegistrationEnabled { get; init; } = true;
+        internal bool UserInvitationsEnabled { get; init; }
         internal bool PasswordLoginEnabled { get; init; }
         internal bool InvitationApprovalEnabled { get; init; } = true;
         internal Func<string, CancellationToken, Task>? BeforeUserRead { get; init; }
@@ -367,6 +368,7 @@ public sealed partial class AdminUsersHttpTests
                 ["Firebase__PasswordLoginProjectId"] = PasswordLoginEnabled ? CredentialFile.Project : null,
                 ["FirebaseAdmin__Enabled"] = (connection is not null).ToString(),
                 ["InvitationRegistration__Enabled"] = (connection is not null && InvitationRegistrationEnabled).ToString(),
+                ["UserInvitations__Enabled"] = UserInvitationsEnabled.ToString(),
                 ["InvitationApproval__Enabled"] = InvitationApprovalEnabled.ToString(),
                 ["FirebaseAdmin__CredentialSource"] = "ServiceAccountFile",
                 ["FirebaseAdmin__CredentialFile"] = System.IO.Path.GetFullPath("synthetic-unused-service-account.json"),

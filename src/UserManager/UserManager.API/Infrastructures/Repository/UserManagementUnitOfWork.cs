@@ -65,6 +65,23 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
                 : Result.FromException<T>(actor.Error!);
         }, ct, invitationId);
 
+    internal Task<Result<T>> ExecuteAsInviterAsync<T>(
+        ClaimsPrincipal principal, Func<Guid, Task<Result<T>>> operation, CancellationToken ct)
+        => ExecuteAdminChangeAsync(async () =>
+        {
+            var actor = currentUser is null
+                ? CurrentUserResolver.Denied(CurrentUserAuthorizationFailure.Unavailable)
+                : await currentUser.RecheckAsync(principal, AppRoles.User, ct);
+            if (!actor.IsSuccessful)
+                return Result.FromException<T>(actor.Error!);
+
+            if (!await context.Users.AnyAsync(user => user.UserId == actor.Value && user.CanInvite &&
+                user.Role != AppRoles.Admin && user.Status == UserStatuses.Active, ct))
+                return Result.FromException<T>(new FirebaseAdminUserError(
+                    FirebaseAdminUserErrorKind.Forbidden, "invitation_permission_required"));
+            return await operation(actor.Value);
+        }, ct);
+
     internal Task<Result<T>> ExecuteAdminChangeAsync<T>(Func<Task<Result<T>>> operation, CancellationToken ct,
         Guid? invitationId = null)
         => ExecuteChangeAsync(IsolationLevel.Serializable, async () =>
@@ -83,6 +100,15 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
             // 同じ UID の操作受付は招待が異なっても直列化する。
             var applicant = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{issuer}\n{uid}")));
             await LockAsync($"UserManager:Applicant:{applicant}", ct);
+            return await operation();
+        }, ct);
+
+    internal Task<Result<T>> ExecuteFriendChangeAsync<T>(Func<Task<Result<T>>> operation, CancellationToken ct)
+        => ExecuteChangeAsync(IsolationLevel.Serializable, async () =>
+        {
+            // 双方向の同時登録・解除とコードの再発行が競合しないようにする。
+            if (context.Database.IsSqlServer())
+                await LockAsync("UserManager:FriendChanges", ct);
             return await operation();
         }, ct);
 

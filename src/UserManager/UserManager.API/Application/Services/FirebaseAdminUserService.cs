@@ -110,6 +110,29 @@ public sealed class FirebaseAdminUserService(
         return await FinishUserChangeAsync(targetId, accepted, ct);
     }
 
+    /// <summary>ロールを変更せず、本人用招待の発行可否だけを更新する。</summary>
+    public async Task<Result<AdminUserListItemDto>> UpdateInvitationPermissionAsync(
+        ClaimsPrincipal principal, Guid targetId, bool canInvite, byte[] expectedVersion, string operationId, CancellationToken ct)
+    {
+        var hash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { targetId, canInvite, expectedVersion }));
+        var accepted = await AcceptAsync(principal, targetId, UserAuditActions.InvitationPermission, operationId, hash,
+            (user, _, audit) =>
+            {
+                if (!user.RowVersion.AsSpan().SequenceEqual(expectedVersion))
+                    return Task.FromResult(Reject<bool>(FirebaseAdminUserErrorKind.PreconditionFailed, "etag_mismatch"));
+                if (user.Role == AppRoles.Admin || (canInvite && user.Status != UserStatuses.Active))
+                    return Task.FromResult(Reject<bool>(FirebaseAdminUserErrorKind.Conflict, "invitation_permission_unavailable"));
+
+                audit.BeforeState = user.CanInvite.ToString();
+                audit.AfterState = canInvite.ToString();
+                user.CanInvite = canInvite;
+                user.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+                // 発行時に DB を再確認するため、Claims の同期は不要。
+                return Task.FromResult(Result.FromValue(false));
+            }, ct);
+        return await FinishUserChangeAsync(targetId, accepted, ct);
+    }
+
     /// <summary>利用を停止するか、停止時の同期が完了したユーザーの再開を受け付ける。</summary>
     public Task<Result<AdminUserListItemDto>> UpdateStatusAsync(
         ClaimsPrincipal principal, Guid targetId, FirebaseAdminStatusUpdateDto input, byte[] expectedVersion,
