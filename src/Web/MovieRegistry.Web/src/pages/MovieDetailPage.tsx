@@ -17,13 +17,16 @@ import {
 } from '../constants/localization'
 import type { MovieDetail, MovieImage, MovieStaffMember } from '../models/movie'
 import {
+  deleteMovieMemo,
   deleteMovieOwnership,
   deleteMyMovieReview,
   getMovieCoreDetail,
   getMovieExternalReviewScores,
+  getMovieMemo,
   getMovieOwnership,
   getMovieWatchProviders,
   getMyMovieReview,
+  saveMovieMemo,
   upsertMovieOwnership,
   upsertMyMovieReview,
 } from '../services/movieService'
@@ -136,6 +139,7 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
   const [loading, setLoading] = useState(true)
   const [loadErrorMessage, setLoadErrorMessage] = useState<string | null>(null)
   const [isOwned, setIsOwned] = useState(false)
+  const [hasMemo, setHasMemo] = useState(false)
   const [memoText, setMemoText] = useState('')
   const [myRating, setMyRating] = useState<number | null>(null)
   const [isSavingOwnership, setIsSavingOwnership] = useState(false)
@@ -218,10 +222,11 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
   const countryDisplay = movie ? formatCountries(movie.productionCountries) : '未設定'
   const languageDisplay = movie ? formatLanguages(movie.languages) : '未設定'
 
+  const deletingMemo = hasMemo && !memoText.trim()
   const canSaveMemo =
     !loading &&
     !isSavingMemo &&
-    !isSavingOwnership &&
+    (hasMemo || memoText.trim().length > 0) &&
     movieId !== null &&
     !isMemoTooLong
 
@@ -237,9 +242,10 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
     setSaveErrorMessage(null)
 
     try {
-      const [detail, ownership, review, [scores, providers]] = await Promise.all([
+      const [detail, ownership, memo, review, [scores, providers]] = await Promise.all([
         getMovieCoreDetail(movieId),
         getMovieOwnership(movieId),
+        getMovieMemo(movieId),
         getMyMovieReview(movieId),
         Promise.allSettled([
           getMovieExternalReviewScores(movieId),
@@ -254,7 +260,8 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
       })
       setExternalErrors({ scores: scores.status === 'rejected', providers: providers.status === 'rejected' })
       setIsOwned(ownership !== null)
-      setMemoText(ownership?.memo ?? '')
+      setHasMemo(memo !== null)
+      setMemoText(memo?.memo ?? '')
       setMyRating(review?.rating ?? null)
       setActiveBackdropIndex(0)
     } catch (error) {
@@ -296,14 +303,12 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
       if (isOwned) {
         await deleteMovieOwnership(movieId)
         setIsOwned(false)
-        setMemoText('')
         setSaveNoticeMessage('未所有に更新しました。')
         return
       }
 
-      const result = await upsertMovieOwnership(movieId, memoText)
+      await upsertMovieOwnership(movieId)
       setIsOwned(true)
-      setMemoText(result.memo ?? '')
       setSaveNoticeMessage('所有済みに更新しました。')
     } catch (error) {
       setSaveErrorMessage(
@@ -356,9 +361,16 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
     setSaveNoticeMessage(null)
 
     try {
-      const result = await upsertMovieOwnership(movieId, memoText)
-      setIsOwned(true)
-      setMemoText(result.memo ?? memoText)
+      if (deletingMemo) {
+        await deleteMovieMemo(movieId)
+        setMemoText('')
+        setHasMemo(false)
+        setSaveNoticeMessage('メモを削除しました。')
+        return
+      }
+      const result = await saveMovieMemo(movieId, memoText)
+      setMemoText(result.memo)
+      setHasMemo(true)
       setSaveNoticeMessage('メモを保存しました。')
     } catch (error) {
       setSaveErrorMessage(
@@ -503,7 +515,7 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
                       type="button"
                       className="theater-button"
                       onClick={() => void onToggleOwnership()}
-                      disabled={isSavingOwnership || isSavingMemo || (!isOwned && isMemoTooLong)}
+                      disabled={isSavingOwnership}
                       aria-pressed={isOwned}
                     >
                       <span className="material-symbols-outlined" aria-hidden="true">{isOwned ? 'check_circle' : 'inventory_2'}</span>
@@ -598,6 +610,7 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
                       id="movie-detail-memo"
                       aria-describedby={isMemoTooLong ? 'movie-detail-memo-length movie-detail-memo-validation' : 'movie-detail-memo-length'}
                       aria-invalid={isMemoTooLong}
+                      disabled={isSavingMemo}
                       value={memoText}
                       onChange={(event) => setMemoText(event.target.value)}
                       placeholder="作品についてのメモを書く"
@@ -607,10 +620,10 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
                         {memoLength}/{MEMO_MAX_LENGTH}
                       </p>
                       <button type="submit" className="theater-button" disabled={!canSaveMemo}>
-                        {isSavingMemo ? '保存中...' : '保存する'}
+                        {isSavingMemo ? '更新中...' : deletingMemo ? '削除する' : '保存する'}
                       </button>
                     </div>
-                    <p className="movie-detail-help">メモを保存すると、この作品は所有済みになります。</p>
+                    <p className="movie-detail-help">メモは自分だけが閲覧できます。空にして削除できます。</p>
                     {isMemoTooLong ? (
                       <p id="movie-detail-memo-validation" className="movie-detail-error-text">500文字以内で入力してください。</p>
                     ) : null}

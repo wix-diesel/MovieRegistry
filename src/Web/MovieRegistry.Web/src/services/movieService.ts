@@ -804,7 +804,6 @@ export const deleteMovieImage = async (
 const toMovieOwnership = (data: Record<string, unknown>): MovieOwnership => ({
   userId: toText(data.userId),
   movieId: Number(data.movieId ?? 0),
-  memo: toText(data.memo),
   updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : null,
 })
 
@@ -828,11 +827,10 @@ export const getMovieOwnership = async (
 
 export const upsertMovieOwnership = async (
   movieId: number,
-  memo: string,
 ): Promise<MovieOwnership> => {
   const data = await httpClient.put<Record<string, unknown>>(
     `/users/me/movies/${movieId}/ownership`,
-    { memo },
+    undefined,
     true,
   )
   return toMovieOwnership(data)
@@ -841,6 +839,25 @@ export const upsertMovieOwnership = async (
 export const deleteMovieOwnership = async (movieId: number): Promise<void> => {
   await httpClient.delete<null>(`/users/me/movies/${movieId}/ownership`, true)
 }
+
+interface MovieMemo {
+  memo: string
+}
+
+export const getMovieMemo = async (movieId: number): Promise<MovieMemo | null> => {
+  try {
+    return await httpClient.get<MovieMemo>(`/users/me/movies/${movieId}/memo`)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+export const saveMovieMemo = (movieId: number, memo: string) =>
+  httpClient.put<MovieMemo>(`/users/me/movies/${movieId}/memo`, { memo })
+
+export const deleteMovieMemo = (movieId: number) =>
+  httpClient.delete<null>(`/users/me/movies/${movieId}/memo`)
 
 const toMovieWishlist = (data: Record<string, unknown>): MovieWishlist => ({
   userId: toText(data.userId),
