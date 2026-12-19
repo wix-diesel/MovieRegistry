@@ -57,10 +57,11 @@ internal sealed class Scenario : IAsyncDisposable
     internal long TagId { get; private set; }
     private readonly string payloadRoot = Path.Combine(Path.GetTempPath(), "movie-registry-e2e", Guid.NewGuid().ToString("N"));
 
-    internal Scenario(string sourceRoot, bool emulator)
+    internal Scenario(string sourceRoot, bool emulator, bool friendsEnabled)
     {
         Images = new TestImages(Id);
         var collectorSettings = EntraSettings(ApplicationPermissions.CatalogImport, RegisterCaller);
+        collectorSettings["Friends:Enabled"] = friendsEnabled.ToString();
         collectorSettings["InternalCatalog:Enabled"] = "true";
         collectorSettings["EntraM2M:HumanTaskCallerClientIds:0"] = RegisterCaller;
         collectorSettings["M2MClients:ImportTaskAuthorization:BaseUrl"] = "https://localhost/internal/v1/import-authorization/";
@@ -86,7 +87,7 @@ internal sealed class Scenario : IAsyncDisposable
             services.AddSingleton<IFileStorageService>(Images);
             services.RemoveAll<MovieRegistry.Catalog.API.Application.Interfaces.IImageUploadDispatcher>();
             services.AddScoped<MovieRegistry.Catalog.API.Application.Interfaces.IImageUploadDispatcher, TestImageDispatcher>();
-            TestAuthorizationTransport.Register(services);
+            TestAuthorizationTransport.Register(services, () => UserClient!);
             services.AddHttpClient("ImportTaskAuthorization")
                 .ConfigurePrimaryHttpMessageHandler(() => new TestImportTaskTransport())
                 .ConfigureAdditionalHttpMessageHandlers((handlers, _) => handlers.Clear());
@@ -100,6 +101,8 @@ internal sealed class Scenario : IAsyncDisposable
             services.AddSingleton<IThumbnailStorageService>(Images);
         }, emulator, new Dictionary<string, string?>
         {
+            ["Friends:Enabled"] = friendsEnabled.ToString(),
+            ["Friends:CatalogClientId"] = CollectorCaller,
             ["FirebaseAdmin:Enabled"] = "true",
             ["FirebaseAdmin:CredentialSource"] = "ServiceAccountFile",
             ["FirebaseAdmin:CredentialFile"] = Path.Combine(Path.GetTempPath(), "unused-e2e-credential.json"),

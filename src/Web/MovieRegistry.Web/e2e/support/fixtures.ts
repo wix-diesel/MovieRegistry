@@ -3,6 +3,7 @@ import type { Scenario, TestIdentity, TestUser } from './types'
 
 interface Fixtures {
   scenarioHost: string
+  friendsEnabled: boolean
   scenario: Scenario
   signIn: (user?: TestUser, context?: BrowserContext) => Promise<void>
 }
@@ -16,8 +17,9 @@ export const test = base.extend<Fixtures>({
     await provide(context)
   },
   scenarioHost: ['http://127.0.0.1:5199', { option: true }],
-  scenario: async ({ request, scenarioHost }, provide) => {
-    const response = await request.post(`${scenarioHost}/__test/scenarios`, { timeout: 30_000 })
+  friendsEnabled: [false, { option: true }],
+  scenario: async ({ request, scenarioHost, friendsEnabled }, provide) => {
+    const response = await request.post(`${scenarioHost}/__test/scenarios`, { timeout: 30_000, params: { friendsEnabled } })
     expect(response.ok(), await response.text()).toBeTruthy()
     const scenario = await response.json() as Scenario
     try { await provide(scenario) }
@@ -26,9 +28,12 @@ export const test = base.extend<Fixtures>({
       expect(cleanup.ok()).toBeTruthy()
     }
   },
-  signIn: async ({ context, scenario }, provide) => {
+  signIn: async ({ context, scenario, friendsEnabled }, provide) => {
     await provide(async (user = scenario.users.reader, target = context) => {
       const identity: TestIdentity = { ...user, scenarioId: scenario.scenarioId }
+      if (friendsEnabled) {
+        await target.addInitScript(() => { Object.assign(globalThis, { movieRegistryE2EFriends: 'true' }) })
+      }
       await target.addCookies([{ name: 'e2e-scenario', value: scenario.scenarioId, url: 'http://127.0.0.1' }])
       await target.addInitScript((value: TestIdentity) => {
         localStorage.setItem('movie-registry-e2e-user', JSON.stringify(value))

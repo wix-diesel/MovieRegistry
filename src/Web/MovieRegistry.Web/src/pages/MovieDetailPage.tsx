@@ -9,6 +9,8 @@ import { ExternalLinkList } from '../components/main/ExternalLinkList'
 import { Footer } from '../components/main/Footer'
 import { MainMenuBar } from '../components/main/MainMenuBar'
 import { PersonCard } from '../components/main/PersonCard'
+import { FriendOwners, MovieSharingPanel } from '../components/movie-detail/MovieSharingPanel'
+import { friendsEnabled } from '../config/friends'
 import { MovieViewingOptions } from '../components/movie-detail/MovieViewingOptions'
 import { buildPageTitle } from '../config/appConfig'
 import {
@@ -522,6 +524,7 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
                       {isSavingOwnership ? '更新中...' : isOwned ? '所有済み' : '未所有'}
                     </button>
                   </div>
+                  {friendsEnabled && <FriendOwners movieId={movie.id} />}
                   {wishlist.errorMessage ? <p className="movie-detail-error-text" role="alert">{wishlist.errorMessage}</p> : null}
                 </div>
               </div>
@@ -602,6 +605,7 @@ const MovieDetail = ({ id }: { id: string | undefined }) => {
                     <p className="movie-detail-help">同じ点数をもう一度押すと評価を解除できます。</p>
                   </section>
 
+                  {friendsEnabled && <MovieSharingPanel movieId={movie.id} owned={isOwned} />}
                   <form className="movie-detail-memo" onSubmit={(event) => { event.preventDefault(); void onSaveMemo() }}>
                     <label htmlFor="movie-detail-memo">
                       <span className="material-symbols-outlined" aria-hidden="true">edit_note</span>メモ

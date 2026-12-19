@@ -9,6 +9,7 @@
 pnpm exec playwright install --with-deps chromium
 pnpm run test:e2e
 pnpm exec playwright test --grep E21
+pnpm exec playwright test --grep E27
 pnpm run test:e2e:ui
 pnpm exec playwright show-report
 ```
@@ -44,7 +45,7 @@ Firebase と Entra の署名検証は `Authentication isolation` の HTTP スイ
 | E06 | 映画の手動登録と基本情報更新 | catalog.spec.ts |
 | E07 | 映画の削除とキャンセル | catalog.spec.ts |
 | E08 | 映画評価の登録・変更・解除 | personal-data.spec.ts |
-| E09 | 所有登録・解除とメモ | personal-data.spec.ts |
+| E09 | メモと所有状態の独立・共有機能無効時の画面と通信 | personal-data.spec.ts |
 | E10 | トップ・詳細・Wishlist の整合 | personal-data.spec.ts |
 | E11 | 別ブラウザコンテキスト間の個人データ分離 | personal-data.spec.ts |
 | E12 | TMDB ID からの非同期登録と結果詳細 | imports.spec.ts |
@@ -62,6 +63,7 @@ Firebase と Entra の署名検証は `Authentication isolation` の HTTP スイ
 | E24 | 外部評価・配信情報の表示と取得失敗 | profile-admin-errors.spec.ts |
 | E25 | 一覧・保存の失敗後の再操作 | profile-admin-errors.spec.ts |
 | E26 | ダッシュボード件数の追加／解除 | personal-data.spec.ts |
+| E27 | 相互フレンドと第三者の所有情報の表示、共有停止と関係解除 | friend-owners.spec.ts |
 
 ## データと障害の扱い
 
@@ -71,5 +73,8 @@ Firebase と Entra の署名検証は `Authentication isolation` の HTTP スイ
 外部映画プロバイダーの ID `999999` は取得失敗、その他は決定的なメタデータを返します。
 ユーザー招待の Graph 同期は成功するテスト用実装を使うため、実際の招待メールは送信しません。
 
-映画のメモ保存は所有登録を兼ね、所有解除でメモも削除する現行仕様を検証します。
+E27 のみシナリオ単位で Web・Catalog・UserManager のフレンド機能を有効にし、3 人分のブラウザーコンテキストを使います。
+相互登録と公開設定は画面で操作し、映画詳細の表示と API 応答の両方を確認します。
+テスト用トークンでの内部照会は UserManager の本人用フレンド一覧 API に接続します。実際のサービス間認証はこのテストの対象外です。
+映画のメモは未所有でも保存でき、所有を解除しても残ることを検証します。
 既存映画の画像・クレジット・外部 ID は即時保存されるため、基本情報の Discard の対象には含めません。

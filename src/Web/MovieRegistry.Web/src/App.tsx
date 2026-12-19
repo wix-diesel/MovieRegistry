@@ -34,6 +34,8 @@ import { PersonsPage } from './pages/PersonsPage'
 import { SeriesDetailPage } from './pages/SeriesDetailPage'
 import { SeriesEditPage } from './pages/SeriesEditPage'
 import { SeriesPage } from './pages/SeriesPage'
+import { friendsEnabled } from './config/friends'
+import FriendsPage from './pages/FriendsPage'
 import SettingsPage from './pages/SettingsPage'
 import { TaggedMoviesPage } from './pages/TaggedMoviesPage'
 import { TaggedPersonsPage } from './pages/TaggedPersonsPage'
@@ -309,6 +311,11 @@ function AppRoutes() {
             </RequireAuth>
           }
         />
+        {friendsEnabled && <Route path="/settings/friends" element={
+          <RequireAuth><RequireReader>
+            <FriendsPage />
+          </RequireReader></RequireAuth>
+        } />}
         <Route path="/settings/oss-licenses" element={
           <RequireAuth><RequireReader>
             <OssLicensesPage />

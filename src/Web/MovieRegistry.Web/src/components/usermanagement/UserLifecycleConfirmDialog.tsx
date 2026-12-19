@@ -2,8 +2,18 @@ import type { AdminUserListItem } from '../../models/adminUser'
 import { UserDialogError, UserDialogFooter, UserDialogShell } from './UserDialogParts'
 import { useDialogSubmit } from './userDialog'
 
-export type UserLifecycleAction = 'suspend' | 'resume' | 'delete'
+export type UserLifecycleAction = 'suspend' | 'resume' | 'delete' | 'allow-invite' | 'deny-invite'
 const actions = {
+  'allow-invite': {
+    title: 'アプリへの招待を許可',
+    confirm: '招待を許可する',
+    detail: 'このユーザーは新規登録用の招待リンクを発行できます。登録には招待先と一致する確認済みメールが必要です。ロールは変わりません。',
+  },
+  'deny-invite': {
+    title: '招待権限の取り消し',
+    confirm: '招待権限を取り消す',
+    detail: '以後は招待リンクを発行できません。発行済みのリンクは招待管理から個別に取り消せます。',
+  },
   suspend: {
     title: '利用停止',
     confirm: '利用を停止する',
@@ -28,7 +38,7 @@ interface UserLifecycleConfirmDialogProps {
   onConfirm: () => Promise<void>
 }
 
-/** 停止・再開・削除の対象と影響を確認する。 */
+/** ユーザー管理操作の対象と影響を確認する。 */
 export const UserLifecycleConfirmDialog = ({
   user, action, onClose, onConfirm,
 }: UserLifecycleConfirmDialogProps) => {
@@ -55,7 +65,7 @@ export const UserLifecycleConfirmDialog = ({
           submitting={submitting}
           confirmLabel={labels.confirm}
           submittingLabel="処理中..."
-          {...(action === 'resume'
+          {...(action === 'resume' || action === 'allow-invite'
             ? { variant: 'submit' as const }
             : { variant: 'danger' as const, onConfirm: () => void runSubmit(onConfirm) })}
         />
