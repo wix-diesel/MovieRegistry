@@ -58,7 +58,7 @@ public class UserMovieOwnershipControllerTests
     {
         // Arrange
         var movieId = 1L;
-        var dto = new UserMovieOwnershipDto { UserId = TestUserId, MovieId = movieId, Memo = "テストメモ" };
+        var dto = new UserMovieOwnershipDto { UserId = TestUserId, MovieId = movieId };
 
         _mockOwnershipService
             .Setup(s => s.GetAsync(TestUserId, movieId))
@@ -135,18 +135,16 @@ public class UserMovieOwnershipControllerTests
     {
         // Arrange
         var movieId = 1L;
-        var memo = "テストメモ";
-        var dto = new UpsertUserMovieOwnershipDto { Memo = memo };
-        var resultDto = new UserMovieOwnershipDto { UserId = TestUserId, MovieId = movieId, Memo = memo };
+        var resultDto = new UserMovieOwnershipDto { UserId = TestUserId, MovieId = movieId };
 
         _mockOwnershipService
-            .Setup(s => s.UpsertAsync(TestUserId, movieId, memo))
+            .Setup(s => s.UpsertAsync(TestUserId, movieId))
             .ReturnsAsync(new Result<UserMovieOwnershipDto>(resultDto));
 
         var controller = CreateController();
 
         // Act
-        var actionResult = await controller.UpsertOwnershipAsync(movieId, dto);
+        var actionResult = await controller.UpsertOwnershipAsync(movieId);
 
         // Assert
         var okResult = actionResult.Result.Should().BeOfType<OkObjectResult>().Subject;
@@ -154,53 +152,16 @@ public class UserMovieOwnershipControllerTests
     }
 
     [Fact]
-    public async Task UpsertOwnershipAsync_WhenMemoTooLong_ReturnsBadRequest()
-    {
-        // Arrange
-        var dto = new UpsertUserMovieOwnershipDto { Memo = new string('a', 501) };
-        var controller = CreateController();
-
-        // Act
-        var actionResult = await controller.UpsertOwnershipAsync(1L, dto);
-
-        // Assert
-        actionResult.Result.Should().BeOfType<BadRequestObjectResult>();
-    }
-
-    [Fact]
     public async Task UpsertOwnershipAsync_WhenNoOidClaim_ReturnsUnauthorized()
     {
         // Arrange
-        var dto = new UpsertUserMovieOwnershipDto { Memo = "メモ" };
         var controller = CreateController(oid: null);
 
         // Act
-        var actionResult = await controller.UpsertOwnershipAsync(1L, dto);
+        var actionResult = await controller.UpsertOwnershipAsync(1L);
 
         // Assert
         actionResult.Result.Should().BeOfType<UnauthorizedObjectResult>();
-    }
-
-    [Fact]
-    public async Task UpsertOwnershipAsync_WhenMemoIsExactly300Chars_ReturnsOk()
-    {
-        // Arrange
-        var movieId = 1L;
-        var memo = new string('a', 300);
-        var dto = new UpsertUserMovieOwnershipDto { Memo = memo };
-        var resultDto = new UserMovieOwnershipDto { UserId = TestUserId, MovieId = movieId, Memo = memo };
-
-        _mockOwnershipService
-            .Setup(s => s.UpsertAsync(TestUserId, movieId, memo))
-            .ReturnsAsync(new Result<UserMovieOwnershipDto>(resultDto));
-
-        var controller = CreateController();
-
-        // Act
-        var actionResult = await controller.UpsertOwnershipAsync(movieId, dto);
-
-        // Assert
-        actionResult.Result.Should().BeOfType<OkObjectResult>();
     }
 
     #endregion

@@ -13,6 +13,10 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
     {
         /// <summary>旧個人データの不変な所有者対応。</summary>
         public DbSet<LegacyUserDataOwner> LegacyUserDataOwners { get; set; } = null!;
+        /// <summary>フレンドへの公開に同意した利用者。</summary>
+        public DbSet<MovieSharingConsent> MovieSharingConsents { get; set; } = null!;
+        /// <summary>フレンドへの公開対象から除外する映画。</summary>
+        public DbSet<MovieSharingExclusion> MovieSharingExclusions { get; set; } = null!;
         public DbSet<Person> Persons { get; set; } = null!;
         public DbSet<Genre> Genres { get; set; } = null!;
         public DbSet<Tag> Tags { get; set; } = null!;
@@ -27,6 +31,8 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
         public DbSet<MovieGenre> MovieGenres { get; set; } = null!;
         public DbSet<ProductionCompany> ProductionCompanies { get; set; } = null!;
         public DbSet<MovieProductionCompany> MovieProductionCompanies { get; set; } = null!;
+        /// <summary>本人だけが参照できる映画別のメモ。</summary>
+        public DbSet<UserMovieMemo> UserMovieMemos => Set<UserMovieMemo>();
         public DbSet<UserMovieOwnership> UserMovieOwnerships { get; set; } = null!;
         public DbSet<UserMovieWishlist> UserMovieWishlists { get; set; } = null!;
         public DbSet<UserMovieReview> UserMovieReviews { get; set; } = null!;
@@ -56,6 +62,18 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
                     table.HasCheckConstraint("CK_LegacyUserDataOwners_AppUserId", "AppUserId <> '00000000-0000-0000-0000-000000000000'");
                     table.HasCheckConstraint("CK_LegacyUserDataOwners_DataOwnerId", "DataOwnerId <> '00000000-0000-0000-0000-000000000000'");
                 });
+            });
+
+            modelBuilder.Entity<MovieSharingConsent>(entity =>
+            {
+                entity.HasKey(x => x.UserId);
+                entity.Property(x => x.UserId).ValueGeneratedNever();
+            });
+
+            modelBuilder.Entity<MovieSharingExclusion>(entity =>
+            {
+                entity.HasKey(x => new { x.UserId, x.MovieId });
+                entity.HasOne<Movie>().WithMany().HasForeignKey(x => x.MovieId).OnDelete(DeleteBehavior.Cascade);
             });
 
             modelBuilder.Entity<BroadcastImportCommit>(entity =>
@@ -207,6 +225,12 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
 
             ConfigureMovieReviewScore(modelBuilder);
             ConfigureMovieWatchProvider(modelBuilder);
+            modelBuilder.Entity<UserMovieMemo>(memo =>
+            {
+                memo.HasKey(m => new { m.UserId, m.MovieId });
+                memo.Property(m => m.Memo).HasMaxLength(500).IsRequired();
+                memo.HasOne<Movie>().WithMany().HasForeignKey(m => m.MovieId).OnDelete(DeleteBehavior.Cascade);
+            });
             ConfigureUserMovieOwnership(modelBuilder);
             ConfigureUserMovieWishlist(modelBuilder);
             ConfigureUserMovieReview(modelBuilder);
@@ -312,11 +336,6 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
             // UserMovieOwnership: 複合キー（UserId + MovieId）
             modelBuilder.Entity<UserMovieOwnership>()
                 .HasKey(u => new { u.UserId, u.MovieId });
-
-            // UserMovieOwnership.Memo: 最大500文字
-            modelBuilder.Entity<UserMovieOwnership>()
-                .Property(u => u.Memo)
-                .HasMaxLength(500);
 
             // UserMovieOwnership と Movie の関連
             modelBuilder.Entity<UserMovieOwnership>()

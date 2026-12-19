@@ -365,23 +365,10 @@ GET /api/v1/users/me/movies/{movieId}/ownership
 #### 2. 所有情報の作成・更新
 ```http
 PUT /api/v1/users/me/movies/{movieId}/ownership
-Content-Type: application/json
 ```
 
-**リクエストボディ:**
-```json
-{
-  "memo": "この作品は映像演出が素晴らしい。"
-}
-```
-
-**バリデーション:**
-- `memo` は任意
-- `memo` の最大長は **500 文字**
-
-**レスポンス:**
-- `200 OK`: 保存後の所有情報
-- `400 Bad Request`: メモ文字数超過などバリデーションエラー
+リクエストボディは不要です。成功時は `200 OK` と所有情報を返します。
+所有の登録・解除や一括登録では個人メモを読み書きしません。
 
 #### 3. 所有情報の削除
 ```http
@@ -390,6 +377,38 @@ DELETE /api/v1/users/me/movies/{movieId}/ownership
 
 **レスポンス:**
 - `204 No Content`
+
+### 本人用の映画メモAPI
+
+`/api/v1/users/me/movies/{movieId}/memo` は所有状態とは独立しています。
+未所有の作品でもメモを保存できます。本人の評価やほしいリストも変更しません。
+
+| メソッド | 応答 |
+| --- | --- |
+| GET | 登録済みは `200 OK`、未登録は `404 Not Found` |
+| PUT | 保存時は `200 OK`、映画が存在しなければ `404 Not Found` |
+| DELETE | 未登録の場合も `204 No Content` |
+
+PUT 本文は `{"memo":"映画館で観たい"}` です。未指定、空文字列、空白のみ、500文字超は `400 Bad Request` です。
+GET と PUT の成功時は `{"userId":"00000000-0000-0000-0000-000000000001","movieId":123,"memo":"映画館で観たい"}` を返します。
+
+### フレンドとの所有映画の共有
+
+各経路の先頭は `/api/v1/users/me` です。認証済み本人の保存先を使用します。
+Catalog の `Friends:Enabled` が未指定または無効なら共有操作は `404` です。
+本人用メモと所有の操作は引き続き利用できます。
+
+| メソッド | パス | 入出力 |
+| --- | --- | --- |
+| GET / PUT | `/movie-sharing` | PUT 本文・応答ともに `{"enabled":true}` の形式 |
+| GET / PUT | `/movies/{movieId}/sharing` | PUT 本文は `{"excluded":true}`、応答は `{"enabled":false,"excluded":true}` の形式 |
+| GET | `/movies/{movieId}/friend-owners` | `[{"displayName":"友人"}]` の形式。該当なしは `[]` |
+| GET | `/friends/{friendId}/movies` | `items`、`totalCount`、`page`、`pageSize` を返す。相互登録がなければ `404` |
+
+- 一括共有は既存利用者も初期状態では無効です。有効にすると、個別除外した作品を除き、現在と今後の所有作品が現在と今後の相互フレンドに公開されます。個別除外は一括共有を無効にした場合も所有を解除した場合も維持します。
+- 設定の PUT では対応する真偽値の指定が必要です。作品別設定の対象映画が存在しない場合は `404` です。
+- 所有者と作品一覧の取得時には毎回 UserManager に認証済み本人の相互フレンドを照会します。照会不能時は `503` とし、共有情報を返しません。共有関連の応答はキャッシュしません。
+- 作品一覧のクエリは `page`（1始まり）、`pageSize`（1〜100、既定20）、`unownedOnly`（既定false）です。未所有の絞り込みは件数計算の前に行います。各作品の項目は `id`、`title`、`originalTitle`、`releasedDate`、`posterUrl`、閲覧者自身の所有を示す `owned` です。
 
 ### 人物API
 

@@ -25,6 +25,7 @@ public sealed class LegacyDataOwnerIsolationTests : IClassFixture<MovieCollector
     /// <summary>同一作品・人物に対する別人のデータを参照・更新・削除しない。</summary>
     [Theory]
     [InlineData("ownership")]
+    [InlineData("memo")]
     [InlineData("wishlist")]
     [InlineData("review")]
     [InlineData("person-review")]
@@ -57,7 +58,8 @@ public sealed class LegacyDataOwnerIsolationTests : IClassFixture<MovieCollector
             personId = person.Id;
             foreach (var identity in new[] { owner, other })
             {
-                db.UserMovieOwnerships.Add(new() { UserId = identity.DataOwnerId, MovieId = movieId, Memo = identity.AppUserId.ToString() });
+                db.UserMovieOwnerships.Add(new() { UserId = identity.DataOwnerId, MovieId = movieId });
+                db.UserMovieMemos.Add(new() { UserId = identity.DataOwnerId, MovieId = movieId, Memo = identity.AppUserId.ToString() });
                 db.UserMovieWishlists.Add(new() { UserId = identity.DataOwnerId, MovieId = movieId });
                 db.UserMovieReviews.Add(new() { UserId = identity.DataOwnerId, MovieId = movieId, Rating = identity == owner ? 3 : 8 });
                 db.UserPersonReviews.Add(new() { UserId = identity.DataOwnerId, PersonId = personId, Rating = identity == owner ? 3 : 8, InternalNote = identity.AppUserId.ToString() });
@@ -77,13 +79,13 @@ public sealed class LegacyDataOwnerIsolationTests : IClassFixture<MovieCollector
             Assert.Equal(3, own.GetProperty("rating").GetInt32());
             Assert.Equal(8, before.GetProperty("rating").GetInt32());
         }
-        using var saved = kind == "wishlist" ? await ownerClient.PutAsync(path, null, TestContext.Current.CancellationToken)
+        using var saved = kind is "wishlist" or "ownership" ? await ownerClient.PutAsync(path, null, TestContext.Current.CancellationToken)
             : await ownerClient.PutAsJsonAsync(path, new { rating = 5, memo = "更新", internalNote = "更新" }, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
         var updated = await ReadAsync(ownerClient, path);
         Assert.Equal(owner.AppUserId, updated.GetProperty("userId").GetGuid());
         if (kind is "review" or "person-review") Assert.Equal(5, updated.GetProperty("rating").GetInt32());
-        if (kind == "ownership") Assert.Equal("更新", updated.GetProperty("memo").GetString());
+        if (kind == "memo") Assert.Equal("更新", updated.GetProperty("memo").GetString());
         if (kind == "person-review") Assert.Equal("更新", updated.GetProperty("internalNote").GetString());
         Assert.Equal(before.ToString(), (await ReadAsync(otherClient, path)).ToString());
 
@@ -95,6 +97,7 @@ public sealed class LegacyDataOwnerIsolationTests : IClassFixture<MovieCollector
         using var verificationScope = _factory.Services.CreateScope();
         var stored = verificationScope.ServiceProvider.GetRequiredService<MovieDbContext>();
         Assert.False(await stored.UserMovieOwnerships.AnyAsync(x => x.UserId == owner.AppUserId, TestContext.Current.CancellationToken));
+        Assert.False(await stored.UserMovieMemos.AnyAsync(x => x.UserId == owner.AppUserId, TestContext.Current.CancellationToken));
         Assert.False(await stored.UserMovieReviews.AnyAsync(x => x.UserId == owner.AppUserId, TestContext.Current.CancellationToken));
         Assert.False(await stored.UserMovieWishlists.AnyAsync(x => x.UserId == owner.AppUserId, TestContext.Current.CancellationToken));
         Assert.False(await stored.UserPersonReviews.AnyAsync(x => x.UserId == owner.AppUserId, TestContext.Current.CancellationToken));

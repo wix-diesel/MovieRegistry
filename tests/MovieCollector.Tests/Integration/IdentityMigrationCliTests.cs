@@ -45,9 +45,12 @@ public sealed class IdentityMigrationCliTests
         Assert.Equal($"users/{fixture.AppId}/thumbnail.webp", user.ThumbnailUrl);
     }
 
-    /// <summary>4種類すべての孤立OIDを検出し、全件検証前の部分投入をしない。</summary>
+    /// <summary>全種類の孤立OIDを検出し、全件検証前の部分投入をしない。</summary>
     [Theory]
     [InlineData("Ownership")]
+    [InlineData("MovieMemo")]
+    [InlineData("SharingConsent")]
+    [InlineData("SharingExclusion")]
     [InlineData("Wishlist")]
     [InlineData("MovieReview")]
     [InlineData("PersonReview")]
@@ -131,7 +134,7 @@ public sealed class IdentityMigrationCliTests
         await using var fixture = await Fixture.OpenAsync();
         var service = new IdentityMigrationService(fixture.Users, fixture.Collector);
         var plan = (await service.RunAsync([], ct: Ct)).Value;
-        (await fixture.Collector.UserMovieOwnerships.SingleAsync(Ct)).Memo = "変更された値";
+        (await fixture.Collector.UserMovieMemos.SingleAsync(Ct)).Memo = "変更された値";
         await fixture.Collector.SaveChangesAsync(Ct);
         fixture.Collector.ChangeTracker.Clear();
         Assert.False((await service.RunAsync([], plan.Fingerprint, _ => { }, Ct)).IsSuccessful);
@@ -322,7 +325,10 @@ public sealed class IdentityMigrationCliTests
             await collector.SaveChangesAsync(Ct);
             collector.Add(kind switch
             {
-                "Ownership" => (object)new UserMovieOwnership { UserId = owner, MovieId = movie.Id, Memo = "保全するメモ" },
+                "Ownership" => (object)new UserMovieOwnership { UserId = owner, MovieId = movie.Id },
+                "MovieMemo" => new UserMovieMemo { UserId = owner, MovieId = movie.Id, Memo = "保全するメモ" },
+                "SharingConsent" => new MovieSharingConsent { UserId = owner, EnabledAtUtc = DateTime.UtcNow },
+                "SharingExclusion" => new MovieSharingExclusion { UserId = owner, MovieId = movie.Id },
                 "Wishlist" => new UserMovieWishlist { UserId = owner, MovieId = movie.Id },
                 "MovieReview" => new UserMovieReview { UserId = owner, MovieId = movie.Id, Rating = 7 },
                 _ => new UserPersonReview { UserId = owner, PersonId = person.Id, Rating = 8, InternalNote = "保全するメモ" }
@@ -348,6 +354,8 @@ public sealed class IdentityMigrationCliTests
             builder.Ignore<UserInvitation>();
             builder.Ignore<ClaimsSyncState>();
             builder.Ignore<UserAuditLog>();
+            builder.Ignore<FriendCode>();
+            builder.Ignore<FriendRegistration>();
             builder.Entity<User>().HasKey(x => x.UserId);
             builder.Entity<User>().Property(x => x.UserId).ValueGeneratedNever();
             builder.Entity<User>().Ignore(x => x.NormalizedEmail);

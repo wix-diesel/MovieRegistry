@@ -8,22 +8,6 @@ namespace MovieCollector.Shared.DTOs
         public Guid UserId { get; set; }
 
         public long MovieId { get; set; }
-
-        /// <summary>
-        /// 所有メモ（任意入力、最大500文字）
-        /// </summary>
-        public string? Memo { get; set; }
-    }
-
-    /// <summary>
-    /// ユーザーの映画所有情報の作成・更新リクエストを表す DTO。
-    /// </summary>
-    public class UpsertUserMovieOwnershipDto
-    {
-        /// <summary>
-        /// 所有メモ（任意入力、最大500文字）
-        /// </summary>
-        public string? Memo { get; set; }
     }
 
     /// <summary>
@@ -35,11 +19,6 @@ namespace MovieCollector.Shared.DTOs
         /// MovieCollector の映画 ID。
         /// </summary>
         public long MovieId { get; set; }
-
-        /// <summary>
-        /// 所有メモ（任意入力、最大500文字）
-        /// </summary>
-        public string? Memo { get; set; }
     }
 
     /// <summary>
@@ -51,11 +30,6 @@ namespace MovieCollector.Shared.DTOs
         /// TMDB の映画 ID。
         /// </summary>
         public string TmdbId { get; set; } = string.Empty;
-
-        /// <summary>
-        /// 所有メモ（任意入力、最大500文字）
-        /// </summary>
-        public string? Memo { get; set; }
     }
 
     /// <summary>
@@ -64,7 +38,7 @@ namespace MovieCollector.Shared.DTOs
     public class BulkUpsertMovieOwnershipByMovieIdDto
     {
         /// <summary>
-        /// 登録対象の映画 ID とメモのリスト。
+        /// 登録対象の映画 ID のリスト。
         /// </summary>
         public List<BulkMovieOwnershipItem> Items { get; set; } = new();
     }
@@ -75,7 +49,7 @@ namespace MovieCollector.Shared.DTOs
     public class BulkUpsertMovieOwnershipByTmdbIdDto
     {
         /// <summary>
-        /// 登録対象の TMDB 映画 ID とメモのリスト。
+        /// 登録対象の TMDB 映画 ID のリスト。
         /// </summary>
         public List<BulkTmdbOwnershipItem> Items { get; set; } = new();
     }

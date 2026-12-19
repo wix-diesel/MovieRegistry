@@ -16,11 +16,6 @@ namespace MovieRegistry.Catalog.API.Domain.Entities
         public long MovieId { get; set; }
 
         /// <summary>
-        /// 所有メモ（任意入力、最大500文字）
-        /// </summary>
-        public string? Memo { get; set; }
-
-        /// <summary>
         /// 関連する映画エンティティ
         /// </summary>
         public Movie? Movie { get; set; }

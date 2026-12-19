@@ -52,7 +52,7 @@ namespace MovieRegistry.Catalog.API.Application.Services
         /// <summary>
         /// 所有情報を追加または更新します（Upsert）。
         /// </summary>
-        public async Task<Result<UserMovieOwnershipDto>> UpsertAsync(Guid userId, long movieId, string? memo)
+        public async Task<Result<UserMovieOwnershipDto>> UpsertAsync(Guid userId, long movieId)
         {
             try
             {
@@ -60,7 +60,6 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 {
                     UserId = userId,
                     MovieId = movieId,
-                    Memo = memo,
                 };
 
                 var saved = await _repository.UpsertAsync(entity).ConfigureAwait(false);
@@ -91,7 +90,7 @@ namespace MovieRegistry.Catalog.API.Application.Services
         }
         
         /// <summary>
-        /// 指定した映画 ID とメモのリストに対して所有情報を一括で追加または更新します。
+        /// 指定した映画 ID のリストに対して所有情報を一括で追加または更新します。
         /// 存在しない映画 ID は結果の NotFound リストに含まれます。
         /// </summary>
         public async Task<Result<BulkUpsertMovieOwnershipResultDto>> BulkUpsertAsync(Guid userId, IEnumerable<BulkMovieOwnershipItem> items)
@@ -102,7 +101,6 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 {
                     UserId = userId,
                     MovieId = item.MovieId,
-                    Memo = item.Memo,
                 });
 
                 var (saved, notFoundIds) = await _repository.BulkUpsertAsync(userId, ownerships).ConfigureAwait(false);
@@ -123,7 +121,7 @@ namespace MovieRegistry.Catalog.API.Application.Services
         }
 
         /// <summary>
-        /// TMDB ID とメモのリストを受け取り、TMDB ID を MovieCollector 内部 ID に解決した上で
+        /// TMDB ID のリストを受け取り、TMDB ID を MovieCollector 内部 ID に解決した上で
         /// 所有情報を一括で追加または更新します。
         /// MovieCollector に登録されていない TMDB ID は結果の NotFound リストに含まれます。
         /// </summary>
@@ -153,7 +151,6 @@ namespace MovieRegistry.Catalog.API.Application.Services
                         resolvedItems.Add(new BulkMovieOwnershipItem
                         {
                             MovieId = movieId,
-                            Memo = item.Memo,
                         });
                     }
                     else
@@ -194,7 +191,6 @@ namespace MovieRegistry.Catalog.API.Application.Services
             {
                 UserId = entity.UserId,
                 MovieId = entity.MovieId,
-                Memo = entity.Memo,
             };
         }
 
