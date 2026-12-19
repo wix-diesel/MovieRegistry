@@ -47,7 +47,7 @@ public sealed partial class AdminUsersHttpTests
 
     /// <summary>管理者だけが付与・取消でき、許可した本人だけが一般会員を招待できる。</summary>
     [SqlServerFact]
-    public async Task MemberInvitationRequiresGrantAndUsesVerifiedRegistration()
+    public async Task SqlServerMemberInvitationRequiresGrantAndUsesVerifiedRegistration()
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
