@@ -37,8 +37,12 @@ public class InvitationClaimsSyncSqlServerTests
         const string previous = "20261117022855_AddInvitationsAndClaimsSync";
         await db.GetService<IMigrator>().MigrateAsync(previous, Ct);
         var creator = MakeUser();
-        db.Users.Add(creator);
-        await db.SaveChangesAsync(Ct);
+        // 移行前のスキーマには CanInvite がないため、この時点の列だけで初期データを作る。
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO [Users] ([UserId],[Email],[UserName],[Role],[Status],[CreatedAt],[UpdatedAt])
+            VALUES ({creator.UserId},{creator.Email},{creator.UserName},{creator.Role},{creator.Status},
+                {creator.CreatedAt},{creator.UpdatedAt});
+            """, Ct);
         var invitation = MakeInvitation(creator.UserId);
         var receipt = Hash();
         await db.Database.ExecuteSqlAsync($"""
@@ -53,6 +57,7 @@ public class InvitationClaimsSyncSqlServerTests
 
         await db.Database.MigrateAsync(Ct);
 
+        Assert.False((await db.Users.AsNoTracking().SingleAsync(Ct)).CanInvite);
         var current = await db.UserInvitations.AsNoTracking().SingleAsync(Ct);
         Assert.Equal(invitation.Id, current.Id);
         Assert.Equal(invitation.TokenHash, current.TokenHash);
