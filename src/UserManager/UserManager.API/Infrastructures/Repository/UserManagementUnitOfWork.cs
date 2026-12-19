@@ -129,7 +129,7 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
 
     private Task LockAdminChangesAsync(CancellationToken ct) => LockAsync("UserManager:AdminChanges", ct);
 
-    private Task LockAsync(string resource, CancellationToken ct) => context.Database.ExecuteSqlInterpolatedAsync($"""
+    private Task LockAsync(string resource, CancellationToken ct) => context.Database.ExecuteSqlAsync($"""
         DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource = {resource},
             @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;

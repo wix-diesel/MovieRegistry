@@ -16,7 +16,7 @@
 
 ### Backend
 
-- ASP.NET 10
+- ASP.NET 11
 - Entity Framework Core
 
 ## ルール

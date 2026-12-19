@@ -285,7 +285,7 @@ public sealed partial class AdminUsersHttpTests
 
         await using var heldLocks = await db.Database.BeginTransactionAsync(Ct);
         var unrelatedResource = $"UserManager:Invitation:{unrelatedId:D}";
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             DECLARE @result int;
             EXEC @result = sys.sp_getapplock @Resource = N'UserManager:AdminChanges',
                 @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0;

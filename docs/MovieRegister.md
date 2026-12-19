@@ -22,7 +22,7 @@ MovieRegisterは、TMDB（The Movie Database）から映画情報を取得し、
 - **Graceful Shutdown**: Ctrl+Cでの安全な終了
 
 ### 技術スタック
-- **.NET 10.0**: コンソールアプリケーション
+- **.NET 11.0**: コンソールアプリケーション
 - **Microsoft.Extensions.Hosting**: 依存性注入と設定管理
 - **HttpClient**: HTTP通信
 - **System.Text.Json**: JSON処理

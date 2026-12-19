@@ -1,9 +1,7 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-builder.AddProject<Projects.CatalogServce_API>("moviecollector");
-
-builder.AddProject<Projects.MovieRegistry_Import_API>("movieregister-api");
-
-builder.AddProject<Projects.UserManager_API>("usermanager");
+builder.AddDotnetProject("moviecollector", "../CatalogServce.API/CatalogServce.API.csproj");
+builder.AddDotnetProject("movieregister-api", "../../ImportService/MovieRegistry.Import.API/MovieRegistry.Import.API.csproj");
+builder.AddDotnetProject("usermanager", "../../UserManager/UserManager.API/UserManager.API.csproj");
 
 builder.Build().Run();

@@ -30,7 +30,7 @@
 
 ```sh
 dotnet test tests/UserManager.Tests/UserManager.Tests.csproj --configuration Release
-dotnet tool install --global dotnet-ef --version 10.0.14
+dotnet tool install --global dotnet-ef --version 11.0.1
 dotnet ef migrations script 20261117010000_AddFirebaseIdentityFoundation 20261117022855_AddInvitationsAndClaimsSync --idempotent --project src/UserManager/UserManager.API --context UserDbContext --output usermanager-invitations-claims.sql
 ```
 

@@ -7,6 +7,12 @@
 | Collector | `ConnectionStrings__DefaultConnection` | `src/CatalogService/CatalogServce.API` |
 | Register | `ConnectionStrings__ImportTasks`、未設定なら `ConnectionStrings__DefaultConnection` | `src/ImportService/MovieRegistry.Import.API` |
 | UserManager | `ConnectionStrings__DefaultConnection` | `src/UserManager/UserManager.API` |
+## .NET 11 への移行時の確認
+
+[EF Core 11 の変更点](https://learn.microsoft.com/ef/core/what-is-new/ef-core-11.0/breaking-changes)により、SQL Server 向けの既定の互換性レベルは 160 です。既存 DB では展開前に `SELECT compatibility_level FROM sys.databases WHERE name = DB_NAME();` で確認してください。160 未満の場合は、DB の互換性レベルを上げるか、実行時と設計時の両方で `UseCompatibilityLevel` を設定して検証してください。
+
+SqlClient 7 で Entra ID 認証が分離されたため、各 API は `Microsoft.Data.SqlClient.Extensions.Azure` を参照します。マイグレーションには CI と同じ `dotnet-ef` 11.0.1 を使用してください。
+
 
 ## ローカル SQL Server
 

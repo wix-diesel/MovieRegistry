@@ -41,7 +41,7 @@ public class InvitationClaimsSyncSqlServerTests
         await db.SaveChangesAsync(Ct);
         var invitation = MakeInvitation(creator.UserId);
         var receipt = Hash();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        await db.Database.ExecuteSqlAsync($"""
             INSERT INTO [UserInvitations] ([Id],[Email],[TokenHash],[InitialRole],[ExpiresAt],[CreatedBy],[CreatedAt])
             VALUES ({invitation.Id},{invitation.Email},{invitation.TokenHash},{invitation.InitialRole},
                 {invitation.ExpiresAt},{creator.UserId},{invitation.CreatedAt});
@@ -81,12 +81,12 @@ public class InvitationClaimsSyncSqlServerTests
         {
             await db.GetService<IMigrator>().MigrateAsync(PreviousMigration, Ct);
             var now = DateTime.UtcNow;
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
+            await db.Database.ExecuteSqlAsync($"""
                 INSERT INTO [Users] ([UserId],[EntraObjectId],[Email],[UserName],[ThumbnailUrl],[Role],[Status],[CreatedAt],[UpdatedAt])
                 VALUES ({user.UserId},{oid},{user.Email},{user.UserName},{user.ThumbnailUrl},N'User',N'Active',{now},{now})
                 """, Ct);
             for (var i = 0; i < 2; i++)
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                await db.Database.ExecuteSqlAsync($"""
                     INSERT INTO [UserAuditLogs] ([Id],[ActorUserId],[TargetUserId],[Action],[Result],[OperationId],[CreatedAt])
                     VALUES ({Guid.NewGuid()},{oid},{oid},N'RoleChange',N'Success',N'existing-operation',{now})
                     """, Ct);

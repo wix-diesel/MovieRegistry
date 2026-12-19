@@ -745,8 +745,8 @@ builder.Services.AddSwaggerGen();
 ### Dockerビルド
 
 **Dockerfile構成:**
-1. `mcr.microsoft.com/dotnet/sdk:10.0` イメージでビルド
-2. `mcr.microsoft.com/dotnet/aspnet:10.0` イメージで実行
+1. `mcr.microsoft.com/dotnet/sdk:11.0` イメージでビルド
+2. `mcr.microsoft.com/dotnet/aspnet:11.0` イメージで実行
 3. マルチステージビルドで最小サイズを実現
 
 ## テスト戦略

@@ -1,8 +1,8 @@
 # デバッグ コンテナーをカスタマイズする方法と、Visual Studio がこの Dockerfile を使用してより高速なデバッグのためにイメージをビルドする方法については、https://aka.ms/customizecontainer をご覧ください。
 
 # このステージは、VS から高速モードで実行するときに使用されます (デバッグ構成の既定値)
-ARG BUILD_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0
+ARG BUILD_IMAGE=mcr.microsoft.com/dotnet/sdk:11.0
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:11.0
 
 FROM ${RUNTIME_IMAGE} AS base
 ARG CORS_ALLOWED_ORIGINS_0=http://localhost:8082

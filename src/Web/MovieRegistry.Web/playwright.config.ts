@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-const startHost = 'dotnet ../MovieRegistry.E2EHost/bin/Debug/net10.0/MovieRegistry.E2EHost.dll'
+const startHost = 'dotnet ../MovieRegistry.E2EHost/bin/Debug/net11.0/MovieRegistry.E2EHost.dll'
 
 export default defineConfig({
   testDir: './e2e/specs',

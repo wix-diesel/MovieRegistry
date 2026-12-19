@@ -69,7 +69,7 @@ public class UserRepository : IUserRepository
     public async Task<User?> GetByNormalizedEmailAsync(string email)
     {
         return await _context.Users
-            .FromSqlInterpolated($"SELECT * FROM [Users] WHERE [NormalizedEmail] = UPPER(LTRIM(RTRIM({email})) COLLATE Latin1_General_100_CI_AS_SC) COLLATE Latin1_General_100_BIN2")
+            .FromSql($"SELECT * FROM [Users] WHERE [NormalizedEmail] = UPPER(LTRIM(RTRIM({email})) COLLATE Latin1_General_100_CI_AS_SC) COLLATE Latin1_General_100_BIN2")
             .SingleOrDefaultAsync()
             .ConfigureAwait(false);
     }
