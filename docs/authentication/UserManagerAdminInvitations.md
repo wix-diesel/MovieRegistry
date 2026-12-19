@@ -25,3 +25,19 @@ dotnet test tests/UserManager.Tests/UserManager.Tests.csproj --configuration Rel
 ```
 
 停止する場合は新規発行と再発行を入口で止め、必要な未使用招待を取り消す。既存の内部 ID、招待／受付履歴と紐付けを保全する。
+
+## 一般ユーザーへの招待発行権限の付与
+
+一般ユーザーの招待は初期状態で無効。招待できる人を増やす前に #84 の公開条件を再確認し、総務省への登録・届出等が必要な場合や要否が未確定の場合は本番で有効化しない。フレンド登録・映画共有の設定とは独立している。
+
+開発・検証時は UserManager で `FirebaseAdmin:Enabled`、`InvitationRegistration:Enabled`、`UserInvitations:Enabled` を有効にし、Web は `VITE_USER_INVITATIONS_ENABLED=true` をビルド時に設定する。Docker は同名のビルド引数を使用する。
+
+| メソッド・パス | 認可と動作 |
+|---|---|
+| `PUT /api/v1/admin/users/{userId}/invitation-permission` | HumanAdminCurrent。管理画面の対象行で確認した `If-Match`、`Idempotency-Key` と `{"canInvite":true}` または `{"canInvite":false}` を指定する。ロールは変わらない。 |
+| `GET /api/v1/users/me/invitation-permission` | HumanCurrent。利用中で、管理者から許可を受けた User・Writer の本人に限り `canInvite` が true になる。 |
+| `POST /api/v1/users/me/invitations` | HumanCurrent。発行時に権限を再確認する。`Idempotency-Key` と JSON の `email` だけを受け付け、発行者を記録する。新規登録用の User ロールに固定し、対象ユーザー ID・ロール・期限の指定は拒否する。 |
+
+許可を受けた本人は設定画面で招待 URL と QR コードを発行し、アプリ外で相手に渡す。メールの自動送信は行わない。URL は初回応答だけに含まれる。期限・受諾時の本人確認・使い切りの条件は[通常の招待登録](UserManagerInvitationRegistration.md)と共通。招待を受諾してもフレンド関係や所有情報の閲覧権限は付与されない。
+
+招待権限の取消や機能の無効化は以後の発行を止める。既に発行したリンクも停止する場合は、管理者が招待管理から個別に取り消す。

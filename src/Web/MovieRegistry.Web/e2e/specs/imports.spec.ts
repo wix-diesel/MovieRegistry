@@ -117,6 +117,8 @@ test('E21 重複・所有済み・不正・未登録を区別し既存メモを�
   await page.getByRole('textbox', { name: 'メモ', exact: true }).fill('保持するメモ')
   await page.getByRole('button', { name: '保存する', exact: true }).click()
   await expect(page.getByText('メモを保存しました。', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /未所有/ }).click()
+  await expect(page.getByText('所有済みに更新しました。', { exact: true })).toBeVisible()
   await page.goto('/owned/import')
   await page.getByLabel('IDの種類', { exact: true }).selectOption('Mixed')
   await page.getByLabel('映画ID', { exact: true }).fill(`registry:${scenario.movieId},tmdb:1001,registry:${scenario.secondMovieId},registry:999999,invalid`)

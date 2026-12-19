@@ -17,6 +17,7 @@ public class AdminUserMapper
             ? $"/api/v1/users/{entity.UserId}/thumbnail?v={entity.UpdatedAt.Ticks}"
             : null,
         Role = entity.Role,
+        CanInvite = entity.CanInvite,
         Status = entity.Status,
         CreatedAt = entity.CreatedAt,
         LastLoginAt = entity.LastLoginAt,

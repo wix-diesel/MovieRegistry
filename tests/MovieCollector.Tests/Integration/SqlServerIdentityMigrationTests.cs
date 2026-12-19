@@ -35,7 +35,8 @@ public sealed class SqlServerIdentityMigrationTests
             var person = new Person { Name = "SQL移行fixture" };
             collector.AddRange(movie, person);
             await collector.SaveChangesAsync(ct);
-            collector.AddRange(new UserMovieOwnership { UserId = oid, MovieId = movie.Id, Memo = "保持" },
+            collector.AddRange(new UserMovieOwnership { UserId = oid, MovieId = movie.Id },
+                new UserMovieMemo { UserId = oid, MovieId = movie.Id, Memo = "保持" },
                 new UserMovieWishlist { UserId = oid, MovieId = movie.Id },
                 new UserMovieReview { UserId = oid, MovieId = movie.Id, Rating = 7 },
                 new UserPersonReview { UserId = oid, PersonId = person.Id, Rating = 8, InternalNote = "保持" });

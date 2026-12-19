@@ -134,7 +134,6 @@ export interface MovieStaffMember {
 export interface MovieOwnership {
   userId: string
   movieId: number
-  memo: string
   updatedAt: string | null
 }
 

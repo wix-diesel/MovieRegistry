@@ -75,6 +75,9 @@ public sealed class LegacyUserDataOwnerTests
     /// <summary>既に内部IDで作られた個人データを別の旧所有者へ切り替えない。</summary>
     [Theory]
     [InlineData("ownership")]
+    [InlineData("memo")]
+    [InlineData("sharing-consent")]
+    [InlineData("sharing-exclusion")]
     [InlineData("wishlist")]
     [InlineData("review")]
     [InlineData("person-review")]
@@ -170,9 +173,12 @@ public sealed class LegacyUserDataOwnerTests
         Assert.False((await new LegacyUserDataOwnerResolver(repository).VerifyMigrationAsync(expected, newIds, Ct)).IsSuccessful);
     }
 
-    /// <summary>四つの個人テーブルの孤立所有者をそれぞれ検出し、新規ユーザー一覧も照合する。</summary>
+    /// <summary>個人テーブルの孤立所有者をそれぞれ検出し、新規ユーザー一覧も照合する。</summary>
     [Theory]
     [InlineData("ownership")]
+    [InlineData("memo")]
+    [InlineData("sharing-consent")]
+    [InlineData("sharing-exclusion")]
     [InlineData("wishlist")]
     [InlineData("review")]
     [InlineData("person-review")]
@@ -206,13 +212,13 @@ public sealed class LegacyUserDataOwnerTests
         Assert.False((await resolver.VerifyMigrationAsync([], [Guid.Empty], Ct)).IsSuccessful);
     }
 
-    /// <summary>所有者移行は対応表だけを追加し、四つの既存複合キーと所有者値を保全する。</summary>
+    /// <summary>所有者移行は対応表だけを追加し、既存の複合キーと所有者値を保全する。</summary>
     [Fact]
     public async Task MigrationPreservesExistingPersonalDataAndKeys()
     {
         await using var db = await OpenAsync();
         var mapping = new LegacyUserDataOwner(Guid.NewGuid(), Guid.NewGuid());
-        foreach (var kind in new[] { "ownership", "wishlist", "review", "person-review" })
+        foreach (var kind in new[] { "ownership", "memo", "wishlist", "review", "person-review" })
             await SeedPersonalDataAsync(db, mapping.DataOwnerId, kind);
         await db.Database.ExecuteSqlRawAsync("DROP TABLE LegacyUserDataOwners", Ct);
         var assembly = db.GetService<IMigrationsAssembly>();
@@ -227,10 +233,11 @@ public sealed class LegacyUserDataOwnerTests
         await new LegacyUserDataOwnerRepository(db).AddAsync(mapping, Ct);
         db.ChangeTracker.Clear();
         Assert.Equal(mapping.DataOwnerId, Assert.Single(await db.UserMovieOwnerships.ToListAsync(Ct)).UserId);
+        Assert.Equal(mapping.DataOwnerId, Assert.Single(await db.UserMovieMemos.ToListAsync(Ct)).UserId);
         Assert.Equal(mapping.DataOwnerId, Assert.Single(await db.UserMovieWishlists.ToListAsync(Ct)).UserId);
         Assert.Equal(mapping.DataOwnerId, Assert.Single(await db.UserMovieReviews.ToListAsync(Ct)).UserId);
         Assert.Equal(mapping.DataOwnerId, Assert.Single(await db.UserPersonReviews.ToListAsync(Ct)).UserId);
-        foreach (var type in new[] { typeof(UserMovieOwnership), typeof(UserMovieWishlist), typeof(UserMovieReview), typeof(UserPersonReview) })
+        foreach (var type in new[] { typeof(UserMovieOwnership), typeof(UserMovieMemo), typeof(UserMovieWishlist), typeof(UserMovieReview), typeof(UserPersonReview) })
         {
             var key = db.Model.FindEntityType(type)!.FindPrimaryKey()!;
             Assert.Equal(new[] { "UserId", type == typeof(UserPersonReview) ? "PersonId" : "MovieId" }, key.Properties.Select(x => x.Name));
@@ -269,7 +276,10 @@ public sealed class LegacyUserDataOwnerTests
         await db.SaveChangesAsync(Ct);
         db.Add(kind switch
         {
-            "ownership" => (object)new UserMovieOwnership { UserId = ownerId, MovieId = movie.Id, Memo = "保持するメモ" },
+            "ownership" => (object)new UserMovieOwnership { UserId = ownerId, MovieId = movie.Id },
+            "memo" => new UserMovieMemo { UserId = ownerId, MovieId = movie.Id, Memo = "保持するメモ" },
+            "sharing-consent" => new MovieSharingConsent { UserId = ownerId, EnabledAtUtc = DateTime.UtcNow },
+            "sharing-exclusion" => new MovieSharingExclusion { UserId = ownerId, MovieId = movie.Id },
             "wishlist" => new UserMovieWishlist { UserId = ownerId, MovieId = movie.Id },
             "review" => new UserMovieReview { UserId = ownerId, MovieId = movie.Id, Rating = 7 },
             _ => new UserPersonReview { UserId = ownerId, PersonId = person.Id, Rating = 8, InternalNote = "保持するメモ" },

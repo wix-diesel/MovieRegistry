@@ -24,5 +24,5 @@ internal sealed record MigrationReport(
     DataInventory[] PersonalData, OwnerInventory[] Owners, MigrationProblem[] Problems, int MissingMappings,
     bool CanApply, bool CutoverReady);
 
-/// <summary>既知・孤立を問わず所有者ごとに4種類の件数を示す。管理者限定ファイル専用。</summary>
+/// <summary>既知・孤立を問わず所有者ごとに各テーブルの件数を示す。管理者限定ファイル専用。</summary>
 internal sealed record OwnerInventory(Guid DataOwnerId, string Reference, IReadOnlyDictionary<string, int> Counts);

@@ -62,17 +62,12 @@ namespace MovieRegistry.Catalog.API.Controllers
         /// </summary>
         [HttpPut]
         [Authorize(Policy = FirebaseHumanDefaults.PersonalWritePolicy)]
-        public async Task<ActionResult<UserMovieOwnershipDto>> UpsertOwnershipAsync(long movieId, [FromBody] UpsertUserMovieOwnershipDto dto)
+        public async Task<ActionResult<UserMovieOwnershipDto>> UpsertOwnershipAsync(long movieId)
         {
-            if (dto.Memo != null && dto.Memo.Length > 500)
-            {
-                return BadRequest("メモは500文字以内で入力してください。");
-            }
-
             var (owner, error) = await _userContext.ResolveAsync(this);
             if (error != null) return error;
 
-            var result = await _ownershipService.UpsertAsync(owner.DataOwnerId, movieId, dto.Memo).ConfigureAwait(false);
+            var result = await _ownershipService.UpsertAsync(owner.DataOwnerId, movieId).ConfigureAwait(false);
             if (!result.IsSuccessful)
             {
                 _logger.LogError(result.Error, "映画所有情報の保存中にエラーが発生しました。MovieId={MovieId}", movieId);

@@ -66,6 +66,45 @@ public sealed class UserAuthorizationClient
         return SendAsync("check-task", new TaskAuthorizationCheckRequest(taskId, actorId, version, ImportExecute), ct);
     }
 
+    /// <summary>認証済み本人の相互フレンドを再照会する。確認不能の場合は空リストと区別して null を返す。</summary>
+    public async Task<FriendIdentity[]?> GetFriendsAsync(string userToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(userToken) || userToken.Length > MaximumBodyBytes)
+            return null;
+
+        var body = JsonSerializer.SerializeToUtf8Bytes(new AuthorizationCheckRequest
+        {
+            UserToken = userToken, Action = "friends.read"
+        }, Json);
+        if (body.Length > MaximumBodyBytes) return null;
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "friends")
+            {
+                Content = new ByteArrayContent(body) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } }
+            };
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(_http.Timeout);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            if (response.StatusCode != HttpStatusCode.OK ||
+                response.Content.Headers.ContentType?.MediaType != "application/json")
+                return null;
+
+            // 権限照会の単一結果より大きい一覧にも上限を設ける。
+            await response.Content.LoadIntoBufferAsync(1024 * 1024, timeout.Token);
+            var friends = await response.Content.ReadFromJsonAsync<FriendIdentity[]>(Json, timeout.Token);
+            return friends?.All(f => f is not null && f.UserId != Guid.Empty && !string.IsNullOrWhiteSpace(f.DisplayName)) == true
+                ? friends : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or MsalException or
+                                   InvalidOperationException or FormatException or OperationCanceledException)
+        {
+            ct.ThrowIfCancellationRequested();
+            return null;
+        }
+    }
+
     private async Task<AuthorizationCheckResult> SendAsync<T>(string path, T request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

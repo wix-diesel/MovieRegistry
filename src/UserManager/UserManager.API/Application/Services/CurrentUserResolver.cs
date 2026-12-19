@@ -63,12 +63,15 @@ public sealed class CurrentUserResolver(
         }
     }
 
-    internal async Task<Result<Guid>> RecheckAdminAsync(ClaimsPrincipal principal, CancellationToken ct)
+    internal Task<Result<Guid>> RecheckAdminAsync(ClaimsPrincipal principal, CancellationToken ct) =>
+        RecheckAsync(principal, AppRoles.Admin, ct);
+
+    internal async Task<Result<Guid>> RecheckAsync(ClaimsPrincipal principal, string minimumRole, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel != IsolationLevel.Serializable)
             return Denied(CurrentUserAuthorizationFailure.Unavailable);
 
-        var database = await CheckDatabaseAsync(principal, new FirebaseHumanCurrentRequirement(AppRoles.Admin), ct);
+        var database = await CheckDatabaseAsync(principal, new FirebaseHumanCurrentRequirement(minimumRole), ct);
         return database.IsSuccessful ? Result.FromValue(database.Value.UserId) : Result.FromException<Guid>(database.Error!);
     }
 

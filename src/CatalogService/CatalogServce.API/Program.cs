@@ -206,6 +206,7 @@ public partial class Program
         services.AddScoped<IMovieService>(provider => provider.GetRequiredService<MovieService>());
         services.AddScoped<IProductionCompanyService, ProductionCompanyService>();
         services.AddScoped<IUserMovieOwnershipService, UserMovieOwnershipService>();
+        services.AddScoped<UserMovieMemoService>();
         services.AddScoped<IUserMovieWishlistService, UserMovieWishlistService>();
         services.AddScoped<IUserMovieReviewService, UserMovieReviewService>();
         services.AddScoped<IUserPersonReviewService, UserPersonReviewService>();

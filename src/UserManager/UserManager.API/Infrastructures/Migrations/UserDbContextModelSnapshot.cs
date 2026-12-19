@@ -13,11 +13,13 @@ namespace UserManager.API.Infrastructures.Migrations
     [DbContext(typeof(UserDbContext))]
     partial class UserDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261219073931_AddFriendsAndMemberInvitations";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "11.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -67,7 +69,7 @@ namespace UserManager.API.Infrastructures.Migrations
 
                     b.HasIndex("Status", "NextAttemptAt");
 
-                    b.ToTable("ClaimsSyncStates", null, t =>
+                    b.ToTable("ClaimsSyncStates", t =>
                         {
                             t.HasCheckConstraint("CK_ClaimsSyncStates_Actions", "[PendingActions] BETWEEN 0 AND 15 AND ([PendingActions] & 6) <> 6");
 
@@ -79,12 +81,49 @@ namespace UserManager.API.Infrastructures.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UserManager.API.Domain.Entities.FriendCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("FriendCodes");
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.FriendRegistration", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("FriendId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId", "FriendId");
+
+                    b.HasIndex("FriendId");
+
+                    b.ToTable("FriendRegistrations");
+                });
+
             modelBuilder.Entity("UserManager.API.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("UserId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier")
                         .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<bool>("CanInvite")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -266,7 +305,7 @@ namespace UserManager.API.Infrastructures.Migrations
                         .IsUnique()
                         .HasFilter("[IsOperationReceipt] = 1 AND [ActorIdKind] = N'FirebaseUid'");
 
-                    b.ToTable("UserAuditLogs", null, t =>
+                    b.ToTable("UserAuditLogs", t =>
                         {
                             t.HasCheckConstraint("CK_UserAuditLogs_OperationReceipt", "[IsOperationReceipt] = 0 OR (\n    [OperationId] IS NOT NULL AND LEN([OperationId]) > 0 AND [RequestHash] IS NOT NULL AND (\n        ([Result] = N'Success' AND [ActorIdKind] IN (N'InternalUserId', N'MaintenanceOperator') AND [TargetIdKind] = N'InternalUserId')\n        OR ([ActorIdKind] = N'FirebaseUid' AND [ActorFirebaseIssuer] IS NOT NULL\n            AND [ActorFirebaseUid] IS NOT NULL AND [TargetIdKind] = N'InvitationId'\n            AND [Result] IN (N'Success', N'Failure'))\n    )\n)");
                         });
@@ -314,7 +353,7 @@ namespace UserManager.API.Infrastructures.Migrations
                         .IsUnique()
                         .HasFilter("[RevokedAt] IS NULL");
 
-                    b.ToTable("UserIdentities", null, t =>
+                    b.ToTable("UserIdentities", t =>
                         {
                             t.HasCheckConstraint("CK_UserIdentities_IdentityProvider", "[IdentityProvider] = N'Firebase'");
                         });
@@ -436,7 +475,7 @@ namespace UserManager.API.Infrastructures.Migrations
 
                     b.HasIndex("CandidateIssuer", "CandidateFirebaseUid");
 
-                    b.ToTable("UserInvitations", null, t =>
+                    b.ToTable("UserInvitations", t =>
                         {
                             t.HasCheckConstraint("CK_UserInvitations_InitialRole", "[InitialRole] IN (N'User', N'Writer', N'Admin')");
                         });
@@ -447,6 +486,30 @@ namespace UserManager.API.Infrastructures.Migrations
                     b.HasOne("UserManager.API.Domain.Entities.User", null)
                         .WithOne()
                         .HasForeignKey("UserManager.API.Domain.Entities.ClaimsSyncState", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.FriendCode", b =>
+                {
+                    b.HasOne("UserManager.API.Domain.Entities.User", null)
+                        .WithOne()
+                        .HasForeignKey("UserManager.API.Domain.Entities.FriendCode", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.FriendRegistration", b =>
+                {
+                    b.HasOne("UserManager.API.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("FriendId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UserManager.API.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

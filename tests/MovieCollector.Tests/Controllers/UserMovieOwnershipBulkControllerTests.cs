@@ -59,7 +59,7 @@ public class UserMovieOwnershipBulkControllerTests
         // Arrange
         var items = new List<BulkMovieOwnershipItem>
         {
-            new() { MovieId = 1L, Memo = "メモ1" },
+            new() { MovieId = 1L },
             new() { MovieId = 2L },
         };
         var dto = new BulkUpsertMovieOwnershipByMovieIdDto { Items = items };
@@ -67,7 +67,7 @@ public class UserMovieOwnershipBulkControllerTests
         {
             Succeeded = new List<UserMovieOwnershipDto>
             {
-                new() { UserId = TestUserId, MovieId = 1L, Memo = "メモ1" },
+                new() { UserId = TestUserId, MovieId = 1L },
                 new() { UserId = TestUserId, MovieId = 2L },
             },
         };
@@ -205,13 +205,13 @@ public class UserMovieOwnershipBulkControllerTests
         // Arrange
         var items = new List<BulkTmdbOwnershipItem>
         {
-            new() { TmdbId = "550", Memo = "お気に入り" },
+            new() { TmdbId = "550" },
             new() { TmdbId = "999" },
         };
         var dto = new BulkUpsertMovieOwnershipByTmdbIdDto { Items = items };
         var resultDto = new BulkUpsertMovieOwnershipResultDto
         {
-            Succeeded = new List<UserMovieOwnershipDto> { new() { UserId = TestUserId, MovieId = 1L, Memo = "お気に入り" } },
+            Succeeded = new List<UserMovieOwnershipDto> { new() { UserId = TestUserId, MovieId = 1L } },
             NotFound = new List<string> { "999" },
         };
 

@@ -24,9 +24,9 @@ internal static class E2EProgram
         var app = builder.Build();
         app.MapGet("/__test/health", () => Results.Ok(new { ready = true }));
         app.MapGet("/__test/pixel.png", () => Results.File(TestImages.Pixel, "image/png"));
-        app.MapPost("/__test/scenarios", async () =>
+        app.MapPost("/__test/scenarios", async (bool? friendsEnabled) =>
         {
-            var scenario = new Scenario(sourceRoot, emulator);
+            var scenario = new Scenario(sourceRoot, emulator, friendsEnabled == true);
             try
             {
                 await scenario.InitializeAsync();

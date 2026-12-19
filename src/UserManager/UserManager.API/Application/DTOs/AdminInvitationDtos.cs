@@ -85,3 +85,13 @@ public sealed record AdminInvitationApproveDto(string? CandidateUid, string? Cod
 /// <param name="Status">ユーザーの現在の登録状態。</param>
 /// <param name="Sync">現在の Claims 同期状態。</param>
 public sealed record AdminInvitationApprovalDto(Guid UserId, string Status, AdminClaimsSyncStateDto Sync);
+
+/// <summary>本人による新規アカウント招待の入力。</summary>
+/// <param name="Email">招待先のメールアドレス。</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UserInvitationCreateDto(string? Email);
+
+/// <summary>本人向け招待の発行権限。</summary>
+/// <param name="CanInvite">招待発行を許可するか。</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record UserInvitationPermissionDto([property: JsonRequired] bool CanInvite);

@@ -6,7 +6,7 @@ namespace IdentityMigration.CLI;
 /// <summary>DBを更新せずに移行計画と切替gateを作る。</summary>
 internal static class MigrationPlanner
 {
-    internal static readonly string[] Kinds = ["Ownership", "Wishlist", "MovieReview", "PersonReview"];
+    internal static readonly string[] Kinds = ["Ownership", "MovieMemo", "SharingConsent", "SharingExclusion", "Wishlist", "MovieReview", "PersonReview"];
 
     internal static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 

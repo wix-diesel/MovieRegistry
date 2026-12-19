@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { userInvitationsEnabled } from '../config/userInvitations'
 import { useAuth } from '../auth/AuthProvider'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
 import { handleImageError } from '../constants/image'
@@ -44,7 +45,7 @@ const statusLabels: Record<AdminUserStatus, string> = {
 }
 
 export default function UserManagementPage() {
-  const { appUserId } = useAuth()
+  const { appUserId, role } = useAuth()
 
   const [data, setData] = useState<AdminUserListResponse | null>(null)
   const [page, setPage] = useState(1)
@@ -139,7 +140,11 @@ export default function UserManagementPage() {
   const handleLifecycle = async () => {
     if (!lifecycleTarget) return
     const { user, action } = lifecycleTarget
-    if (action === 'delete') {
+    if (action === 'allow-invite' || action === 'deny-invite') {
+      const canInvite = action === 'allow-invite'
+      await runFirebaseChange(user, { kind: 'invitation-permission', canInvite },
+        canInvite ? 'アプリへの招待を許可しました。' : '招待権限を取り消しました。')
+    } else if (action === 'delete') {
       await runFirebaseChange(user, { kind: 'delete' }, 'ユーザーを論理削除しました。')
     } else {
       const status = action === 'suspend' ? 'Suspended' : 'Active'
@@ -273,6 +278,17 @@ export default function UserManagementPage() {
                           >
                             ロール変更
                           </button>}
+                          {userInvitationsEnabled && role === 'Admin' && canManage && item.role !== 'Admin' &&
+                            typeof item.canInvite === 'boolean' &&
+                            (item.status === 'Active' || (item.status === 'Suspended' && item.canInvite)) && (
+                              <button type="button" className="theater-button"
+                                onClick={() => {
+                                  setFeedback(null)
+                                  setLifecycleTarget({ user: item, action: item.canInvite ? 'deny-invite' : 'allow-invite' })
+                                }}>
+                                {item.canInvite ? '招待権限を取り消す' : '招待を許可'}
+                              </button>
+                            )}
                           {canManage && (item.status === 'Active' || item.status === 'PendingActivation') && (
                             <button type="button" className="theater-button"
                               onClick={() => {

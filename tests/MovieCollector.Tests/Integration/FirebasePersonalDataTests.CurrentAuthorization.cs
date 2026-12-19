@@ -83,14 +83,15 @@ public sealed partial class FirebasePersonalDataTests
         var (_, movieId, _, _) = await SeedAsync(factory);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
+        db.Add(new UserMovieMemo { MovieId = movieId, UserId = Owner.DataOwnerId, Memo = "所有前のメモ" });
         db.Add(new ExternalServiceId { MovieId = movieId, Provider = ExternalProvider.Tmdb, ExternalId = "12345" });
         await db.SaveChangesAsync(Ct);
         var path = Bulk + route;
         object body = route switch
         {
             "/add" => new { items = new[] { new { inputIndex = 0, source = "Registry", id = movieId.ToString() } } },
-            "/tmdb" => new { items = new[] { new { tmdbId = "12345", memo = "本人の一括更新" } } },
-            _ => new { items = new[] { new { movieId, memo = "本人の一括更新" } } }
+            "/tmdb" => new { items = new[] { new { tmdbId = "12345" } } },
+            _ => new { items = new[] { new { movieId } } }
         };
 
         authorization.Version = 2;
@@ -112,7 +113,8 @@ public sealed partial class FirebasePersonalDataTests
         Assert.Equal(3, authorization.Requests);
         var ownerships = await db.UserMovieOwnerships.AsNoTracking().Where(o => o.MovieId == movieId).ToListAsync(Ct);
         Assert.Equal(new[] { Owner.DataOwnerId, Other.DataOwnerId }.Order(), ownerships.Select(o => o.UserId).Order());
-        Assert.Null(Assert.Single(ownerships, o => o.UserId == Other.DataOwnerId).Memo);
+        Assert.Equal("所有前のメモ", (await db.UserMovieMemos.AsNoTracking().SingleAsync(
+            m => m.MovieId == movieId && m.UserId == Owner.DataOwnerId, Ct)).Memo);
     }
 
     /// <summary>照会停止・タイムアウトは 503、失効済みトークンは 401。通常閲覧と preview は照会なしで継続する。</summary>

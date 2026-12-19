@@ -9,10 +9,10 @@ namespace UserManager.API.Infrastructure.Authorization;
 internal static class AdminUsersMode
 {
     internal static IMvcBuilder UseAdminUsersMode(this IMvcBuilder mvc, bool firebaseEnabled, bool invitationRegistrationEnabled = false,
-        bool invitationApprovalEnabled = false)
+        bool invitationApprovalEnabled = false, bool userInvitationsEnabled = false)
     {
         mvc.ConfigureApplicationPartManager(parts => parts.FeatureProviders.Add(
-            new AdminControllerProvider(firebaseEnabled, invitationRegistrationEnabled, invitationApprovalEnabled)));
+            new AdminControllerProvider(firebaseEnabled, invitationRegistrationEnabled, invitationApprovalEnabled, userInvitationsEnabled)));
         if (firebaseEnabled)
         {
             mvc.ConfigureApiBehaviorOptions(options =>
@@ -22,6 +22,7 @@ internal static class AdminUsersMode
                     context.ActionDescriptor is ControllerActionDescriptor descriptor &&
                     (descriptor.ControllerTypeInfo.AsType() == typeof(FirebaseAdminUsersController) ||
                      descriptor.ControllerTypeInfo.AsType() == typeof(FirebaseAdminInvitationsController) ||
+                     descriptor.ControllerTypeInfo.AsType() == typeof(UserInvitationsController) ||
                      descriptor.ControllerTypeInfo.AsType() == typeof(InvitationRegistrationController) ||
                      descriptor.ControllerTypeInfo.AsType() == typeof(InvitationMailboxController) ||
                      descriptor.ControllerTypeInfo.AsType() == typeof(InvitationApprovalController))
@@ -41,12 +42,14 @@ internal static class AdminUsersMode
         return mvc;
     }
 
-    private sealed class AdminControllerProvider(bool firebaseEnabled, bool invitationRegistrationEnabled, bool invitationApprovalEnabled)
+    private sealed class AdminControllerProvider(bool firebaseEnabled, bool invitationRegistrationEnabled, bool invitationApprovalEnabled, bool userInvitationsEnabled)
         : IApplicationFeatureProvider<ControllerFeature>
     {
         /// <summary>有効化した機能のコントローラーだけを公開する。</summary>
         public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
         {
+            if (!firebaseEnabled || !invitationRegistrationEnabled || !userInvitationsEnabled)
+                feature.Controllers.Remove(typeof(UserInvitationsController).GetTypeInfo());
             if (!firebaseEnabled)
             {
                 feature.Controllers.Remove(typeof(FirebaseAdminUsersController).GetTypeInfo());

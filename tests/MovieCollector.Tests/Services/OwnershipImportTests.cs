@@ -42,8 +42,11 @@ public class OwnershipImportTests : IAsyncLifetime
             new Movie { Id = 4, Title = "競合B", ExternalIds = [new() { Provider = ExternalProvider.Tmdb, ExternalId = "999" }] },
             new Movie { Id = 9007199254740993, Title = "大きな内部ID" });
         db.UserMovieOwnerships.AddRange(
-            new UserMovieOwnership { UserId = _userId, MovieId = 1, Memo = "保持するメモ", CreatedAt = OriginalDate, UpdatedAt = OriginalDate },
-            new UserMovieOwnership { UserId = _otherUserId, MovieId = 2, Memo = "他ユーザーのメモ" });
+            new UserMovieOwnership { UserId = _userId, MovieId = 1, CreatedAt = OriginalDate, UpdatedAt = OriginalDate },
+            new UserMovieOwnership { UserId = _otherUserId, MovieId = 2 });
+        db.UserMovieMemos.AddRange(
+            new UserMovieMemo { UserId = _userId, MovieId = 1, Memo = "保持するメモ" },
+            new UserMovieMemo { UserId = _otherUserId, MovieId = 2, Memo = "他ユーザーのメモ" });
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
@@ -96,12 +99,12 @@ public class OwnershipImportTests : IAsyncLifetime
         var repeated = await service.AddImportAsync(_userId, items);
         repeated.Value.Select(r => r.Status).Should().Equal("AlreadyOwned", "AlreadyOwned", "Duplicate", "NotFound");
         var existing = await db.UserMovieOwnerships.AsNoTracking().SingleAsync(o => o.UserId == _userId && o.MovieId == 1, TestContext.Current.CancellationToken);
-        existing.Memo.Should().Be("保持するメモ");
+        (await db.UserMovieMemos.SingleAsync(o => o.UserId == _userId, TestContext.Current.CancellationToken)).Memo.Should().Be("保持するメモ");
         existing.CreatedAt.Should().Be(OriginalDate);
         existing.UpdatedAt.Should().Be(OriginalDate);
         var afterRepeat = await db.UserMovieOwnerships.AsNoTracking().SingleAsync(o => o.UserId == _userId && o.MovieId == 2, TestContext.Current.CancellationToken);
         afterRepeat.UpdatedAt.Should().Be(added.UpdatedAt);
-        (await db.UserMovieOwnerships.SingleAsync(o => o.UserId == _otherUserId, TestContext.Current.CancellationToken)).Memo.Should().Be("他ユーザーのメモ");
+        (await db.UserMovieMemos.SingleAsync(o => o.UserId == _otherUserId, TestContext.Current.CancellationToken)).Memo.Should().Be("他ユーザーのメモ");
         (await db.Movies.CountAsync(TestContext.Current.CancellationToken)).Should().Be(5);
     }
 
@@ -113,13 +116,14 @@ public class OwnershipImportTests : IAsyncLifetime
         var service = CreateService(db);
         OwnershipImportItemDto[] items = [Item(0, "Registry", "2"), Item(1, "Registry", "3")];
         (await service.PreviewImportAsync(_userId, items)).Value.Should().OnlyContain(r => r.Status == "Ready");
-        await new UserMovieOwnershipRepository(db).UpsertAsync(new UserMovieOwnership { UserId = _userId, MovieId = 2, Memo = "確認後のメモ" });
+        await new UserMovieOwnershipRepository(db).UpsertAsync(new UserMovieOwnership { UserId = _userId, MovieId = 2 });
+        db.UserMovieMemos.Add(new UserMovieMemo { UserId = _userId, MovieId = 2, Memo = "確認後のメモ" });
         db.Movies.Remove(await db.Movies.SingleAsync(m => m.Id == 3, TestContext.Current.CancellationToken));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await service.AddImportAsync(_userId, items);
         result.Value.Select(r => r.Status).Should().Equal("AlreadyOwned", "NotFound");
-        (await db.UserMovieOwnerships.SingleAsync(o => o.UserId == _userId && o.MovieId == 2, TestContext.Current.CancellationToken)).Memo.Should().Be("確認後のメモ");
+        (await db.UserMovieMemos.SingleAsync(o => o.UserId == _userId && o.MovieId == 2, TestContext.Current.CancellationToken)).Memo.Should().Be("確認後のメモ");
     }
 
     /// <summary>保存途中の例外では、追加対象全体をロールバックします。</summary>
