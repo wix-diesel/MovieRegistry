@@ -484,7 +484,7 @@ public sealed partial class AdminUsersHttpTests
         Assert.Empty(thirdHost.Writes);
     }
 
-    /// <summary>Firebase 構成でも明示的な有効化なしに受諾と状態参照を公開しない。</summary>
+    /// <summary>Firebase 構成でも明示的な有効化なしに事前確認・受諾・状態参照を公開しない。</summary>
     [SqlServerFact]
     public async Task RegistrationEndpointsAreDisabledByDefault()
     {
@@ -496,6 +496,8 @@ public sealed partial class AdminUsersHttpTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         using var accept = await SendAsync(client, HttpMethod.Post, AcceptPath);
         Assert.Equal(HttpStatusCode.NotFound, accept.StatusCode);
+        using var preview = await SendAsync(client, HttpMethod.Post, PreviewPath);
+        Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
     }
 
     private static async Task<(Guid Id, string Token)> IssueFixtureAsync(HttpClient client, string admin, string email,

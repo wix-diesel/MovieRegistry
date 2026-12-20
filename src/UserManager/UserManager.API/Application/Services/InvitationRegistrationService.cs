@@ -12,8 +12,47 @@ namespace UserManager.API.Application.Services;
 /// <summary>招待された本人の登録と利用状態の確認を扱う。</summary>
 public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitationRepository invitations,
     InvitationActivationService activation, UserManagementUnitOfWork unitOfWork, IFirebaseUserAdmin firebase,
-    IClaimsSyncService claimsSync, TimeProvider clock)
+    IClaimsSyncService claimsSync, TimeProvider clock, DocumentStatusService documentStatus)
 {
+    /// <summary>本人の招待を読み取り、初回設定に必要な文書操作を判定する。</summary>
+    public Task<Result<InvitationPreviewDto>> PreviewAsync(ClaimsPrincipal principal, string? bearer,
+        InvitationPreviewRequestDto input, CancellationToken ct)
+    {
+        if (!InvitationChallenge.IsCanonical(input.Token, 32))
+            return Task.FromResult(Deny<InvitationPreviewDto>("invalid_invitation_input", FirebaseAdminUserErrorKind.Validation));
+
+        var tokenHash = InvitationChallenge.Hash(input.Token!);
+        return WithApplicantAsync<InvitationPreviewDto>(principal, bearer, null, async (actor, verified) =>
+        {
+            var provider = FindApplicantProvider(ReadSignInProvider(principal), verified);
+            if (provider is null)
+                return Deny<InvitationPreviewDto>("invitation_provider_mismatch", FirebaseAdminUserErrorKind.Forbidden);
+
+            var invitation = await db.UserInvitations.AsNoTracking().SingleOrDefaultAsync(row => row.TokenHash == tokenHash, ct);
+            if (invitation is null)
+                return Deny<InvitationPreviewDto>("invitation_not_found", FirebaseAdminUserErrorKind.NotFound);
+
+            if (IsUnavailable(invitation, actor, clock.GetUtcNow().UtcDateTime) ||
+                invitation.AcceptedAt is not null || invitation.ApprovedAt is not null)
+                return Deny<InvitationPreviewDto>("invitation_unavailable", FirebaseAdminUserErrorKind.Gone);
+
+            if (CheckInvitee(invitation, actor, provider, GetVerifiedEmail(provider, verified)) is { } error)
+                return Result.FromException<InvitationPreviewDto>(error);
+
+            if (invitation.TargetUserId is { } target &&
+                !await FirebaseAdminInvitationService.IsMigrationTargetAsync(db, target, ct))
+                return Deny<InvitationPreviewDto>("invitation_target_unavailable", FirebaseAdminUserErrorKind.Conflict);
+
+            var status = await documentStatus.GetAsync(invitation.TargetUserId, ct);
+            if (!status.IsSuccessful || status.Value.Terms.Status == DocumentActionStatus.Unavailable ||
+                status.Value.Privacy.Status == DocumentActionStatus.Unavailable)
+                return Deny<InvitationPreviewDto>("document_status_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+
+            return Result.FromValue(new InvitationPreviewDto(invitation.TargetUserId is null ? "New" : "Migration",
+                DocumentStatusService.GetRequiredActions(status.Value)));
+        }, ct);
+    }
+
     /// <summary>招待先と一致する確認済みアカウントを登録し、確定後に権限を同期する。</summary>
     public Task<Result<InvitationRegistrationDto>> AcceptAsync(ClaimsPrincipal principal, string? bearer,
         InvitationAcceptDto input, string operationId, CancellationToken ct)
@@ -27,8 +66,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         return WithApplicantAsync(principal, bearer, UserAuditActions.InvitationAccept,
             async (actor, verified) =>
             {
-                var providerId = ReadSignInProvider(principal);
-                var provider = FindApplicantProvider(providerId, verified);
+                var provider = FindApplicantProvider(ReadSignInProvider(principal), verified);
                 if (provider is null)
                 {
                     var denied = Deny("invitation_provider_mismatch", FirebaseAdminUserErrorKind.Forbidden);
@@ -36,9 +74,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                     return denied;
                 }
 
-                var providerEmail = FirebaseAdminInvitationService.NormalizeEmail(provider.Email);
-                var firebaseEmail = FirebaseAdminInvitationService.NormalizeEmail(verified.Email);
-                var verifiedEmail = verified.EmailVerified && providerEmail == firebaseEmail ? providerEmail : null;
+                var verifiedEmail = GetVerifiedEmail(provider, verified);
                 var displayName = principal.FindFirstValue("name")?.Trim();
                 var result = await WriteAsync(actor, UserAuditActions.InvitationAccept, operationId, requestHash,
                     receipt => AcceptCoreAsync(actor, provider, verifiedEmail, tokenHash,
@@ -107,24 +143,18 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
             return new(Deny("invitation_not_found", FirebaseAdminUserErrorKind.NotFound));
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var owned = IsOwner(invitation, actor);
-        if (invitation.RevokedAt is not null || (invitation.CandidateFirebaseUid is not null && !owned) ||
-            (invitation.AcceptedAt is null && invitation.ExpiresAt <= now))
+        if (IsUnavailable(invitation, actor, now))
             return new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone));
 
         if (invitation.AcceptedAt is not null || invitation.ApprovedAt is not null)
-            return owned ? new(Result.FromValue(ToDto(invitation, now)))
+            return IsOwner(invitation, actor) ? new(Result.FromValue(ToDto(invitation, now)))
                 : new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone));
 
         if (receipt is not null)
             return new(Result.FromValue(ToDto(invitation, now)));
 
-        if (owned && (invitation.CandidateProvider != provider.Provider ||
-            invitation.CandidateProviderSubject != provider.Subject))
-            return new(Deny("invitation_provider_mismatch", FirebaseAdminUserErrorKind.Forbidden), invitation.Id);
-
-        if (verifiedEmail != invitation.Email)
-            return new(Deny("invitation_email_not_verified", FirebaseAdminUserErrorKind.Forbidden), invitation.Id);
+        if (CheckInvitee(invitation, actor, provider, verifiedEmail) is { } error)
+            return new(Result.FromException<InvitationRegistrationDto>(error), invitation.Id);
 
         if (await OwnInvitations(actor).AnyAsync(other => other.Id != invitation.Id && other.RevokedAt == null &&
             other.ExpiresAt > now && other.AcceptedAt == null, ct))
@@ -189,8 +219,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         return await invitations.GetAsync(id, ct);
     }
 
-    private async Task<Result<InvitationRegistrationDto>> WithApplicantAsync(ClaimsPrincipal principal, string? bearer,
-        string? action, Func<Applicant, FirebaseVerifiedIdentity, Task<Result<InvitationRegistrationDto>>> operation,
+    private async Task<Result<T>> WithApplicantAsync<T>(ClaimsPrincipal principal, string? bearer,
+        string? action, Func<Applicant, FirebaseVerifiedIdentity, Task<Result<T>>> operation,
         CancellationToken ct)
     {
         var identity = principal.Identities.SingleOrDefault(identity =>
@@ -199,7 +229,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         var issuer = identity?.FindFirst("iss")?.Value;
         if (uid is not { Length: > 0 and <= 128 } || uid != uid.Trim() || issuer is not { Length: > 0 and <= 256 } ||
             string.IsNullOrWhiteSpace(bearer))
-            return Deny("authentication_required", FirebaseAdminUserErrorKind.Unauthorized);
+            return Deny<T>("authentication_required", FirebaseAdminUserErrorKind.Unauthorized);
 
         var actor = new Applicant(issuer, uid);
         try
@@ -217,16 +247,16 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                 : Deny("authorization_unavailable", FirebaseAdminUserErrorKind.Unavailable);
             if (action is not null)
                 await SaveRejectionAsync(actor, action, error, ct);
-            return error;
+            return Result.FromException<T>(error.Error!);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Deny("authorization_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+            return Deny<T>("authorization_unavailable", FirebaseAdminUserErrorKind.Unavailable);
         }
         catch (Exception ex) when (ex is DbException or DbUpdateException or TimeoutException)
         {
             ct.ThrowIfCancellationRequested();
-            return Deny("database_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+            return Deny<T>("database_unavailable", FirebaseAdminUserErrorKind.Unavailable);
         }
     }
 
@@ -297,6 +327,28 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
     private static bool IsOwner(UserInvitation invitation, Applicant actor) =>
         invitation.CandidateIssuer == actor.Issuer && invitation.CandidateFirebaseUid == actor.Uid;
 
+    private static bool IsUnavailable(UserInvitation invitation, Applicant actor, DateTime now) =>
+        invitation.RevokedAt is not null || (invitation.CandidateFirebaseUid is not null && !IsOwner(invitation, actor)) ||
+        (invitation.AcceptedAt is null && invitation.ExpiresAt <= now);
+
+    private static FirebaseAdminUserError? CheckInvitee(UserInvitation invitation, Applicant actor,
+        FirebaseLinkedProvider provider, string? verifiedEmail)
+    {
+        if (IsOwner(invitation, actor) && (invitation.CandidateProvider != provider.Provider ||
+            invitation.CandidateProviderSubject != provider.Subject))
+            return new(FirebaseAdminUserErrorKind.Forbidden, "invitation_provider_mismatch");
+
+        return verifiedEmail == invitation.Email ? null
+            : new(FirebaseAdminUserErrorKind.Forbidden, "invitation_email_not_verified");
+    }
+
+    private static string? GetVerifiedEmail(FirebaseLinkedProvider provider, FirebaseVerifiedIdentity verified)
+    {
+        var providerEmail = FirebaseAdminInvitationService.NormalizeEmail(provider.Email);
+        var firebaseEmail = FirebaseAdminInvitationService.NormalizeEmail(verified.Email);
+        return verified.EmailVerified && providerEmail == firebaseEmail ? providerEmail : null;
+    }
+
     private static FirebaseLinkedProvider? FindApplicantProvider(string? providerId, FirebaseVerifiedIdentity verified)
     {
         if (providerId == "password")
@@ -338,7 +390,10 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
     }
 
     private static Result<InvitationRegistrationDto> Deny(string code, FirebaseAdminUserErrorKind kind) =>
-        Result.FromException<InvitationRegistrationDto>(new FirebaseAdminUserError(kind, code));
+        Deny<InvitationRegistrationDto>(code, kind);
+
+    private static Result<T> Deny<T>(string code, FirebaseAdminUserErrorKind kind) =>
+        Result.FromException<T>(new FirebaseAdminUserError(kind, code));
 
     private static byte[] HashInput<T>(T input) => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input));
 

@@ -138,16 +138,9 @@ public class Program
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddPolicy("InvitationRegistration", context =>
-            {
-                var issuer = context.User.FindFirst("iss")?.Value;
-                var uid = context.User.FindFirst("sub")?.Value;
-                var endpoint = context.GetEndpoint()?.DisplayName;
-                return RateLimitPartition.GetFixedWindowLimiter((issuer, uid, endpoint), _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
-                });
-            });
+            options.AddPolicy("InvitationRegistration", PartitionByApplicantAndEndpoint);
+            options.AddPolicy("InvitationPreview", PartitionByApplicantAndEndpoint);
+
             options.OnRejected = async (rejected, ct) =>
             {
                 var context = rejected.HttpContext;
@@ -164,6 +157,17 @@ public class Program
                     }).ExecuteAsync(context);
             };
         });
+
+        static RateLimitPartition<(string? Issuer, string? Uid, string? Endpoint)> PartitionByApplicantAndEndpoint(HttpContext context)
+        {
+            var issuer = context.User.FindFirst("iss")?.Value;
+            var uid = context.User.FindFirst("sub")?.Value;
+            var endpoint = context.GetEndpoint()?.DisplayName;
+            return RateLimitPartition.GetFixedWindowLimiter((issuer, uid, endpoint), _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+            });
+        }
     }
 
     private static void RegisterServices(WebApplicationBuilder builder, bool firebaseAdminEnabled)

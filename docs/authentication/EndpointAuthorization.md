@@ -124,7 +124,15 @@ Register のインポート受付（/api/v1/Movies 配下の POST 7 操作）は
 
 Register の内部照会 `POST /internal/v1/import-authorization/check` は 内部カタログを明示的に有効にした構成で登録する。Collector 専用の `M2MImportTaskVerify` を適用する。
 
-招待申請の開発・テスト用構成では、`POST /api/v1/invitations/accept`、`POST /api/v1/invitations/{id:guid}/verify`、`GET /api/v1/users/me/registration` に `FirebaseSignedIn` を適用する。手動メール確認コードは `POST /api/v1/admin/invitations/{id:guid}/mailbox-challenge` で `HumanAdminCurrent` を要求する。[招待申請の構成と検証](UserManagerInvitationRegistration.md)
+招待申請を明示的に有効化した環境では、次の認可を適用する。[招待申請の構成と検証](UserManagerInvitationRegistration.md)
+
+| Method | Route | Policies | Anonymous |
+|---|---|---|---|
+| POST | `/api/v1/invitations/preview` | FirebaseSignedIn | no |
+| POST | `/api/v1/invitations/accept` | FirebaseSignedIn | no |
+| POST | `/api/v1/invitations/{id:guid}/verify` | FirebaseSignedIn | no |
+| GET | `/api/v1/users/me/registration` | FirebaseSignedIn | no |
+| POST | `/api/v1/admin/invitations/{id:guid}/mailbox-challenge` | HumanAdminCurrent | no |
 
 ## Controller以外の公開経路
 

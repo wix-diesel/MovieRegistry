@@ -6,10 +6,13 @@
 
 | メソッド・パス | 認可と入出力 |
 |---|---|
+| `POST /api/v1/invitations/preview` | FirebaseSignedIn。JSON の `token` を受け取り、200 と `kind`（`New` または `Migration`）、`requiredActions`（各要素は `kind`、`version`、`action`）を返す。 |
 | `POST /api/v1/invitations/accept` | FirebaseSignedIn。JSON の `token`、任意の `userName`、ヘッダーに `Idempotency-Key`。登録後は 200 と `invitationId`、`status: Active` または `PendingActivation` を返す。 |
 | `GET /api/v1/users/me/registration` | FirebaseSignedIn。200 と本人の状態。未申請・未登録は `NotRegistered`。申請中は自分の招待 ID、本人確認期限、手動メール確認の状態を返す。 |
 
-受諾時は Firebase Admin SDK で ID トークンの停止・失効と UID を確認する。署名済みのサインインプロバイダーの連携先メールと、SDK が取得した確認済みの Firebase メールが、どちらも招待先と一致することを要求する。メールを照合できない場合は招待を消費せず、403 `invitation_email_not_verified` を返す。
+事前確認と受諾では Firebase Admin SDK で ID トークンの停止・失効と UID を確認する。署名済みのサインインプロバイダーの連携先メールと、SDK が取得した確認済みの Firebase メールが、どちらも招待先と一致することを要求する。メールを照合できない場合は招待を消費せず、403 `invitation_email_not_verified` を返す。
+
+事前確認では移行先本人の文書操作と初版免除を考慮し、既存の名前やメール、招待 ID を返さない。招待・文書操作履歴・監査を更新せず、HTTP ログと応答のキャッシュを抑止する。事前確認は受諾とは別に発行者と UID ごとに毎分 5 回までとし、超過時は 429 を返す。受諾済み・承認済み・期限切れ・取消済みの招待は 410、いずれかの文書に現行版がない場合は 503 を返す。
 
 開発検証用の `password` サインインでは、Firebase UID をプロバイダーの識別子として記録し、Admin SDK で取得した最新の確認済み Firebase アカウントのメールを招待先と照合する。 [開発環境のメール・パスワード認証](PasswordLoginDev.md)
 
@@ -24,7 +27,7 @@
 使い捨て SQL Server 2022 の接続文字列を `USERMANAGER_TEST_SQLSERVER` に設定する。テストは隔離 DB へ migration を適用し、署名テスト鍵と Firebase Admin SDK のテスト用応答を使って HTTP と DB の確定結果を確認する。
 
 ```sh
-dotnet test tests/UserManager.Tests/UserManager.Tests.csproj --configuration Release --filter 'FullyQualifiedName~Registration|FullyQualifiedName~MailboxChallenge|FullyQualifiedName~FirebaseUserAdminTests'
+dotnet test tests/UserManager.Tests/UserManager.Tests.csproj --configuration Release --filter 'FullyQualifiedName~Registration|FullyQualifiedName~InvitationPreview|FullyQualifiedName~MailboxChallenge|FullyQualifiedName~FirebaseUserAdminTests'
 dotnet ef migrations script 20261117022855_AddInvitationsAndClaimsSync 20261118094558_AddInvitationRegistration --idempotent --project src/UserManager/UserManager.API --context UserDbContext
 ```
 

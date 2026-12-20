@@ -2,6 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace UserManager.API.Application.DTOs;
 
+/// <summary>初回設定を確認する招待トークン。</summary>
+public sealed record InvitationPreviewRequestDto(string? Token);
+
+/// <summary>新規登録または移行の区分と、現行版に対して必要な文書操作。</summary>
+public sealed record InvitationPreviewDto(string Kind, IReadOnlyList<RequiredDocumentActionDto> RequiredActions);
+
 /// <summary>招待を使ったユーザー登録。</summary>
 public sealed class InvitationAcceptDto
 {
