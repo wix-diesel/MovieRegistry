@@ -13,8 +13,10 @@ public sealed class InvitationAcceptDto
 {
     /// <summary>発行時に渡された招待トークン。</summary>
     public string? Token { get; init; }
-    /// <summary>任意の表示名。省略時は認証情報などから設定する。</summary>
+    /// <summary>新規登録に必須のユーザー名。</summary>
     public string? UserName { get; init; }
+    /// <summary>新規登録時に本人が確認した利用規約とプライバシーポリシーの操作。</summary>
+    public IReadOnlyList<DocumentActionSubmissionDto?>? Actions { get; init; }
 }
 
 /// <summary>手動送付されたコードによるメール確認。</summary>

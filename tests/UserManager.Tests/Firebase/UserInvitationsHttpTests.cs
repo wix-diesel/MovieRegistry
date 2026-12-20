@@ -51,6 +51,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString()) { UserInvitationsEnabled = true };
         var admin = await host.SeedAsync(db, "invite-admin");
         var member = await host.SeedAsync(db, "inviter", AppRoles.User);

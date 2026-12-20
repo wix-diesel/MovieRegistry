@@ -17,13 +17,16 @@ public sealed partial class AdminUsersHttpTests
 {
     private const string AcceptPath = "/api/v1/invitations/accept";
     private const string RegistrationPath = "/api/v1/users/me/registration";
+    private static readonly DocumentActionSubmissionDto[] InitialInvitationActions =
+        [new("Terms", 1, "Agree", true), new("Privacy", 1, "Acknowledge", true)];
 
     /// <summary>管理者の追加操作なしで、認証済みの本人だけを登録し、確定後に初期ロールを配布する。</summary>
     [SqlServerFact]
-    public async Task RegistrationActivatesVerifiedInviteeWithoutApproval()
+    public async Task SqlServerRegistrationActivatesVerifiedInviteeWithoutApproval()
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         using var logs = new InvitationLogCapture();
         const string uid = "fixture-applicant";
         const string email = "fixture-applicant@example.test";
@@ -34,9 +37,23 @@ public sealed partial class AdminUsersHttpTests
             BeforeClaimsWrite = async candidateUid =>
             {
                 await using var committedDb = database.Open();
-                Assert.True(await committedDb.UserInvitations.AnyAsync(invitation =>
-                    invitation.CandidateFirebaseUid == candidateUid && invitation.AcceptedAt != null, Ct));
-                Assert.True(await committedDb.UserIdentities.AnyAsync(identity => identity.ExternalUserId == candidateUid, Ct));
+                var invitation = await committedDb.UserInvitations.SingleAsync(row =>
+                    row.CandidateFirebaseUid == candidateUid, Ct);
+                Assert.NotNull(invitation.AcceptedAt);
+                var identity = await committedDb.UserIdentities.SingleAsync(row => row.ExternalUserId == candidateUid, Ct);
+                var user = await committedDb.Users.SingleAsync(row => row.UserId == identity.UserId, Ct);
+                Assert.Equal(uid, user.UserName);
+                Assert.True(await committedDb.ClaimsSyncStates.AnyAsync(state =>
+                    state.UserId == user.UserId && state.DesiredVersion == 1, Ct));
+                Assert.True(await committedDb.UserAuditLogs.AnyAsync(row =>
+                    row.Action == UserAuditActions.InvitationAccept && row.IsOperationReceipt &&
+                    row.TargetUserId == invitation.Id, Ct));
+                var history = await committedDb.DocumentActions.Where(row => row.UserId == user.UserId)
+                    .OrderByDescending(row => row.Kind).ToListAsync(Ct);
+                Assert.Equal(InitialInvitationActions, history.Select(row =>
+                    new DocumentActionSubmissionDto(row.Kind, row.Version, row.Action, true)).ToArray());
+                Assert.All(history, row => Assert.Equal("Registration", row.Source));
+                Assert.Equal(history[0].ActedAt, history[1].ActedAt);
             }
         };
         var admin = await host.SeedAsync(db, "fixture-admin");
@@ -55,13 +72,13 @@ public sealed partial class AdminUsersHttpTests
         host.Providers[uid] = [new FirebaseLinkedProvider("microsoft.com", "unrelated-subject", null)];
         await ExpectAcceptProblemAsync(client, candidate, token, "provider", HttpStatusCode.Forbidden, "invitation_provider_mismatch");
         host.Providers.TryRemove(uid, out _);
-        using var applied = await ApplyAsync(client, candidate, token, "apply");
+        using var applied = await ApplyAsync(client, candidate, token, "apply", uid);
         var registered = await ReadRegistrationAsync(applied, HttpStatusCode.OK);
         Assert.Equal(UserStatuses.Active, registered.Status);
         Assert.Equal(id, registered.InvitationId);
         Assert.Null(registered.Challenge);
 
-        using var retry = await ApplyAsync(client, candidate, token, "apply");
+        using var retry = await ApplyAsync(client, candidate, token, "apply", uid);
         Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(retry, HttpStatusCode.OK)).Status);
         using var changed = await ApplyAsync(client, candidate, token, "apply", "Different");
         await ExpectProblemAsync(changed, HttpStatusCode.Conflict, "idempotency_key_reused");
@@ -87,12 +104,131 @@ public sealed partial class AdminUsersHttpTests
         Assert.DoesNotContain(logs.Messages, message => message.Contains(token) || message.Contains(email));
     }
 
+    /// <summary>前後の空白を除いた UTF-16 の長さと制御文字を検証し、別の利用者に同じ名前を許可する。</summary>
+    [SqlServerFact]
+    public async Task SqlServerRegistrationValidatesUserNameBoundariesAndAllowsDuplicates()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
+        await using var host = new ApiHost(db.Database.GetConnectionString());
+        var admin = await host.SeedAsync(db, "fixture-admin");
+        using var client = CreateClient(host);
+        const string rejectedUid = "fixture-invalid-name";
+        const string rejectedEmail = rejectedUid + "@example.test";
+        host.ApplicantEmails[rejectedUid] = (rejectedEmail, true);
+        var bearer = host.SignInWithoutAppClaims(rejectedUid);
+        var (rejectedId, rejectedToken) = await IssueFixtureAsync(client, admin.Token, rejectedEmail);
+
+        foreach (var name in new[] { null, "", "　 ", new string('あ', 99) + "😀", "名\u0000前" })
+        {
+            using var rejected = await ApplyAsync(client, bearer, rejectedToken, "invalid-name", name);
+            await ExpectProblemAsync(rejected, HttpStatusCode.BadRequest, "invalid_invitation_input");
+        }
+        await AssertRegistrationNotCommittedAsync(db, rejectedId, admin.Id);
+        Assert.Empty(host.Writes);
+
+        var maximum = string.Concat(Enumerable.Repeat("😀", 50));
+        foreach (var name in new[] { "名", maximum, maximum })
+        {
+            var uid = Guid.NewGuid().ToString("N");
+            var email = uid + "@example.test";
+            host.ApplicantEmails[uid] = (email, true);
+            var (_, token) = await IssueFixtureAsync(client, admin.Token, email);
+            using var accepted = await ApplyAsync(client, host.SignInWithoutAppClaims(uid), token, "accept", $"　{name} ");
+            Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(accepted, HttpStatusCode.OK)).Status);
+            Assert.Equal(name, await db.Users.Where(user => user.Email == email).Select(user => user.UserName).SingleAsync(Ct));
+        }
+    }
+
+    /// <summary>文書操作の欠落と事前確認後の版変更を拒否し、現行版の両方がそろった時点で登録する。</summary>
+    [SqlServerFact]
+    public async Task SqlServerRegistrationRequiresBothCurrentDocumentActions()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
+        await using var host = new ApiHost(db.Database.GetConnectionString());
+        var admin = await host.SeedAsync(db, "fixture-admin");
+        using var client = CreateClient(host);
+        const string uid = "fixture-documents";
+        const string email = uid + "@example.test";
+        host.ApplicantEmails[uid] = (email, true);
+        var bearer = host.SignInWithoutAppClaims(uid);
+        var (id, token) = await IssueFixtureAsync(client, admin.Token, email);
+
+        IReadOnlyList<DocumentActionSubmissionDto?>?[] incomplete =
+            [null, [InitialInvitationActions[0]], [InitialInvitationActions[1]]];
+        foreach (var actions in incomplete)
+        {
+            using var rejected = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture", actions);
+            await ExpectProblemAsync(rejected, HttpStatusCode.BadRequest, "invalid_document_actions");
+            await AssertRegistrationNotCommittedAsync(db, id, admin.Id);
+        }
+
+        using var previewResponse = await PreviewAsync(client, bearer, token);
+        var preview = await ReadPreviewAsync(previewResponse);
+        var submitted = preview.RequiredActions.Select(action =>
+            new DocumentActionSubmissionDto(action.Kind, action.Version, action.Action, true)).ToArray();
+        var effectiveAt = DateTime.UtcNow.Date;
+        db.DocumentVersions.Add(new DocumentVersion
+        {
+            Kind = "Terms", Version = 2, Body = "本文", Changes = "改定",
+            PublishedAt = effectiveAt, EffectiveAt = effectiveAt, RequiresAction = true
+        });
+        await db.SaveChangesAsync(Ct);
+
+        using var stale = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture", submitted);
+        await ExpectProblemAsync(stale, HttpStatusCode.Conflict, "document_actions_changed");
+        await AssertRegistrationNotCommittedAsync(db, id, admin.Id);
+        Assert.Empty(host.Writes);
+
+        using var accepted = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture",
+            [new("Terms", 2, "Agree", true), InitialInvitationActions[1]]);
+        Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(accepted, HttpStatusCode.OK)).Status);
+        Assert.Equal(2, await db.DocumentActions.Where(row => row.Kind == "Terms").Select(row => row.Version).SingleAsync(Ct));
+        Assert.Single(host.Writes);
+    }
+
+    /// <summary>現行版の欠落や片方の履歴の保存失敗で全体を取り消し、復旧後に再送できる。</summary>
+    [SqlServerFact]
+    public async Task SqlServerRegistrationRollsBackWhenDocumentHistoryCannotBeSaved()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await using var host = new ApiHost(db.Database.GetConnectionString());
+        var admin = await host.SeedAsync(db, "fixture-admin");
+        using var client = CreateClient(host);
+        const string uid = "fixture-history-failure";
+        const string email = uid + "@example.test";
+        host.ApplicantEmails[uid] = (email, true);
+        var bearer = host.SignInWithoutAppClaims(uid);
+        var (id, token) = await IssueFixtureAsync(client, admin.Token, email);
+
+        await ExpectAcceptProblemAsync(client, bearer, token, "accept", HttpStatusCode.ServiceUnavailable, "document_status_unavailable");
+        await AssertRegistrationNotCommittedAsync(db, id, admin.Id);
+        await SeedInvitationDocumentsAsync(db);
+        await db.Database.ExecuteSqlRawAsync("""
+            ALTER TABLE DocumentActions ADD CONSTRAINT CK_Fixture_PrivacyInsertFailure CHECK (Kind <> N'Privacy');
+            """, Ct);
+        await ExpectAcceptProblemAsync(client, bearer, token, "accept", HttpStatusCode.ServiceUnavailable, "database_unavailable");
+        await AssertRegistrationNotCommittedAsync(db, id, admin.Id);
+        Assert.Empty(host.Writes);
+
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE DocumentActions DROP CONSTRAINT CK_Fixture_PrivacyInsertFailure;", Ct);
+        using var accepted = await ApplyAsync(client, bearer, token, "accept");
+        Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(accepted, HttpStatusCode.OK)).Status);
+        Assert.Equal(2, await db.DocumentActions.CountAsync(Ct));
+        Assert.Single(host.Writes);
+    }
+
     /// <summary>メールの不一致・未確認・連携先メールなしでは招待を消費せず、確認済みの本人が登録できる。</summary>
     [SqlServerFact]
     public async Task RegistrationRequiresVerifiedEmailFromTheSignInProvider()
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString());
         var admin = await host.SeedAsync(db, "fixture-admin");
         using var client = CreateClient(host);
@@ -127,6 +263,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString()) { PasswordLoginEnabled = true };
         var admin = await host.SeedAsync(db, "fixture-admin");
         using var client = CreateClient(host);
@@ -223,6 +360,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString());
         var admin = await host.SeedAsync(db, "fixture-admin");
         using var client = CreateClient(host);
@@ -276,6 +414,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString());
         var admin = await host.SeedAsync(db, "fixture-admin");
         using var client = CreateClient(host);
@@ -307,6 +446,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString());
         var admin = await host.SeedAsync(db, "fixture-admin");
         using var client = CreateClient(host);
@@ -343,6 +483,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         await using var host = new ApiHost(db.Database.GetConnectionString());
         var admin = await host.SeedAsync(db, "fixture-admin");
         using var client = CreateClient(host);
@@ -373,6 +514,7 @@ public sealed partial class AdminUsersHttpTests
     {
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
         var clock = new InvitationClock();
         await using var host = new ApiHost(db.Database.GetConnectionString()) { Clock = clock, FailClaimsWrite = true };
         var admin = await host.SeedAsync(db, "fixture-admin");
@@ -381,16 +523,19 @@ public sealed partial class AdminUsersHttpTests
         const string email = "fixture-applicant@example.test";
         host.ApplicantEmails[uid] = (email, true);
         var (id, token, _) = await SeedPendingInvitationAsync(db, client, admin.Token, uid, email);
-        using var accepted = await ApplyAsync(client, host.SignInWithoutAppClaims(uid), token, "accept");
+        var bearer = host.SignInWithoutAppClaims(uid);
+        using var missingName = await ApplyAsync(client, bearer, token, "accept", null);
+        await ExpectProblemAsync(missingName, HttpStatusCode.BadRequest, "invalid_invitation_input");
+        using var accepted = await ApplyAsync(client, bearer, token, "accept", "新しい名前");
         Assert.Equal(UserStatuses.PendingActivation, (await ReadRegistrationAsync(accepted, HttpStatusCode.OK)).Status);
         var registered = await LoadInvitationAsync(db, id);
         Assert.NotNull(registered.AcceptedAt);
         Assert.Null(registered.VerificationChallengeHash);
-        Assert.Equal("Fixture", registered.CandidateUserName);
+        Assert.Equal("新しい名前", registered.CandidateUserName);
 
         host.FailClaimsWrite = false;
         clock.Now += TimeSpan.FromHours(1);
-        using var replay = await ApplyAsync(client, host.SignInWithoutAppClaims(uid), token, "accept");
+        using var replay = await ApplyAsync(client, host.SignInWithoutAppClaims(uid), token, "accept", "新しい名前");
         Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(replay, HttpStatusCode.OK)).Status);
         Assert.Equal(1, await db.Users.CountAsync(user => user.Email == email, Ct));
         Assert.Equal(1, await db.UserAuditLogs.CountAsync(row =>
@@ -537,9 +682,26 @@ public sealed partial class AdminUsersHttpTests
     private static Task<UserInvitation> LoadInvitationAsync(UserDbContext db, Guid id) =>
         db.UserInvitations.AsNoTracking().SingleAsync(invitation => invitation.Id == id, Ct);
 
+    private static async Task AssertRegistrationNotCommittedAsync(UserDbContext db, Guid invitationId, Guid existingUserId)
+    {
+        var invitation = await LoadInvitationAsync(db, invitationId);
+        Assert.Null(invitation.AcceptedAt);
+        Assert.Null(invitation.CandidateFirebaseUid);
+        Assert.False(await db.Users.AnyAsync(user => user.UserId != existingUserId, Ct));
+        Assert.False(await db.UserIdentities.AnyAsync(identity => identity.UserId != existingUserId, Ct));
+        Assert.False(await db.ClaimsSyncStates.AnyAsync(state => state.UserId != existingUserId, Ct));
+        Assert.False(await db.DocumentActions.AnyAsync(Ct));
+        Assert.False(await db.UserAuditLogs.AnyAsync(row => row.Action == UserAuditActions.InvitationAccept &&
+            row.IsOperationReceipt, Ct));
+    }
+
     private static Task<HttpResponseMessage> ApplyAsync(HttpClient client, string bearer, string token, string key,
-        string? userName = null) =>
-        SendAsync(client, HttpMethod.Post, AcceptPath, bearer, key: key, body: new { token, userName });
+        string? userName = "Fixture") =>
+        SubmitInvitationAsync(client, bearer, token, key, userName, InitialInvitationActions);
+
+    private static Task<HttpResponseMessage> SubmitInvitationAsync(HttpClient client, string bearer, string token, string key,
+        string? userName, IReadOnlyList<DocumentActionSubmissionDto?>? actions) =>
+        SendAsync(client, HttpMethod.Post, AcceptPath, bearer, key: key, body: new { token, userName, actions });
 
     private static async Task ExpectAcceptProblemAsync(HttpClient client, string bearer, string token, string key,
         HttpStatusCode status, string code)
