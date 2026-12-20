@@ -35,13 +35,7 @@ internal static class RegisterDocumentCommand
         try
         {
             var document = Parse(await File.ReadAllTextAsync(args[0]));
-            var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
-            {
-                ContentRootPath = AppContext.BaseDirectory
-            });
-            builder.Logging.ClearProviders();
-            Program.AddDatabase(builder.Services, builder.Configuration);
-            using var host = builder.Build();
+            using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
             await InsertAsync(db, document, CancellationToken.None);

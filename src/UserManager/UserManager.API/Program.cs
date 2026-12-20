@@ -24,6 +24,8 @@ public class Program
             return await ClaimsSyncJob.RunAsync(args[1..]);
         if (args is [RegisterDocumentCommand.Name, ..])
             return await RegisterDocumentCommand.RunAsync(args[1..]);
+        if (args is [CancelDocumentCommand.Name, ..])
+            return await CancelDocumentCommand.RunAsync(args[1..]);
 
         var builder = WebApplication.CreateBuilder(args);
         builder.AddServiceDefaults();
