@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Azure.Storage.Blobs;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +83,13 @@ public class Program
 
         app.UseHttpsRedirection();
         app.UseCors();
+        app.Use(async (context, next) =>
+        {
+            // MVC に到達しない認証・認可エラーにも保存禁止の指定を反映する。
+            if (context.GetEndpoint()?.Metadata.GetMetadata<ResponseCacheAttribute>()?.NoStore == true)
+                context.Response.Headers.CacheControl = "no-store";
+            await next(context);
+        });
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -181,6 +189,7 @@ public class Program
         builder.Services.AddScoped<IUserManagementUnitOfWork>(sp => sp.GetRequiredService<UserManagementUnitOfWork>());
         builder.Services.AddScoped<IUserService, UserService>();
         builder.Services.AddScoped<DocumentStatusService>();
+        builder.Services.AddScoped<DocumentVersionService>();
         builder.Services.AddScoped<UserMapper>();
 
         builder.Services.AddScoped<IUserAuditLogRepository, UserAuditLogRepository>();
