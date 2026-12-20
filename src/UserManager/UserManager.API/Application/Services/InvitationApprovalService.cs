@@ -125,6 +125,7 @@ public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationR
                 return Reject<Guid>(FirebaseAdminUserErrorKind.Gone, "invitation_challenge_expired");
         }
 
+        // 承認は本人確認と紐付けを確定し、文書への同意・確認は本人の操作で記録する。
         var activated = await activation.StageAsync(invitation, issuer, uid, invitation.CandidateUserName,
             codeHash is null ? InvitationChallenge.MailboxConfirmed : InvitationChallenge.AdminConfirmed, now, ct);
         if (!activated.IsSuccessful)

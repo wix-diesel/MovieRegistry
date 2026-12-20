@@ -9,8 +9,12 @@ namespace UserManager.API.Application.Services;
 public sealed class InvitationActivationService(UserDbContext db, IUserRepository users)
 {
     internal async Task<Result<Activation>> StageAsync(UserInvitation invitation, string issuer, string uid,
-        string userName, string verificationMethod, DateTime now, CancellationToken ct)
+        string? newUserName, string verificationMethod, DateTime now, CancellationToken ct)
     {
+        if (invitation.TargetUserId is null && newUserName is null)
+            return Result.FromException<Activation>(
+                new FirebaseAdminUserError(FirebaseAdminUserErrorKind.Validation, "invalid_invitation_input"));
+
         // 失効済みの紐付けも UID の再利用を禁止する。
         if (await db.UserIdentities.AnyAsync(identity => identity.IdentityProvider == "Firebase" &&
             identity.Issuer == issuer && identity.ExternalUserId == uid, ct))
@@ -36,7 +40,7 @@ public sealed class InvitationActivationService(UserDbContext db, IUserRepositor
             if (await users.GetByNormalizedEmailAsync(invitation.Email) is not null)
                 return Reject("invitation_email_in_use");
 
-            user = new User { Email = invitation.Email, UserName = userName, CreatedAt = now };
+            user = new User { Email = invitation.Email, UserName = newUserName!, CreatedAt = now };
             db.Users.Add(user);
         }
 

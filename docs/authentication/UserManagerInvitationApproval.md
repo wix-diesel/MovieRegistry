@@ -1,6 +1,6 @@
 # UserManager の従来の招待承認
 
-従来の承認待ち申請を手動で処理する場合は `FirebaseAdmin:Enabled=true`、`InvitationRegistration:Enabled=true`、`InvitationApproval:Enabled=true` を設定する。現在の招待は、招待先と一致する確認済みアカウントでログインすると登録が完了する。[招待登録](UserManagerInvitationRegistration.md)
+従来の承認待ち申請を手動で処理する場合は `FirebaseAdmin:Enabled=true`、`InvitationRegistration:Enabled=true`、`InvitationApproval:Enabled=true` を設定する。現在の招待は、本人が招待先と一致する確認済みアカウントでログインして受諾する。[招待登録](UserManagerInvitationRegistration.md)
 
 ## API での再現
 
@@ -20,6 +20,8 @@
 手動メール確認を使う場合は、管理者が発行したコードを招待先へ手動送付し、同じ申請者が `POST /api/v1/invitations/{id}/verify` で消費する。承認時に申請のメール照合結果が一致し、手動メール確認の期限内である必要がある。メールを取得できない場合も、既知の連絡経路で本人確認できる。
 
 古い版は 412、申請 UID またはコードの不一致は 403、取消・招待期限切れ・確認期限切れは 410。現在版の使用済み招待に別キーで承認する操作と重複 UID は 409。既存ユーザーへの紐付けは発行時に固定した内部 GUID を使用する。監査には招待 ID、確認方法と経路、メール照合結果を記録する。
+
+承認後は `GET /api/v1/users/me/documents` で本人の履歴と初版免除に基づく必要な文書操作を取得できる。同意・確認の履歴は本人が操作した時点で記録する。
 
 ## 検証と切り戻し
 

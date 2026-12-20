@@ -7,7 +7,7 @@
 | メソッド・パス | 認可と入出力 |
 |---|---|
 | `POST /api/v1/invitations/preview` | FirebaseSignedIn。JSON の `token` を受け取り、200 と `kind`（`New` または `Migration`）、`requiredActions`（各要素は `kind`、`version`、`action`）を返す。 |
-| `POST /api/v1/invitations/accept` | FirebaseSignedIn。JSON の `token` とヘッダーの `Idempotency-Key` が必須。新規登録には `userName` と `actions` も必須。登録後は 200 と `invitationId`、`status: Active` または `PendingActivation` を返す。 |
+| `POST /api/v1/invitations/accept` | FirebaseSignedIn。JSON の `token`、`actions` とヘッダーの `Idempotency-Key` が必須。新規登録には `userName` も必須。登録後は 200 と `invitationId`、`status: Active` または `PendingActivation` を返す。 |
 | `GET /api/v1/users/me/registration` | FirebaseSignedIn。200 と本人の状態。未申請・未登録は `NotRegistered`。申請中は自分の招待 ID、本人確認期限、手動メール確認の状態を返す。 |
 
 事前確認と受諾では Firebase Admin SDK で ID トークンの停止・失効と UID を確認する。署名済みのサインインプロバイダーの連携先メールと、SDK が取得した確認済みの Firebase メールが、どちらも招待先と一致することを要求する。メールを照合できない場合は招待を消費せず、403 `invitation_email_not_verified` を返す。
@@ -18,7 +18,9 @@
 
 新規登録の `userName` は前後の空白を除いて UTF-16 で 1〜100 単位とし、制御文字を含めず、重複は許容する。`actions` には事前確認で得た両文書の `kind`、`version`、`action` と、本人が操作を行ったことを示す `confirmed: true` を送る。操作が不足している場合は 400 `invalid_document_actions`、版が変わった場合は 409 `document_actions_changed` を返す。
 
-招待は一つの UID だけが使用できる。ユーザー、UID の紐付け、招待の消費、同期予定、監査、新規登録時の両文書の操作履歴を同時に確定し、確定後に Firebase へ権限を同期する。監査上の確認方法は `VerifiedProviderEmail`。同じ本人が受諾を再送した場合は登録済みの状態を返し、権限の反映が残っていれば同期を試みる。Web は状態が `Active` になったら ID トークンを更新する。
+移行招待は既存ユーザーの名前を維持する。`userName` の指定は 400 `invalid_invitation_input` となる。`actions` には既存ユーザー本人に必要な文書操作だけを送る。初版免除や対応済みの履歴により必要な操作がなければ `[]` を送る。
+
+招待は一つの UID だけが使用できる。ユーザー、UID の紐付け、招待の消費、同期予定、監査、本人が送った文書操作の履歴を同時に確定し、確定後に Firebase へ権限を同期する。監査上の確認方法は `VerifiedProviderEmail`。同じ本人が受諾を再送した場合は登録済みの状態を返し、権限の反映が残っていれば同期を試みる。Web は状態が `Active` になったら ID トークンを更新する。
 
 受諾のレート上限は UID ごとに毎分 5 リクエスト。招待トークンは JSON 本文で送る。従来の承認待ち申請に対する確認は [招待承認](UserManagerInvitationApproval.md) を参照。
 

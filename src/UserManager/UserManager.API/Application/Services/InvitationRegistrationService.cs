@@ -76,10 +76,9 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                 }
 
                 var verifiedEmail = GetVerifiedEmail(provider, verified);
-                var displayName = principal.FindFirstValue("name")?.Trim();
                 var result = await WriteAsync(actor, UserAuditActions.InvitationAccept, operationId, requestHash,
                     receipt => AcceptCoreAsync(actor, provider, verifiedEmail, tokenHash,
-                        userName, displayName, input.Actions, receipt, ct), ct);
+                        userName, input.Actions, receipt, ct), ct);
                 if (!result.IsSuccessful || result.Value.Status != UserStatuses.PendingActivation)
                     return result;
 
@@ -135,7 +134,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         }, ct);
 
     private async Task<Decision> AcceptCoreAsync(Applicant actor, FirebaseLinkedProvider provider, string? verifiedEmail,
-        byte[] tokenHash, string? userName, string? displayName, IReadOnlyList<DocumentActionSubmissionDto?>? actions,
+        byte[] tokenHash, string? userName, IReadOnlyList<DocumentActionSubmissionDto?>? actions,
         UserAuditLog? receipt, CancellationToken ct)
     {
         var id = await db.UserInvitations.Where(row => row.TokenHash == tokenHash)
@@ -145,43 +144,35 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
             return new(Deny("invitation_not_found", FirebaseAdminUserErrorKind.NotFound));
 
         var now = clock.GetUtcNow().UtcDateTime;
-        if (IsUnavailable(invitation, actor, now))
+        var completed = invitation.AcceptedAt is not null || invitation.ApprovedAt is not null;
+        if (IsUnavailable(invitation, actor, now) || (completed && !IsOwner(invitation, actor)))
             return new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone));
 
-        if (invitation.AcceptedAt is not null || invitation.ApprovedAt is not null)
-            return IsOwner(invitation, actor) ? new(Result.FromValue(ToDto(invitation, now)))
-                : new(Deny("invitation_unavailable", FirebaseAdminUserErrorKind.Gone));
-
-        if (receipt is not null)
-            return new(Result.FromValue(ToDto(invitation, now)));
-
-        if (CheckInvitee(invitation, actor, provider, verifiedEmail) is { } error)
+        if (!completed && receipt is null && CheckInvitee(invitation, actor, provider, verifiedEmail) is { } error)
             return new(Result.FromException<InvitationRegistrationDto>(error), invitation.Id);
+
+        if (invitation.TargetUserId is not null && userName is not null)
+            return new(Deny("invalid_invitation_input", FirebaseAdminUserErrorKind.Validation), invitation.Id);
+
+        if (completed || receipt is not null)
+            return new(Result.FromValue(ToDto(invitation, now)));
 
         if (await OwnInvitations(actor).AnyAsync(other => other.Id != invitation.Id && other.RevokedAt == null &&
             other.ExpiresAt > now && other.AcceptedAt == null, ct))
             return new(Deny("invitation_already_pending", FirebaseAdminUserErrorKind.Conflict), invitation.Id);
 
-        var isNew = invitation.TargetUserId is null;
-        if (isNew && userName is null)
-            return new(Deny("invalid_invitation_input", FirebaseAdminUserErrorKind.Validation), invitation.Id);
-
-        var name = isNew ? userName! : ResolveMigrationCandidateName(invitation, userName, displayName);
-        var activated = await activation.StageAsync(invitation, actor.Issuer, actor.Uid, name,
+        var activated = await activation.StageAsync(invitation, actor.Issuer, actor.Uid, userName,
             InvitationChallenge.VerifiedProviderEmail, now, ct);
         if (!activated.IsSuccessful)
             return new(Result.FromException<InvitationRegistrationDto>(activated.Error!), invitation.Id);
 
-        if (isNew)
+        var recorded = await documentActions.StageAsync(activated.Value.UserId, actions, "Registration", ct);
+        if (!recorded.IsSuccessful)
         {
-            var recorded = await documentActions.StageAsync(activated.Value.UserId, actions, "Registration", ct);
-            if (!recorded.IsSuccessful)
-            {
-                var denied = recorded.Error is FirebaseAdminUserError documentError
-                    ? Result.FromException<InvitationRegistrationDto>(documentError)
-                    : Deny("document_actions_unavailable", FirebaseAdminUserErrorKind.Unavailable);
-                return new(denied, Rollback: true);
-            }
+            var denied = recorded.Error is FirebaseAdminUserError documentError
+                ? Result.FromException<InvitationRegistrationDto>(documentError)
+                : Deny("document_actions_unavailable", FirebaseAdminUserErrorKind.Unavailable);
+            return new(denied, Rollback: true);
         }
 
         invitation.CandidateIssuer = actor.Issuer;
@@ -189,7 +180,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         invitation.CandidateProvider = provider.Provider;
         invitation.CandidateProviderSubject = provider.Subject;
         invitation.CandidateEmailMatches = true;
-        invitation.CandidateUserName = name;
+        if (userName is not null)
+            invitation.CandidateUserName = userName;
         invitation.ClaimedAt ??= now;
         return new(Result.FromValue(ToDto(invitation, now)), invitation.Id, SaveReceipt: true);
     }
@@ -290,7 +282,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                 var decision = receipt is not null && !CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, requestHash)
                     ? new Decision(Deny("idempotency_key_reused", FirebaseAdminUserErrorKind.Conflict))
                     : await stage(receipt);
-                // 文書操作が拒否された場合は、採番のために保存したユーザーも取り消す。
+                // 文書操作が拒否された場合は、ユーザー作成と既存ユーザーへの紐付けも取り消す。
                 if (decision.Rollback)
                     return Result.FromException<Decision>(decision.Result.Error!);
 
@@ -392,13 +384,6 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
     }
 
     private static bool IsValidName(string? name) => name is { Length: > 0 and <= 100 } && !name.Any(char.IsControl);
-
-    private static string ResolveMigrationCandidateName(UserInvitation invitation, string? userName, string? displayName)
-    {
-        var emailName = invitation.Email[..invitation.Email.LastIndexOf('@')];
-        return userName ?? invitation.CandidateUserName ??
-            (IsValidName(displayName) ? displayName! : IsValidName(emailName) ? emailName : "利用者");
-    }
 
     private static InvitationRegistrationDto ToDto(UserInvitation invitation, DateTime now)
     {

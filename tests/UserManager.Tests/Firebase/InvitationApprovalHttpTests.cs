@@ -152,7 +152,7 @@ public sealed partial class AdminUsersHttpTests
         Assert.Empty(host.Writes);
     }
 
-    /// <summary>移行元の内部 GUID・Entra OID・プロフィールを保全し、再試行では同期だけを実行する。</summary>
+    /// <summary>移行元を保全し、同期の再試行後も本人の初回判定に未対応の文書を返す。</summary>
     [SqlServerFact]
     public async Task InvitationApprovalPreservesLegacyIdentityAndRetriesFirebaseFailure()
     {
@@ -162,6 +162,9 @@ public sealed partial class AdminUsersHttpTests
         await using var host = new ApiHost(db.Database.GetConnectionString()) { Clock = clock, FailClaimsWrite = true };
         var admin = await host.SeedAsync(db, "fixture-admin");
         var legacy = await host.SeedAsync(db, "fixture-legacy", AppRoles.User, bound: false);
+        await SeedInvitationDocumentsAsync(db);
+        db.InitialDocumentExemptions.Add(new InitialDocumentExemption { UserId = legacy.Id, Kind = "Terms" });
+        await db.SaveChangesAsync(Ct);
         var oid = Guid.NewGuid();
         await db.Users.Where(user => user.UserId == legacy.Id).ExecuteUpdateAsync(
             setters => setters.SetProperty(user => user.EntraObjectId, oid)
@@ -183,6 +186,7 @@ public sealed partial class AdminUsersHttpTests
         Assert.Equal(UserStatuses.PendingActivation, preparing.Status);
         Assert.Equal("Claims_PermissionDenied", preparing.Sync.LastError);
         Assert.Equal(UserStatuses.PendingActivation, (await GetRegistrationAsync(client, candidate)).Status);
+        Assert.Empty(await db.DocumentActions.ToListAsync(Ct));
         Assert.False(host.Claims.ContainsKey(uid));
         Assert.Single(host.Writes);
         using var deferred = await ApproveAsync(client, admin.Token, id, version, input);
@@ -206,6 +210,14 @@ public sealed partial class AdminUsersHttpTests
         Assert.Equal(2, await db.Users.CountAsync(Ct));
         var audit = await db.UserAuditLogs.SingleAsync(row => row.Action == UserAuditActions.InvitationApprove, Ct);
         Assert.Contains("\"ConfirmEmailMismatch\":true", audit.Detail);
+
+        using var documents = await SendAsync(client, HttpMethod.Get, "/api/v1/users/me/documents",
+            host.SignInWithoutAppClaims(uid));
+        Assert.Equal(HttpStatusCode.OK, documents.StatusCode);
+        var status = Assert.IsType<UserDocumentStatusDto>(await documents.Content.ReadFromJsonAsync<UserDocumentStatusDto>(Ct));
+        Assert.Equal(new RequiredDocumentActionDto("Privacy", 1, "Acknowledge"), Assert.Single(status.RequiredActions));
+        Assert.All(status.Documents, document => Assert.Null(document.LastAction));
+        Assert.Empty(await db.DocumentActions.ToListAsync(Ct));
     }
 
     /// <summary>申請後に同じ UID が失効済みを含む別の紐付けに登録された場合も、承認を拒否する。</summary>

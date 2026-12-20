@@ -13,9 +13,9 @@ public sealed class InvitationAcceptDto
 {
     /// <summary>発行時に渡された招待トークン。</summary>
     public string? Token { get; init; }
-    /// <summary>新規登録に必須のユーザー名。</summary>
+    /// <summary>新規登録に必須のユーザー名。移行招待では指定しない。</summary>
     public string? UserName { get; init; }
-    /// <summary>新規登録時に本人が確認した利用規約とプライバシーポリシーの操作。</summary>
+    /// <summary>本人に必要な文書操作。必要な操作がなければ空配列を指定する。</summary>
     public IReadOnlyList<DocumentActionSubmissionDto?>? Actions { get; init; }
 }
 
