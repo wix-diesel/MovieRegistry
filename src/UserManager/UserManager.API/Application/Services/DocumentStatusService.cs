@@ -1,6 +1,8 @@
 using System.Data.Common;
 using DotNext;
 using Microsoft.EntityFrameworkCore;
+using UserManager.API.Application.Interfaces;
+using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Application.Services;
@@ -24,17 +26,15 @@ public sealed record DocumentStatusSnapshot(DateTime EvaluatedAt, DocumentStatus
     DocumentStatus Privacy, DateTime? NextEffectiveAt);
 
 /// <summary>利用規約とプライバシーポリシーの対応要否を取得する。</summary>
-public sealed class DocumentStatusService(UserDbContext db)
+public sealed class DocumentStatusService(UserDbContext db, IUserIdentityRepository identities)
 {
     /// <summary>内部ユーザー ID がない場合は未登録者として判定する。</summary>
     public async Task<Result<DocumentStatusSnapshot>> GetAsync(Guid? userId, CancellationToken ct)
     {
         try
         {
-            var now = await db.Database.SqlQuery<DateTime>($"SELECT SYSUTCDATETIME() AS [Value]").SingleAsync(ct);
-            var revisions = await db.DocumentVersions
-                .Select(d => new Revision(d.Kind, d.Version, d.PublishedAt, d.EffectiveAt, d.CancelledAt, d.RequiresAction))
-                .ToListAsync(ct);
+            var now = await ReadClockAsync(ct);
+            var revisions = await ReadRevisionsAsync(includeChanges: false, ct);
 
             List<Coverage> history = [];
             if (userId is Guid id)
@@ -47,7 +47,7 @@ public sealed class DocumentStatusService(UserDbContext db)
                     .ToListAsync(ct);
             }
 
-            return Result.FromValue(Evaluate(DateTime.SpecifyKind(now, DateTimeKind.Utc), revisions, history));
+            return Result.FromValue(Evaluate(now, revisions, history));
         }
         catch (DbException error)
         {
@@ -55,16 +55,85 @@ public sealed class DocumentStatusService(UserDbContext db)
         }
     }
 
+    /// <summary>検証済みの発行者と UID で本人を解決し、文書対応状況と履歴を読み取る。</summary>
+    public async Task<Result<UserDocumentStatusDto?>> GetForUserAsync(string issuer, string uid, CancellationToken ct)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(5));
+        var token = budget.Token;
+        try
+        {
+            var identity = await identities.GetActiveFirebaseAsync(issuer, uid, token);
+            if (identity is null)
+                return Result.FromValue<UserDocumentStatusDto?>(null);
+
+            var now = await ReadClockAsync(token);
+            var revisions = await ReadRevisionsAsync(includeChanges: true, token);
+            var actions = await db.DocumentActions.AsNoTracking()
+                .Where(a => a.UserId == identity.UserId && a.ActedAt <= now).ToListAsync(token);
+            var exemptions = await db.InitialDocumentExemptions.AsNoTracking()
+                .Where(e => e.UserId == identity.UserId).ToListAsync(token);
+            token.ThrowIfCancellationRequested();
+
+            var history = actions.Select(a => new Coverage(a.Kind, a.Version))
+                .Concat(exemptions.Select(e => new Coverage(e.Kind, e.Version))).ToArray();
+            var snapshot = Evaluate(now, revisions, history);
+            if (snapshot.Terms.CurrentVersion is not int termsVersion || snapshot.Privacy.CurrentVersion is not int privacyVersion)
+                return Result.FromException<UserDocumentStatusDto?>(new InvalidOperationException("施行済みの現行版がありません。"));
+
+            List<RequiredDocumentActionDto> required = [];
+            var terms = Describe("Terms", termsVersion, snapshot.Terms.Status, "Agree");
+            var privacy = Describe("Privacy", privacyVersion, snapshot.Privacy.Status, "Acknowledge");
+            return Result.FromValue<UserDocumentStatusDto?>(new(now, snapshot.NextEffectiveAt, required, [terms, privacy]));
+
+            UserDocumentDto Describe(string kind, int version, DocumentActionStatus status, string action)
+            {
+                var lastAction = actions.Where(a => a.Kind == kind)
+                    .OrderByDescending(a => a.ActedAt).ThenByDescending(a => a.Version).FirstOrDefault();
+                var exemption = exemptions.SingleOrDefault(e => e.Kind == kind);
+                var covered = CoveredVersion(kind, history);
+                DocumentChangeDto[] changes = [];
+                if (status == DocumentActionStatus.Required)
+                {
+                    required.Add(new(kind, version, action));
+                    changes = revisions.Where(r => r.Kind == kind && r.Version > covered && IsEffective(r, now))
+                        .OrderBy(r => r.Version).Select(r => new DocumentChangeDto(r.Version, r.Changes)).ToArray();
+                }
+                return new(kind, status.ToString(), version, ToLastAction(lastAction), exemption?.Version, changes);
+            }
+        }
+        catch (Exception error) when (error is DbException or TimeoutException or InvalidOperationException ||
+                                      error is OperationCanceledException && !ct.IsCancellationRequested)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Result.FromException<UserDocumentStatusDto?>(error);
+        }
+    }
+
+    private async Task<DateTime> ReadClockAsync(CancellationToken ct)
+    {
+        var now = await db.Database.SqlQuery<DateTime>($"SELECT SYSUTCDATETIME() AS [Value]").SingleAsync(ct);
+        return DateTime.SpecifyKind(now, DateTimeKind.Utc);
+    }
+
+    private Task<List<Revision>> ReadRevisionsAsync(bool includeChanges, CancellationToken ct) =>
+        db.DocumentVersions
+            .Select(d => new Revision(d.Kind, d.Version, d.PublishedAt, d.EffectiveAt, d.CancelledAt,
+                d.RequiresAction, includeChanges ? d.Changes : ""))
+            .ToListAsync(ct);
+
+    private static LastDocumentActionDto? ToLastAction(DocumentAction? action) =>
+        action is null ? null : new(action.Version, action.Action, DateTime.SpecifyKind(action.ActedAt, DateTimeKind.Utc));
+
     internal sealed record Revision(string Kind, int Version, DateTime PublishedAt, DateTime EffectiveAt,
-        DateTime? CancelledAt, bool RequiresAction);
+        DateTime? CancelledAt, bool RequiresAction, string Changes = "");
 
     internal sealed record Coverage(string Kind, int Version);
 
-    internal static DocumentStatusSnapshot Evaluate(DateTime now, IEnumerable<Revision> revisions,
+    internal static DocumentStatusSnapshot Evaluate(DateTime now, IReadOnlyCollection<Revision> revisions,
         IReadOnlyCollection<Coverage> history)
     {
-        var active = revisions.Where(d => d.CancelledAt is null).ToArray();
-        var current = active.Where(d => d.PublishedAt <= now && d.EffectiveAt <= now).ToLookup(d => d.Kind);
+        var current = revisions.Where(d => IsEffective(d, now)).ToLookup(d => d.Kind);
 
         DocumentStatus Resolve(string kind)
         {
@@ -72,14 +141,20 @@ public sealed class DocumentStatusService(UserDbContext db)
             if (latest is null)
                 return new(null, DocumentActionStatus.Unavailable);
 
-            var covered = history.Where(h => h.Kind == kind).Max(h => (int?)h.Version) ?? 0;
+            var covered = CoveredVersion(kind, history);
             var required = current[kind].Any(d => d.Version > covered && d.RequiresAction);
             return new(latest, required ? DocumentActionStatus.Required : DocumentActionStatus.NotRequired);
         }
 
         // 公開前の版も次回の再判定に含める。公開日時は必ず施行日時以前となる。
-        var next = active.Where(d => d.EffectiveAt > now).Min(d => (DateTime?)d.EffectiveAt);
+        var next = revisions.Where(d => d.CancelledAt is null && d.EffectiveAt > now).Min(d => (DateTime?)d.EffectiveAt);
         return new(now, Resolve("Terms"), Resolve("Privacy"),
             next.HasValue ? DateTime.SpecifyKind(next.Value, DateTimeKind.Utc) : null);
     }
+
+    private static int CoveredVersion(string kind, IEnumerable<Coverage> history) =>
+        history.Where(h => h.Kind == kind).Max(h => (int?)h.Version) ?? 0;
+
+    private static bool IsEffective(Revision revision, DateTime now) =>
+        revision.CancelledAt is null && revision.PublishedAt <= now && revision.EffectiveAt <= now;
 }
