@@ -24,7 +24,7 @@ public sealed partial class AdminUsersHttpTests
         using var logs = new InvitationLogCapture();
         await using var host = new ApiHost(db.Database.GetConnectionString()) { CapturedLogs = logs };
         var admin = await host.SeedAsync(db, "preview-admin");
-        await SeedPreviewDocumentsAsync(db);
+        await SeedInvitationDocumentsAsync(db);
         const string uid = "preview-new";
         const string email = "preview-new@example.test";
         host.ApplicantEmails[uid] = (" preview-new@EXAMPLE.TEST ", true);
@@ -65,7 +65,7 @@ public sealed partial class AdminUsersHttpTests
         var legacy = await host.SeedAsync(db, "preview-legacy", AppRoles.User, bound: false);
         var target = await db.Users.SingleAsync(user => user.UserId == legacy.Id, Ct);
         target.EntraObjectId = Guid.NewGuid();
-        await SeedPreviewDocumentsAsync(db);
+        await SeedInvitationDocumentsAsync(db);
         db.InitialDocumentExemptions.Add(new InitialDocumentExemption { UserId = legacy.Id, Kind = "Terms" });
         db.DocumentActions.Add(new DocumentAction
         {
@@ -167,7 +167,7 @@ public sealed partial class AdminUsersHttpTests
         await using var db = database.Open();
         await using var host = new ApiHost(db.Database.GetConnectionString());
         var admin = await host.SeedAsync(db, "preview-admin");
-        await SeedPreviewDocumentsAsync(db);
+        await SeedInvitationDocumentsAsync(db);
         const string email = "preview-rate@example.test";
         host.ApplicantEmails["preview-rate"] = (email, true);
         host.ApplicantEmails["preview-other"] = (email, true);
@@ -190,7 +190,7 @@ public sealed partial class AdminUsersHttpTests
         await ExpectPreviewProblemAsync(client, other, token, HttpStatusCode.Gone, "invitation_unavailable");
     }
 
-    private static Task SeedPreviewDocumentsAsync(UserDbContext db)
+    private static Task SeedInvitationDocumentsAsync(UserDbContext db)
     {
         var past = DateTime.UtcNow.Date.AddDays(-1);
         foreach (var kind in new[] { "Terms", "Privacy" })
