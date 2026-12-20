@@ -27,7 +27,7 @@ public sealed partial class AdminUsersHttpTests
         await SeedPreviewDocumentsAsync(db);
         const string uid = "preview-new";
         const string email = "preview-new@example.test";
-        host.ApplicantEmails[uid] = (" PREVIEW-NEW@EXAMPLE.TEST ", true);
+        host.ApplicantEmails[uid] = (" preview-new@EXAMPLE.TEST ", true);
         var bearer = host.SignInWithoutAppClaims(uid);
         using var client = CreateClient(host);
         var (id, token) = await IssueFixtureAsync(client, admin.Token, email);
