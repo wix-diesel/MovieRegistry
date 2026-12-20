@@ -4,6 +4,7 @@ using DotNext;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using UserManager.API.Application.DTOs;
 using UserManager.API.Application.Interfaces;
 using UserManager.API.Application.Services;
 using UserManager.API.Infrastructure.Validation;
@@ -45,6 +46,29 @@ public class UsersController : ControllerBase
             ? FirebaseProfileResponse(await _userService.GetFirebaseProfileAsync(firebase, recordLogin: true, ct),
                 StatusCodes.Status404NotFound, "profile_not_found")
             : Unauthorized();
+    }
+
+    /// <summary>認証済みの本人について、現行文書と必要な対応を返す。</summary>
+    [Authorize(Policy = FirebaseHumanDefaults.SignedInPolicy)]
+    [HttpGet("me/documents")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<UserDocumentStatusDto>> GetCurrentUserDocumentsAsync(
+        [FromServices] DocumentStatusService service, CancellationToken ct)
+    {
+        var identity = FirebaseIdentity;
+        var issuer = identity?.FindFirst("iss")?.Value;
+        var uid = identity?.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(issuer) || string.IsNullOrEmpty(uid))
+            return Unauthorized();
+
+        var result = await service.GetForUserAsync(issuer, uid, ct);
+        if (!result.IsSuccessful)
+        {
+            _logger.LogWarning("本人の文書対応状況の取得に失敗しました。");
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return result.Value is { } status ? Ok(status) : NotFound();
     }
 
     /// <summary>

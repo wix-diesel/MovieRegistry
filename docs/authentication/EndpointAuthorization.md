@@ -102,13 +102,18 @@
 | Register | DELETE | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
 | UserManager | GET | `/api/v1/documents/{kind}/versions/{version:int}` | FirebaseSignedIn | no  |
 | UserManager | GET | `/api/v1/users/me` | FirebaseSignedIn | no  |
+| UserManager | GET | `/api/v1/users/me/documents` | FirebaseSignedIn | no  |
 | UserManager | POST | `/api/v1/users` | FirebaseSignedIn | no  |
 | UserManager | PUT | `/api/v1/users/me` | HumanCurrent | no  |
 | UserManager | POST | `/api/v1/users/me/thumbnail` | HumanCurrent | no  |
 | UserManager | GET | `/api/v1/users/{userId:guid}/thumbnail` | - | yes  |
 | UserManager | * | `/alive` | - | yes  |
 
-照合対象は Collector 79、Register 6、UserManager 6、合計 91 操作。
+表の照合対象は Collector 90、Register 6、UserManager 8、合計 104 経路。
+
+`GET /api/v1/users/me/documents` は、検証済み Firebase トークンの発行者と UID に対応する有効な紐付けで本人を特定する。対象の指定は受け付けず、文書への対応が必要な間も参照できる。紐付けがなければ 404、DB 障害または現行版の欠落時は 503 を返す。応答は `Cache-Control: no-store` とする。
+
+応答には DB の UTC 時刻 `serverTime`、両文書のうち最も早い次回施行日時 `nextEffectiveAt`、現行版への `requiredActions`、文書種別ごとの `documents` を含める。`lastAction` が null の場合は操作履歴がなく、`initialExemptionVersion` で初版免除を識別できる。対応が必要な文書の `changes` は、操作済みまたは免除済みの版より後の施行済み版を版番号順に返す。
 
 Register のインポート受付（/api/v1/Movies 配下の POST 7 操作）は内部カタログ有効時に HumanWriterCurrent で保護する。既存の同期受付は 409 を返す。
 

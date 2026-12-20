@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using UserManager.API.Application.Services;
 using UserManager.API.Domain.Entities;
+using UserManager.API.Infrastructures.Repository;
 using TestDatabase = UserManager.Tests.FirebaseIdentitySqlServerTests.TestDatabase;
 
 namespace UserManager.Tests;
@@ -24,7 +25,7 @@ public sealed class DocumentStatusSqlServerTests
         });
         await db.SaveChangesAsync(ct);
 
-        var result = (await new DocumentStatusService(db).GetAsync(null, ct)).Value;
+        var result = (await new DocumentStatusService(db, new UserIdentityRepository(db)).GetAsync(null, ct)).Value;
         Assert.InRange(result.EvaluatedAt, start, await clock.SingleAsync(ct));
         Assert.Equal(DateTimeKind.Utc, result.EvaluatedAt.Kind);
         Assert.Equal(new DocumentStatus(1, DocumentActionStatus.Required), result.Terms);
@@ -52,7 +53,7 @@ public sealed class DocumentStatusSqlServerTests
         }
         await db.SaveChangesAsync(ct);
 
-        var service = new DocumentStatusService(db);
+        var service = new DocumentStatusService(db, new UserIdentityRepository(db));
         db.DocumentActions.Add(new DocumentAction
         {
             UserId = user.UserId, Kind = "Terms", Version = 1, Action = "Agree", Source = "Registration"
