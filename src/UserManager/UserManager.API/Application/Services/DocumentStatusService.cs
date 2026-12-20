@@ -39,13 +39,12 @@ public sealed class DocumentStatusService(UserDbContext db)
             List<Coverage> history = [];
             if (userId is Guid id)
             {
-                history = await db.Database.SqlQuery<Coverage>($"""
-                    SELECT [Kind], MAX([Version]) AS [Version]
-                    FROM [DocumentActions] WHERE [UserId] = {id} GROUP BY [Kind]
-                    UNION ALL
-                    SELECT [Kind], 1 AS [Version]
-                    FROM [InitialDocumentExemptions] WHERE [UserId] = {id}
-                    """).ToListAsync(ct);
+                var actions = db.DocumentActions.Where(a => a.UserId == id).Select(a => new { a.Kind, a.Version });
+                var exemptions = db.InitialDocumentExemptions.Where(e => e.UserId == id).Select(e => new { e.Kind, e.Version });
+                history = await actions.Concat(exemptions)
+                    .GroupBy(d => d.Kind)
+                    .Select(g => new Coverage(g.Key, g.Max(d => d.Version)))
+                    .ToListAsync(ct);
             }
 
             return Result.FromValue(Evaluate(DateTime.SpecifyKind(now, DateTimeKind.Utc), revisions, history));

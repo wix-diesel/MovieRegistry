@@ -13,7 +13,7 @@ namespace UserManager.API.Infrastructures.Migrations
     [DbContext(typeof(UserDbContext))]
     partial class UserDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261220033305_AddDocumentVersions";
+        public override string LastMigrationId => "20261220063104_AddDocumentActions";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -78,6 +78,47 @@ namespace UserManager.API.Infrastructures.Migrations
                             t.HasCheckConstraint("CK_ClaimsSyncStates_Status", "[Status] IN (N'Pending', N'Synced', N'Error', N'Unknown')");
 
                             t.HasCheckConstraint("CK_ClaimsSyncStates_Versions", "[DesiredVersion] BETWEEN 1 AND 9007199254740991 AND ([SyncedVersion] IS NULL OR [SyncedVersion] BETWEEN 1 AND [DesiredVersion])");
+                        });
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.DocumentAction", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ActedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("UserId", "Kind", "Version");
+
+                    b.HasIndex("Kind", "Version");
+
+                    b.ToTable("DocumentActions", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentActions_Action", "([Kind] = 'Terms' AND [Action] = 'Agree') OR ([Kind] = 'Privacy' AND [Action] = 'Acknowledge')");
+
+                            t.HasCheckConstraint("CK_DocumentActions_Source", "LEN([Source]) > 0");
                         });
                 });
 
@@ -162,6 +203,29 @@ namespace UserManager.API.Infrastructures.Migrations
                     b.HasIndex("FriendId");
 
                     b.ToTable("FriendRegistrations");
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.InitialDocumentExemption", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "Kind");
+
+                    b.HasIndex("Kind", "Version");
+
+                    b.ToTable("InitialDocumentExemptions", t =>
+                        {
+                            t.HasCheckConstraint("CK_InitialDocumentExemptions_Version", "[Version] = 1");
+                        });
                 });
 
             modelBuilder.Entity("UserManager.API.Domain.Entities.User", b =>
@@ -539,6 +603,21 @@ namespace UserManager.API.Infrastructures.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("UserManager.API.Domain.Entities.DocumentAction", b =>
+                {
+                    b.HasOne("UserManager.API.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UserManager.API.Domain.Entities.DocumentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("Kind", "Version")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UserManager.API.Domain.Entities.FriendCode", b =>
                 {
                     b.HasOne("UserManager.API.Domain.Entities.User", null)
@@ -559,6 +638,21 @@ namespace UserManager.API.Infrastructures.Migrations
                     b.HasOne("UserManager.API.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.InitialDocumentExemption", b =>
+                {
+                    b.HasOne("UserManager.API.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("UserManager.API.Domain.Entities.DocumentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("Kind", "Version")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
