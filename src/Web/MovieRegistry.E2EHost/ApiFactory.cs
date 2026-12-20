@@ -142,6 +142,15 @@ internal sealed class E2EModelCustomizer : ModelCustomizer
         modelBuilder.Entity<UserManager.API.Domain.Entities.DocumentVersion>()
             .Property(d => d.Kind).UseCollation("BINARY");
 
+        var actions = modelBuilder.Entity<UserManager.API.Domain.Entities.DocumentAction>();
+        actions.Property(a => a.Kind).UseCollation("BINARY");
+        actions.Property(a => a.Action).UseCollation("BINARY");
+        actions.Property(a => a.ActedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        actions.ToTable("DocumentActions", table =>
+            table.HasCheckConstraint("CK_DocumentActions_Source", "length(rtrim([Source])) > 0"));
+        modelBuilder.Entity<UserManager.API.Domain.Entities.InitialDocumentExemption>()
+            .Property(e => e.Kind).UseCollation("BINARY");
+
         var users = modelBuilder.Entity<UserManager.API.Domain.Entities.User>();
         users.Property(u => u.NormalizedEmail)
             .HasComputedColumnSql("upper(trim([Email]))", stored: true)

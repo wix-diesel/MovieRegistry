@@ -35,6 +35,12 @@ public class UserDbContext : DbContext
     /// <summary>利用規約とプライバシーポリシーの版。</summary>
     public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
 
+    /// <summary>文書の操作履歴。</summary>
+    public DbSet<DocumentAction> DocumentActions => Set<DocumentAction>();
+
+    /// <summary>文書の初版免除。</summary>
+    public DbSet<InitialDocumentExemption> InitialDocumentExemptions => Set<InitialDocumentExemption>();
+
     /// <summary>指定された接続構成でコンテキストを生成する。</summary>
     public UserDbContext(DbContextOptions<UserDbContext> options) : base(options)
     {
@@ -60,6 +66,32 @@ public class UserDbContext : DbContext
                     "[CancelledAt] IS NULL OR [CancelledAt] < [EffectiveAt]");
             });
         });
+
+        var action = modelBuilder.Entity<DocumentAction>();
+        action.HasKey(a => new { a.UserId, a.Kind, a.Version });
+        action.Property(a => a.Kind).HasMaxLength(16).UseCollation("Latin1_General_100_BIN2");
+        action.Property(a => a.Action).HasMaxLength(16).UseCollation("Latin1_General_100_BIN2");
+        action.Property(a => a.Source).HasMaxLength(64);
+        action.Property(a => a.ActedAt).HasDefaultValueSql("SYSUTCDATETIME()")
+            .HasConversion(v => v.ToUniversalTime(), v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        action.HasOne<User>().WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Restrict);
+        action.HasOne<DocumentVersion>().WithMany().HasForeignKey(a => new { a.Kind, a.Version })
+            .OnDelete(DeleteBehavior.Restrict);
+        action.ToTable("DocumentActions", table =>
+        {
+            table.HasCheckConstraint("CK_DocumentActions_Action",
+                "([Kind] = 'Terms' AND [Action] = 'Agree') OR ([Kind] = 'Privacy' AND [Action] = 'Acknowledge')");
+            table.HasCheckConstraint("CK_DocumentActions_Source", "LEN([Source]) > 0");
+        });
+
+        var exemption = modelBuilder.Entity<InitialDocumentExemption>();
+        exemption.HasKey(e => new { e.UserId, e.Kind });
+        exemption.Property(e => e.Kind).HasMaxLength(16).UseCollation("Latin1_General_100_BIN2");
+        exemption.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+        exemption.HasOne<DocumentVersion>().WithMany().HasForeignKey(e => new { e.Kind, e.Version })
+            .OnDelete(DeleteBehavior.Restrict);
+        exemption.ToTable("InitialDocumentExemptions", table =>
+            table.HasCheckConstraint("CK_InitialDocumentExemptions_Version", "[Version] = 1"));
 
         modelBuilder.Entity<User>().HasKey(u => u.UserId);
 
