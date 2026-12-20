@@ -17,11 +17,13 @@ namespace UserManager.API;
 
 public class Program
 {
-    /// <summary>HTTP API または一回限りの Claims 同期を実行する。</summary>
+    /// <summary>HTTP API または運用コマンドを実行する。</summary>
     public static async Task<int> Main(string[] args)
     {
         if (args is [ClaimsSyncJob.Command, ..])
             return await ClaimsSyncJob.RunAsync(args[1..]);
+        if (args is [RegisterDocumentCommand.Name, ..])
+            return await RegisterDocumentCommand.RunAsync(args[1..]);
 
         var builder = WebApplication.CreateBuilder(args);
         builder.AddServiceDefaults();
