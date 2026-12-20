@@ -24,8 +24,7 @@ internal static class CancelDocumentCommand
             using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
-            await db.Database.OpenConnectionAsync();
-            if (!await CancelAsync(db, args[0], version, DateTime.UtcNow, CancellationToken.None))
+            if (!await CancelAsync(db, args[0], version, CancellationToken.None))
             {
                 Console.Error.WriteLine("指定した版が存在しないか、施行済みまたは取消済みです。");
                 return 1;
@@ -41,13 +40,16 @@ internal static class CancelDocumentCommand
         }
     }
 
-    /// <summary>施行前かつ未取消の行に限り、取消日時だけを更新する。</summary>
-    internal static async Task<bool> CancelAsync(UserDbContext db, string kind, int version,
-        DateTime now, CancellationToken ct)
+    /// <summary>DB の UTC 時刻を一度だけ取得し、施行前の判定と取消日時の記録に使用する。</summary>
+    internal static async Task<bool> CancelAsync(UserDbContext db, string kind, int version, CancellationToken ct)
     {
-        var count = await db.DocumentVersions
-            .Where(d => d.Kind == kind && d.Version == version && d.CancelledAt == null && now < d.EffectiveAt)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(d => d.CancelledAt, now), ct);
+        var count = await db.Database.ExecuteSqlAsync($"""
+            DECLARE @now datetime2(7) = SYSUTCDATETIME();
+            UPDATE [DocumentVersions]
+            SET [CancelledAt] = @now
+            WHERE [Kind] = {kind} AND [Version] = {version}
+                AND [CancelledAt] IS NULL AND @now < [EffectiveAt];
+            """, ct);
         return count == 1;
     }
 }
