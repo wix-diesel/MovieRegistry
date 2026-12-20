@@ -14,6 +14,16 @@ namespace UserManager.API.Controllers;
 [HttpLogging(HttpLoggingFields.None)]
 public sealed class InvitationRegistrationController(InvitationRegistrationService service) : ControllerBase
 {
+    /// <summary>招待を消費せず、初回設定の区分と必要な文書操作を返す。</summary>
+    [HttpPost("api/v1/invitations/preview")]
+    [RequestSizeLimit(8 * 1024)]
+    [EnableRateLimiting("InvitationPreview")]
+    public async Task<ActionResult<InvitationPreviewDto>> PreviewAsync(InvitationPreviewRequestDto input, CancellationToken ct)
+    {
+        var result = await service.PreviewAsync(User, ReadBearer(), input, ct);
+        return result.IsSuccessful ? Ok(result.Value) : this.MapAdminError(result.Error!);
+    }
+
     /// <summary>有効な招待と確認済みメールを照合してユーザーを登録する。</summary>
     [HttpPost("api/v1/invitations/accept")]
     [RequestSizeLimit(8 * 1024)]
