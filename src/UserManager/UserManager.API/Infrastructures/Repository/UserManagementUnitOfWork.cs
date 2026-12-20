@@ -155,10 +155,17 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
 
     private Task LockAdminChangesAsync(CancellationToken ct) => LockAsync("UserManager:AdminChanges", ct);
 
-    private Task LockAsync(string resource, CancellationToken ct) => context.Database.ExecuteSqlAsync($"""
+    /// <summary>操作記録は共有、版の登録・取消は排他で、同じ文書種別をロックする。</summary>
+    internal static Task LockDocumentVersionAsync(UserDbContext db, string kind, CancellationToken ct, bool shared = false)
+        => LockAsync(db, $"UserManager:DocumentVersions:{kind}", shared ? "Shared" : "Exclusive", ct);
+
+    private Task LockAsync(string resource, CancellationToken ct) => LockAsync(context, resource, "Exclusive", ct);
+
+    private static Task LockAsync(UserDbContext db, string resource, string mode, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
         DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource = {resource},
-            @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;
+            @LockMode = {mode}, @LockOwner = 'Transaction', @LockTimeout = 5000;
         IF @result < 0 THROW 51000, N'更新の排他を取得できませんでした。', 1;
         """, ct);
 

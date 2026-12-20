@@ -46,6 +46,11 @@ public class UserDbContext : DbContext
     {
     }
 
+    /// <summary>本人の行を更新用に読み取り、他の更新と直列化する。</summary>
+    internal IQueryable<User> UserForUpdate(Guid userId) => Users.FromSql($"""
+        SELECT * FROM [Users] WITH (UPDLOCK, ROWLOCK) WHERE [UserId] = {userId}
+        """);
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
