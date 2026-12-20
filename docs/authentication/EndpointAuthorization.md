@@ -100,6 +100,7 @@
 | Register | GET | `/api/v1/admin/tasks` | HumanAdminCurrent | no  |
 | Register | GET | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
 | Register | DELETE | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
+| UserManager | GET | `/api/v1/documents/{kind}/versions/{version:int}` | FirebaseSignedIn | no  |
 | UserManager | GET | `/api/v1/users/me` | FirebaseSignedIn | no  |
 | UserManager | POST | `/api/v1/users` | FirebaseSignedIn | no  |
 | UserManager | PUT | `/api/v1/users/me` | HumanCurrent | no  |
