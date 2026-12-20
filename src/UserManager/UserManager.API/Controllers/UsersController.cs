@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using UserManager.API.Application.DTOs;
+using UserManager.API.Application.Errors;
 using UserManager.API.Application.Interfaces;
 using UserManager.API.Application.Services;
 using UserManager.API.Infrastructure.Validation;
@@ -69,6 +70,32 @@ public class UsersController : ControllerBase
         }
 
         return result.Value is { } status ? Ok(status) : NotFound();
+    }
+
+    /// <summary>登録済みの本人が送信した同意・確認を一括で記録する。</summary>
+    [Authorize(Policy = FirebaseHumanDefaults.SignedInPolicy)]
+    [HttpPost("me/document-actions")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<DocumentActionsResponseDto>> RecordCurrentUserDocumentActionsAsync(
+        [FromBody] DocumentActionsRequestDto input, [FromServices] DocumentActionService service, CancellationToken ct)
+    {
+        var identity = FirebaseIdentity;
+        var issuer = identity?.FindFirst("iss")?.Value;
+        var uid = identity?.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(issuer) || string.IsNullOrEmpty(uid) ||
+            !long.TryParse(identity?.FindFirst("auth_time")?.Value, out var authTime) || authTime is < 0 or > 253_402_300_799)
+            return Unauthorized();
+
+        var result = await service.RecordForUserAsync(issuer, uid, DateTimeOffset.FromUnixTimeSeconds(authTime).UtcDateTime,
+            input.Actions, ct);
+        if (result.IsSuccessful)
+            return Ok(result.Value);
+
+        if (result.Error is FirebaseAdminUserError error)
+            return this.MapAdminError(error);
+
+        _logger.LogWarning("本人の文書操作の記録に失敗しました。");
+        return this.AdminProblem(StatusCodes.Status503ServiceUnavailable, "document_actions_unavailable");
     }
 
     /// <summary>

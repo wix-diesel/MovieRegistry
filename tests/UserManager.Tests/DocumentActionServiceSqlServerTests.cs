@@ -243,8 +243,11 @@ public sealed class DocumentActionServiceSqlServerTests
         Assert.All(saved, a => Assert.Equal((firstResult.Value, Source), (a.ActedAt, a.Source)));
     }
 
-    private static DocumentActionService CreateService(UserDbContext db) =>
-        new(db, new DocumentStatusService(db, new UserIdentityRepository(db)));
+    private static DocumentActionService CreateService(UserDbContext db)
+    {
+        var identities = new UserIdentityRepository(db);
+        return new(db, new DocumentStatusService(db, identities), identities);
+    }
 
     private static UserDbContext OpenWithProbe(UserDbContext existing, LockProbe probe) =>
         new(new DbContextOptionsBuilder<UserDbContext>()

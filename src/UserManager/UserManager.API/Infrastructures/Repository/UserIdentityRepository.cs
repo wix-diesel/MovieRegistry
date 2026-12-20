@@ -13,7 +13,7 @@ public class UserIdentityRepository : IUserIdentityRepository
     /// <inheritdoc />
     public async Task<UserIdentity?> GetActiveFirebaseAsync(string issuer, string uid, CancellationToken ct = default)
     {
-        var identity = await _context.UserIdentities.SingleOrDefaultAsync(
+        var identity = await _context.UserIdentities.AsNoTracking().SingleOrDefaultAsync(
             i => i.IdentityProvider == "Firebase" && i.Issuer == issuer && i.ExternalUserId == uid && i.RevokedAt == null, ct)
             .ConfigureAwait(false);
         // SQL の文字列比較で無視される末尾スペースも、認証 ID では区別する。
