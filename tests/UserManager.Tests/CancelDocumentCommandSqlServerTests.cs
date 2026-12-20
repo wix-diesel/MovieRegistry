@@ -6,7 +6,7 @@ using TestDatabase = UserManager.Tests.FirebaseIdentitySqlServerTests.TestDataba
 namespace UserManager.Tests;
 
 /// <summary>文書取消コマンドの対象と施行日時の境界を検証する。</summary>
-public sealed class CancelDocumentCommandTests
+public sealed class CancelDocumentCommandSqlServerTests
 {
     /// <summary>施行直前だけ取消に成功し、他の版や本文と最初の取消日時を保持する。</summary>
     [SqlServerFact]
