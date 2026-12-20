@@ -83,13 +83,7 @@ internal static class RegisterDocumentCommand
     internal static async Task InsertAsync(UserDbContext db, DocumentVersion document, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var resource = $"UserManager:DocumentVersions:{document.Kind}";
-        await db.Database.ExecuteSqlAsync($"""
-            DECLARE @result int;
-            EXEC @result = sys.sp_getapplock @Resource = {resource},
-                @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;
-            IF @result < 0 THROW 51000, N'文書登録の排他を取得できませんでした。', 1;
-            """, ct);
+        await UserManagementUnitOfWork.LockDocumentVersionAsync(db, document.Kind, ct);
 
         var versions = db.DocumentVersions.Where(d => d.Kind == document.Kind);
         if (document.Version != 1 && !await versions.AnyAsync(ct))

@@ -188,6 +188,7 @@ public class Program
         builder.Services.AddScoped<UserManagementUnitOfWork>();
         builder.Services.AddScoped<IUserManagementUnitOfWork>(sp => sp.GetRequiredService<UserManagementUnitOfWork>());
         builder.Services.AddScoped<IUserService, UserService>();
+        builder.Services.AddScoped<DocumentActionService>();
         builder.Services.AddScoped<DocumentStatusService>();
         builder.Services.AddScoped<DocumentVersionService>();
         builder.Services.AddScoped<UserMapper>();

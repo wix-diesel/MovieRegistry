@@ -43,6 +43,8 @@ internal static class CancelDocumentCommand
     /// <summary>DB の UTC 時刻を一度だけ取得し、施行前の判定と取消日時の記録に使用する。</summary>
     internal static async Task<bool> CancelAsync(UserDbContext db, string kind, int version, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await UserManagementUnitOfWork.LockDocumentVersionAsync(db, kind, ct);
         var count = await db.Database.ExecuteSqlAsync($"""
             DECLARE @now datetime2(7) = SYSUTCDATETIME();
             UPDATE [DocumentVersions]
@@ -50,6 +52,7 @@ internal static class CancelDocumentCommand
             WHERE [Kind] = {kind} AND [Version] = {version}
                 AND [CancelledAt] IS NULL AND @now < [EffectiveAt];
             """, ct);
+        await transaction.CommitAsync(ct);
         return count == 1;
     }
 }

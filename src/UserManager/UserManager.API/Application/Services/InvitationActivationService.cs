@@ -22,9 +22,7 @@ public sealed class InvitationActivationService(UserDbContext db, IUserRepositor
         if (invitation.TargetUserId is { } target)
         {
             // 移行先の状態を確認してから紐付けを確定するまで、同じユーザーの更新を待たせる。
-            var targetUser = await db.Users.FromSql($"""
-                SELECT * FROM [Users] WITH (UPDLOCK, ROWLOCK) WHERE [UserId] = {target}
-                """).SingleOrDefaultAsync(ct);
+            var targetUser = await db.UserForUpdate(target).SingleOrDefaultAsync(ct);
             if (targetUser is null || !await FirebaseAdminInvitationService.IsMigrationTargetAsync(db, target, ct))
                 return Reject("invitation_target_unavailable");
             user = targetUser;

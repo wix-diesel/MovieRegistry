@@ -81,12 +81,12 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
             if (snapshot.Terms.CurrentVersion is not int termsVersion || snapshot.Privacy.CurrentVersion is not int privacyVersion)
                 return Result.FromException<UserDocumentStatusDto?>(new InvalidOperationException("施行済みの現行版がありません。"));
 
-            List<RequiredDocumentActionDto> required = [];
-            var terms = Describe("Terms", termsVersion, snapshot.Terms.Status, "Agree");
-            var privacy = Describe("Privacy", privacyVersion, snapshot.Privacy.Status, "Acknowledge");
-            return Result.FromValue<UserDocumentStatusDto?>(new(now, snapshot.NextEffectiveAt, required, [terms, privacy]));
+            var terms = Describe("Terms", termsVersion, snapshot.Terms.Status);
+            var privacy = Describe("Privacy", privacyVersion, snapshot.Privacy.Status);
+            return Result.FromValue<UserDocumentStatusDto?>(new(now, snapshot.NextEffectiveAt,
+                GetRequiredActions(snapshot), [terms, privacy]));
 
-            UserDocumentDto Describe(string kind, int version, DocumentActionStatus status, string action)
+            UserDocumentDto Describe(string kind, int version, DocumentActionStatus status)
             {
                 var lastAction = actions.Where(a => a.Kind == kind)
                     .OrderByDescending(a => a.ActedAt).ThenByDescending(a => a.Version).FirstOrDefault();
@@ -95,7 +95,6 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
                 DocumentChangeDto[] changes = [];
                 if (status == DocumentActionStatus.Required)
                 {
-                    required.Add(new(kind, version, action));
                     changes = revisions.Where(r => r.Kind == kind && r.Version > covered && IsEffective(r, now))
                         .OrderBy(r => r.Version).Select(r => new DocumentChangeDto(r.Version, r.Changes)).ToArray();
                 }
@@ -108,6 +107,17 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
             ct.ThrowIfCancellationRequested();
             return Result.FromException<UserDocumentStatusDto?>(error);
         }
+    }
+
+    /// <summary>判定結果から、現行版に対して必要な操作だけを取り出す。</summary>
+    internal static IReadOnlyList<RequiredDocumentActionDto> GetRequiredActions(DocumentStatusSnapshot snapshot)
+    {
+        List<RequiredDocumentActionDto> required = [];
+        if (snapshot.Terms.Status == DocumentActionStatus.Required && snapshot.Terms.CurrentVersion is int termsVersion)
+            required.Add(new("Terms", termsVersion, "Agree"));
+        if (snapshot.Privacy.Status == DocumentActionStatus.Required && snapshot.Privacy.CurrentVersion is int privacyVersion)
+            required.Add(new("Privacy", privacyVersion, "Acknowledge"));
+        return required;
     }
 
     private async Task<DateTime> ReadClockAsync(CancellationToken ct)
