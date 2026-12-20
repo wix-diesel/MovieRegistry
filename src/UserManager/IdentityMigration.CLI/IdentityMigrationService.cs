@@ -64,7 +64,13 @@ internal sealed class IdentityMigrationService(UserDbContext users, MovieDbConte
             .Select(x => new UserRow(x.UserId, x.EntraObjectId, x.ThumbnailUrl)).ToArrayAsync(ct);
         var rows = new List<PersonalRow>();
         foreach (var row in await collector.UserMovieOwnerships.AsNoTracking().ToArrayAsync(ct))
-            rows.Add(new("Ownership", row.UserId, row.MovieId, MigrationPlanner.Hash(new { row.UserId, row.MovieId, row.Memo, row.CreatedAt, row.UpdatedAt })));
+            rows.Add(new("Ownership", row.UserId, row.MovieId, MigrationPlanner.Hash(new { row.UserId, row.MovieId, row.CreatedAt, row.UpdatedAt })));
+        foreach (var row in await collector.UserMovieMemos.AsNoTracking().ToArrayAsync(ct))
+            rows.Add(new("MovieMemo", row.UserId, row.MovieId, MigrationPlanner.Hash(new { row.UserId, row.MovieId, row.Memo })));
+        foreach (var row in await collector.MovieSharingConsents.AsNoTracking().ToArrayAsync(ct))
+            rows.Add(new("SharingConsent", row.UserId, 0, MigrationPlanner.Hash(new { row.UserId, row.EnabledAtUtc })));
+        foreach (var row in await collector.MovieSharingExclusions.AsNoTracking().ToArrayAsync(ct))
+            rows.Add(new("SharingExclusion", row.UserId, row.MovieId, MigrationPlanner.Hash(new { row.UserId, row.MovieId })));
         foreach (var row in await collector.UserMovieWishlists.AsNoTracking().ToArrayAsync(ct))
             rows.Add(new("Wishlist", row.UserId, row.MovieId, MigrationPlanner.Hash(new { row.UserId, row.MovieId, row.CreatedAt })));
         foreach (var row in await collector.UserMovieReviews.AsNoTracking().ToArrayAsync(ct))

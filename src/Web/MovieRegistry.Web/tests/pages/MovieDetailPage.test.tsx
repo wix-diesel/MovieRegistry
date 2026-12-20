@@ -11,6 +11,11 @@ const mockGetMovieCoreDetail = vi.fn()
 const mockGetMovieExternalReviewScores = vi.fn()
 const mockGetMovieWatchProviders = vi.fn()
 const mockGetMovieOwnership = vi.fn()
+const mockGetMovieMemo = vi.fn()
+const mockSaveMovieMemo = vi.fn()
+const mockDeleteMovieMemo = vi.fn()
+const mockUpsertOwnership = vi.fn()
+const mockDeleteOwnership = vi.fn()
 const mockGetMyMovieReview = vi.fn()
 const mockUpsertMyMovieReview = vi.fn()
 const mockDeleteMyMovieReview = vi.fn()
@@ -25,8 +30,11 @@ vi.mock('../../src/services/movieService', () => ({
   getMyMovieReview: (id: number) => mockGetMyMovieReview(id),
   upsertMyMovieReview: (id: number, rating: number) => mockUpsertMyMovieReview(id, rating),
   deleteMyMovieReview: (id: number) => mockDeleteMyMovieReview(id),
-  upsertMovieOwnership: vi.fn(),
-  deleteMovieOwnership: vi.fn(),
+  getMovieMemo: (id: number) => mockGetMovieMemo(id),
+  saveMovieMemo: (id: number, memo: string) => mockSaveMovieMemo(id, memo),
+  deleteMovieMemo: (id: number) => mockDeleteMovieMemo(id),
+  upsertMovieOwnership: (id: number) => mockUpsertOwnership(id),
+  deleteMovieOwnership: (id: number) => mockDeleteOwnership(id),
   getMovieWishlist: (id: number) => mockGetMovieWishlist(id),
   upsertMovieWishlist: vi.fn(),
   deleteMovieWishlist: vi.fn(),
@@ -103,6 +111,7 @@ beforeEach(() => {
   })
   mockGetMovieWatchProviders.mockResolvedValue({ watchProviders: [], watchPageUrl: null })
   mockGetMovieOwnership.mockResolvedValue(null)
+  mockGetMovieMemo.mockResolvedValue(null)
   mockGetMyMovieReview.mockResolvedValue(null)
   mockGetMovieWishlist.mockResolvedValue(null)
   mockUpsertMyMovieReview.mockResolvedValue({ movieId: 7, rating: 8 })
@@ -302,3 +311,44 @@ describe('MovieDetailPage の外部リンク表示', () => {
   })
 })
 
+
+describe('個人メモと所有状態', () => {
+  it('未所有のままメモを保存し、再表示後も所有登録と解除で編集中の本文を変更しない', async () => {
+    const user = userEvent.setup()
+    mockSaveMovieMemo.mockResolvedValue({ memo: '映画館で観た' })
+    const first = renderPage()
+    await user.type(await screen.findByPlaceholderText('作品についてのメモを書く'), '映画館で観た')
+    await user.click(screen.getByRole('button', { name: '保存する' }))
+    expect(mockSaveMovieMemo).toHaveBeenCalledWith(7, '映画館で観た')
+    expect(mockUpsertOwnership).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /未所有/ })).toHaveAttribute('aria-pressed', 'false')
+    first.unmount()
+
+    mockGetMovieMemo.mockResolvedValue({ memo: '映画館で観た' })
+    renderPage()
+    const input = await screen.findByDisplayValue('映画館で観た')
+    await user.type(input, '！')
+    await user.click(screen.getByRole('button', { name: /未所有/ }))
+    await user.click(await screen.findByRole('button', { name: /所有済み/ }))
+    expect(mockUpsertOwnership).toHaveBeenCalledWith(7)
+    expect(mockDeleteOwnership).toHaveBeenCalledWith(7)
+    expect(input).toHaveValue('映画館で観た！')
+    await user.clear(input)
+    await user.click(screen.getByRole('button', { name: '削除する' }))
+    expect(mockDeleteMovieMemo).toHaveBeenCalledWith(7)
+    expect(screen.getByRole('button', { name: /未所有/ })).toBeInTheDocument()
+  })
+
+  it('メモの更新失敗時は入力を残し、所有済みを維持する', async () => {
+    const user = userEvent.setup()
+    mockGetMovieOwnership.mockResolvedValue({ movieId: 7 })
+    mockSaveMovieMemo.mockRejectedValueOnce(new Error('保存エラー'))
+    renderPage()
+    const input = await screen.findByPlaceholderText('作品についてのメモを書く')
+    await user.type(input, '記録')
+    await user.click(screen.getByRole('button', { name: '保存する' }))
+    expect(await screen.findByText('保存エラー')).toBeInTheDocument()
+    expect(input).toHaveValue('記録')
+    expect(screen.getByRole('button', { name: /所有済み/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+})

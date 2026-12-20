@@ -22,7 +22,7 @@ namespace MovieRegistry.Catalog.API.Application.Interfaces
         /// <summary>
         /// 所有情報を追加または更新します（Upsert）。
         /// </summary>
-        Task<Result<UserMovieOwnershipDto>> UpsertAsync(Guid userId, long movieId, string? memo);
+        Task<Result<UserMovieOwnershipDto>> UpsertAsync(Guid userId, long movieId);
 
         /// <summary>
         /// 所有情報を削除します。
@@ -30,13 +30,13 @@ namespace MovieRegistry.Catalog.API.Application.Interfaces
         Task<Result<bool>> DeleteAsync(Guid userId, long movieId);
 
         /// <summary>
-        /// 指定した映画 ID とメモのリストに対して所有情報を一括で追加または更新します。
+        /// 指定した映画 ID のリストに対して所有情報を一括で追加または更新します。
         /// 存在しない映画 ID は結果の NotFound リストに含まれます。
         /// </summary>
         Task<Result<BulkUpsertMovieOwnershipResultDto>> BulkUpsertAsync(Guid userId, IEnumerable<BulkMovieOwnershipItem> items);
 
         /// <summary>
-        /// TMDB ID とメモのリストを受け取り、TMDB ID を MovieCollector 内部 ID に解決した上で
+        /// TMDB ID のリストを受け取り、TMDB ID を MovieCollector 内部 ID に解決した上で
         /// 所有情報を一括で追加または更新します。
         /// MovieCollector に登録されていない TMDB ID は結果の NotFound リストに含まれます。
         /// </summary>

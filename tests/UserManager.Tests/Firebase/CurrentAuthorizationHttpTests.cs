@@ -255,12 +255,18 @@ public sealed partial class CurrentAuthorizationHttpTests
         internal int FirebaseLookups => Firebase.Requests.Count(request => request.Url.EndsWith("accounts:lookup", StringComparison.Ordinal));
 
         internal static async Task<TestHost> StartAsync(string role = AppRoles.Admin, string? connection = null,
-            DbCommandInterceptor? interceptor = null, bool databaseUnavailable = false, bool? internalAuthorization = null)
+            DbCommandInterceptor? interceptor = null, bool databaseUnavailable = false, bool? internalAuthorization = null,
+            bool friends = false)
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Firebase:ProjectId"] = CredentialFile.Project });
+            if (friends)
+            {
+                builder.Configuration["Friends:Enabled"] = "true";
+                builder.Configuration["Friends:CatalogClientId"] = Collector;
+            }
             if (internalAuthorization is { } enabled)
                 ConfigureInternalAuthorization(builder, enabled);
             var firebase = new SdkFixture();
@@ -271,7 +277,11 @@ public sealed partial class CurrentAuthorizationHttpTests
             builder.Services.AddDbContext<UserDbContext>(options =>
             {
                 if (connection is null)
+                {
                     options.UseInMemoryDatabase(userId.ToString());
+                    if (friends)
+                        options.ConfigureWarnings(warnings => warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                }
                 else
                     options.UseSqlServer(connection);
                 if (databaseUnavailable)
@@ -280,9 +290,12 @@ public sealed partial class CurrentAuthorizationHttpTests
                     options.AddInterceptors(interceptor);
             });
             builder.Services.AddScoped<IUserManagementUnitOfWork, UserManagementUnitOfWork>();
+            builder.Services.AddScoped<UserManagementUnitOfWork>();
+            UserManager.API.Program.AddFriendServices(builder.Services);
             var app = builder.Build();
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
             if (internalAuthorization.HasValue)
                 app.MapControllers();
             app.MapGet("/signed-in", () => Results.Ok()).RequireAuthorization(FirebaseHumanDefaults.SignedInPolicy);
@@ -316,6 +329,14 @@ public sealed partial class CurrentAuthorizationHttpTests
         }
 
         internal HttpClient Http => client;
+        internal async Task ChangeFriendsAsync(Func<UserDbContext, Task> change)
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
+            await change(db);
+            await db.SaveChangesAsync(Ct);
+        }
+
         internal HttpMessageHandler CreateHandler() => app.GetTestServer().CreateHandler();
 
         internal string Token(string role) => Firebase.Token(appUserId: UserId, role: role, version: 2);

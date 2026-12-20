@@ -77,7 +77,6 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
             }
             else
             {
-                existing.Memo = ownership.Memo;
                 existing.UpdatedAt = DateTime.UtcNow;
             }
 
@@ -140,7 +139,6 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
             {
                 if (existingOwnerships.TryGetValue(ownership.MovieId, out var existing))
                 {
-                    existing.Memo = ownership.Memo;
                     existing.UpdatedAt = DateTime.UtcNow;
                     savedOwnerships.Add(existing);
                 }

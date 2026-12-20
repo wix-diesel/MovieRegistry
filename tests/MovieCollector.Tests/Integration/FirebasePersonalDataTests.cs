@@ -33,6 +33,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
     /// <summary>旧キーで読み書きし、別人 GUID を入力しても同じ映画・人物の別人データを変更しない。</summary>
     [Theory]
     [InlineData("ownership", "google.com")]
+    [InlineData("memo", "google.com")]
     [InlineData("review", "google.com")]
     [InlineData("wishlist", "google.com")]
     [InlineData("person-review", "google.com")]
@@ -53,7 +54,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
         var own = await GetAsync<JsonElement>(client, path, ownToken);
         Assert.Equal(Owner.AppUserId, own.GetProperty("userId").GetGuid());
         if (kind is "review" or "person-review") Assert.Equal(2, own.GetProperty("rating").GetInt32());
-        if (kind == "ownership") Assert.Equal("本人", own.GetProperty("memo").GetString());
+        if (kind == "memo") Assert.Equal("本人", own.GetProperty("memo").GetString());
 
         using var newUserRead = await SendAsync(client, HttpMethod.Get, path, newToken);
         Assert.Equal(HttpStatusCode.NotFound, newUserRead.StatusCode);
@@ -64,7 +65,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
         Assert.Equal(Owner.AppUserId, (await ReadAsync<JsonElement>(saved)).GetProperty("userId").GetGuid());
         var ownAfter = await GetAsync<JsonElement>(client, path, ownToken);
         if (kind is "review" or "person-review") Assert.Equal(5, ownAfter.GetProperty("rating").GetInt32());
-        if (kind == "ownership") Assert.Equal("更新", ownAfter.GetProperty("memo").GetString());
+        if (kind == "memo") Assert.Equal("更新", ownAfter.GetProperty("memo").GetString());
         if (kind == "person-review") Assert.Equal("更新", ownAfter.GetProperty("internalNote").GetString());
 
         using var created = await SendAsync(client, HttpMethod.Put, path, newToken, body);
@@ -75,6 +76,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
         var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
         async Task<Guid[]> StoredOwnersAsync() => await (kind switch
         {
+            "memo" => db.UserMovieMemos.Where(x => x.MovieId == first).Select(x => x.UserId),
             "ownership" => db.UserMovieOwnerships.Where(x => x.MovieId == first).Select(x => x.UserId),
             "review" => db.UserMovieReviews.Where(x => x.MovieId == first).Select(x => x.UserId),
             "wishlist" => db.UserMovieWishlists.Where(x => x.MovieId == first).Select(x => x.UserId),
@@ -154,7 +156,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
         await using var factory = new FirebaseCollectorFactory(keys.First);
         using var client = CreateClient(factory);
         var (first, _, _, _) = await SeedAsync(factory);
-        var path = $"{Me}/movies/{first}/ownership";
+        var path = $"{Me}/movies/{first}/memo";
 
         using var noToken = await client.GetAsync(path, Ct);
         using var noClaim = await SendAsync(client, HttpMethod.Get, path, Token(null));
@@ -170,7 +172,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
         await db.Database.ExecuteSqlRawAsync("DROP TABLE LegacyUserDataOwners", Ct);
         using var unavailable = await SendAsync(client, HttpMethod.Put, path, Token(Owner.AppUserId), new { memo = "更新" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
-        Assert.Equal("本人", await db.UserMovieOwnerships.Where(x => x.MovieId == first && x.UserId == Owner.DataOwnerId)
+        Assert.Equal("本人", await db.UserMovieMemos.Where(x => x.MovieId == first && x.UserId == Owner.DataOwnerId)
             .Select(x => x.Memo).SingleAsync(Ct));
     }
 
@@ -270,9 +272,12 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
             new LegacyUserDataOwner(Other.AppUserId, Other.DataOwnerId));
         await db.SaveChangesAsync(Ct);
         db.Add(new MovieCredit { MovieId = first.Id, PersonId = person.Id, Role = CreditRole.Cast });
+        db.UserMovieMemos.AddRange(
+            new UserMovieMemo { MovieId = first.Id, UserId = Owner.DataOwnerId, Memo = "本人" },
+            new UserMovieMemo { MovieId = first.Id, UserId = Other.DataOwnerId, Memo = "別人" });
         db.UserMovieOwnerships.AddRange(
-            new UserMovieOwnership { MovieId = first.Id, UserId = Owner.DataOwnerId, Memo = "本人" },
-            new UserMovieOwnership { MovieId = first.Id, UserId = Other.DataOwnerId, Memo = "別人" },
+            new UserMovieOwnership { MovieId = first.Id, UserId = Owner.DataOwnerId },
+            new UserMovieOwnership { MovieId = first.Id, UserId = Other.DataOwnerId },
             new UserMovieOwnership { MovieId = second.Id, UserId = Other.DataOwnerId });
         db.UserMovieWishlists.AddRange(
             new UserMovieWishlist { MovieId = first.Id, UserId = Owner.DataOwnerId },

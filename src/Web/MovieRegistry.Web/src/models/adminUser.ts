@@ -23,6 +23,7 @@ export interface AdminUserListItem {
   status: AdminUserStatus
   createdAt: string
   lastLoginAt: string | null
+  canInvite?: boolean
   eTag?: string
   claimsSync?: AdminClaimsSyncState
 }

@@ -1,6 +1,6 @@
 # UserManager の招待登録と利用状態
 
-管理者が招待 URL を発行して本人に共有する。本人がリンクを開き、招待先と一致する確認済みメールアドレスで Firebase にログインすると、Web が受諾 API を呼んで登録を完了する。表示名はサインイン情報から設定し、取得できない場合はメールアドレスのローカル部などを使用する。
+管理者または[招待権限を付与された利用者](UserManagerAdminInvitations.md)が招待 URL を発行して本人に共有する。本人がリンクを開き、招待先と一致する確認済みメールアドレスで Firebase にログインすると、Web が受諾 API を呼んで登録を完了する。表示名はサインイン情報から設定し、取得できない場合はメールアドレスのローカル部などを使用する。
 
 `FirebaseAdmin:Enabled=true` と `InvitationRegistration:Enabled=true` を設定し、Firebase Human JWT と管理 SDK を構成する。従来の承認待ち申請も、申請時のアカウントで有効なリンクを開き直せば同じ手順で登録できる。[採用設計](AdoptedDesign-20261115.md)
 

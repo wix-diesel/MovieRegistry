@@ -19,15 +19,17 @@ internal static class InternalAuthorizationRegistration
             mvc.Services.AddEntraM2MAuthentication(configuration);
             mvc.Services.AddScoped<InternalAuthorizationService>();
         }
-        mvc.ConfigureApplicationPartManager(manager => manager.FeatureProviders.Add(new AuthorizationControllerProvider(enabled)));
+        mvc.ConfigureApplicationPartManager(manager => manager.FeatureProviders.Add(new AuthorizationControllerProvider(enabled, configuration.GetValue<bool>("Friends:Enabled"))));
         return mvc;
     }
 
-    private sealed class AuthorizationControllerProvider(bool enabled) : IApplicationFeatureProvider<ControllerFeature>
+    private sealed class AuthorizationControllerProvider(bool enabled, bool friendsEnabled) : IApplicationFeatureProvider<ControllerFeature>
     {
         /// <summary>明示的に有効化されていない環境では照会ルートを公開しない。</summary>
         public void PopulateFeature(IEnumerable<ApplicationPart> parts, ControllerFeature feature)
         {
+            if (!friendsEnabled)
+                feature.Controllers.Remove(typeof(FriendsController).GetTypeInfo());
             if (!enabled)
                 feature.Controllers.Remove(typeof(InternalAuthorizationController).GetTypeInfo());
         }

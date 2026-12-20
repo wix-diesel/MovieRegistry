@@ -13,11 +13,13 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
     [DbContext(typeof(MovieDbContext))]
     partial class MovieDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261219073928_SeparateMovieMemosAndSharing";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.16")
+                .HasAnnotation("ProductVersion", "11.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -33,16 +35,16 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
                     b.HasKey("TaskId");
 
-                    b.ToTable("BroadcastImportCommits", (string)null);
+                    b.ToTable("BroadcastImportCommits");
                 });
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.ExternalServiceId", b =>
                 {
-                    b.Property<long>("Id")
+                    var id = b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -78,11 +80,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.Genre", b =>
                 {
-                    b.Property<int>("Id")
+                    var id = b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -101,11 +103,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.Image", b =>
                 {
-                    b.Property<long>("Id")
+                    var id = b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -164,7 +166,7 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                     b.HasIndex("DataOwnerId")
                         .IsUnique();
 
-                    b.ToTable("LegacyUserDataOwners", null, t =>
+                    b.ToTable("LegacyUserDataOwners", t =>
                         {
                             t.HasCheckConstraint("CK_LegacyUserDataOwners_AppUserId", "AppUserId <> '00000000-0000-0000-0000-000000000000'");
 
@@ -174,11 +176,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.Movie", b =>
                 {
-                    b.Property<long>("Id")
+                    var id = b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<int?>("BroadcastProductionYear")
                         .HasColumnType("int");
@@ -222,11 +224,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.MovieBroadcastSchedule", b =>
                 {
-                    b.Property<long>("Id")
+                    var id = b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<string>("Audio")
                         .IsRequired()
@@ -372,6 +374,34 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                     b.ToTable("MovieSeries");
                 });
 
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.MovieSharingConsent", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("EnabledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("MovieSharingConsents");
+                });
+
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.MovieSharingExclusion", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("MovieId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId", "MovieId");
+
+                    b.HasIndex("MovieId");
+
+                    b.ToTable("MovieSharingExclusions");
+                });
+
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.MovieTag", b =>
                 {
                     b.Property<long>("MovieId")
@@ -440,11 +470,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.Person", b =>
                 {
-                    b.Property<long>("Id")
+                    var id = b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<string>("Biography")
                         .IsRequired()
@@ -495,11 +525,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.ProductionCompany", b =>
                 {
-                    b.Property<int>("Id")
+                    var id = b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -521,11 +551,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.Series", b =>
                 {
-                    b.Property<int>("Id")
+                    var id = b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<string>("BackdropPath")
                         .HasColumnType("nvarchar(max)");
@@ -547,11 +577,11 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.Tag", b =>
                 {
-                    b.Property<long>("Id")
+                    var id = b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(id);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
@@ -575,6 +605,26 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                     b.ToTable("Tags");
                 });
 
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.UserMovieMemo", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("MovieId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Memo")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("UserId", "MovieId");
+
+                    b.HasIndex("MovieId");
+
+                    b.ToTable("UserMovieMemos");
+                });
+
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.UserMovieOwnership", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -585,10 +635,6 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
-
-                    b.Property<string>("Memo")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -802,6 +848,15 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                     b.Navigation("Series");
                 });
 
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.MovieSharingExclusion", b =>
+                {
+                    b.HasOne("MovieRegistry.Catalog.API.Domain.Entities.Movie", null)
+                        .WithMany()
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.MovieTag", b =>
                 {
                     b.HasOne("MovieRegistry.Catalog.API.Domain.Entities.Movie", "Movie")
@@ -860,6 +915,15 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                     b.Navigation("Person");
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.UserMovieMemo", b =>
+                {
+                    b.HasOne("MovieRegistry.Catalog.API.Domain.Entities.Movie", null)
+                        .WithMany()
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.UserMovieOwnership", b =>

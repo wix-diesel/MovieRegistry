@@ -69,6 +69,9 @@ public sealed class LegacyUserDataOwnerRepository : ILegacyUserDataOwnerReposito
 
     private IQueryable<Guid> PersonalDataOwnerIds() =>
         _context.UserMovieOwnerships.Select(x => x.UserId)
+            .Union(_context.UserMovieMemos.Select(x => x.UserId))
+            .Union(_context.MovieSharingConsents.Select(x => x.UserId))
+            .Union(_context.MovieSharingExclusions.Select(x => x.UserId))
             .Union(_context.UserMovieWishlists.Select(x => x.UserId))
             .Union(_context.UserMovieReviews.Select(x => x.UserId))
             .Union(_context.UserPersonReviews.Select(x => x.UserId));

@@ -22,6 +22,9 @@ public class AdminUserListItemDto
     /// <summary>アプリロール（User / Writer / Admin）。</summary>
     public string Role { get; set; } = null!;
 
+    /// <summary>一般ユーザー向けの招待発行を許可しているか。</summary>
+    public bool CanInvite { get; set; }
+
     /// <summary>ステータス（Active / Pending）。</summary>
     public string Status { get; set; } = null!;
 

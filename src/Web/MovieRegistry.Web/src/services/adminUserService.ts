@@ -30,6 +30,7 @@ export const getUsers = async (page: number, pageSize: number): Promise<AdminUse
 type AdminUserChange =
   | { kind: 'role'; role: AdminUserRoleUpdateRequest['role'] }
   | { kind: 'status'; status: 'Suspended' | 'Active' }
+  | { kind: 'invitation-permission'; canInvite: boolean }
   | { kind: 'delete' }
 
 /** 一覧で確認した版を指定して、Firebase 管理経路で DB のロール・利用状態を更新する。 */
@@ -40,7 +41,9 @@ export const changeFirebaseUser = (userId: string, eTag: string, change: AdminUs
     return userManagerClient.requestWithStatus<AdminUserListItem | null>(path, { method: 'DELETE', headers })
   }
 
-  const body = change.kind === 'role' ? { role: change.role } : { status: change.status }
+  const body = change.kind === 'invitation-permission'
+    ? { canInvite: change.canInvite }
+    : change.kind === 'role' ? { role: change.role } : { status: change.status }
   return userManagerClient.requestWithStatus<AdminUserListItem | null>(`${path}/${change.kind}`, {
     method: 'PUT',
     headers: { ...headers, 'Content-Type': 'application/json' },

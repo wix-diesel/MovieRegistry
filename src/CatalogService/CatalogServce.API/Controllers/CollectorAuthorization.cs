@@ -20,6 +20,7 @@ internal static class CollectorAuthorization
                 new AuthorizationPolicyBuilder(FirebaseHumanDefaults.AuthenticationScheme)
                     .RequireAssertion(_ => false).Build();
         });
+        builder.Services.AddScoped<Application.Services.MovieSharingService>();
         builder.Services.AddScoped<UserContextHelper>();
     }
 

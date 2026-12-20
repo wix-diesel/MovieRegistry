@@ -89,18 +89,29 @@ internal sealed class TestFirebaseAdmin : IFirebaseUserAdmin
 }
 
 // サービス間通信の応答だけを合成し、ルート・入力検査・業務処理は実際の API を通す。
-internal sealed class TestAuthorizationTransport : HttpMessageHandler
+internal sealed class TestAuthorizationTransport(Func<HttpClient>? userManager) : HttpMessageHandler
 {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        // E2E の擬似トークンで UserManager の本人用 API を通し、実際の相互登録・解除を反映する。
+        if (request.RequestUri?.AbsolutePath == "/internal/v1/authorization/friends" && userManager is not null)
+        {
+            var check = await request.Content!.ReadFromJsonAsync<MovieCollector.Shared.Authorization.AuthorizationCheckRequest>(ct);
+            if (check?.Action != "friends.read") return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest);
+            using var lookup = new HttpRequestMessage(HttpMethod.Get, "/api/v1/users/me/friends");
+            lookup.Headers.Authorization = new("Bearer", check.UserToken);
+            return await userManager().SendAsync(lookup, ct);
+        }
+        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
         {
             Content = System.Net.Http.Json.JsonContent.Create(new MovieCollector.Shared.Authorization.AuthorizationCheckDecision(
                 true, MovieCollector.Shared.Authorization.AuthorizationCheckContract.Allowed, 1, Guid.NewGuid()))
-        });
+        };
+    }
 
-    internal static void Register(IServiceCollection services) =>
+    internal static void Register(IServiceCollection services, Func<HttpClient>? userManager = null) =>
         services.AddHttpClient("UserAuthorization")
-            .ConfigurePrimaryHttpMessageHandler(() => new TestAuthorizationTransport())
+            .ConfigurePrimaryHttpMessageHandler(() => new TestAuthorizationTransport(userManager))
             .ConfigureAdditionalHttpMessageHandlers((handlers, _) => handlers.Clear());
 }
 

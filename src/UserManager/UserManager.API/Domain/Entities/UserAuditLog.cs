@@ -78,6 +78,12 @@ public static class UserAuditActions
     /// <summary>ユーザー削除。</summary>
     public const string Delete = "Delete";
 
+    /// <summary>一般ユーザーの招待権限の変更。</summary>
+    public const string InvitationPermission = "InvitationPermission";
+
+    /// <summary>一般ユーザーによる招待の発行。</summary>
+    public const string UserInvitationIssue = "UserInvitationIssue";
+
     /// <summary>招待の発行。</summary>
     public const string InvitationIssue = "InvitationIssue";
 

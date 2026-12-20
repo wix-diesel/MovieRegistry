@@ -31,18 +31,40 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
     /// <summary>転送された Firebase ID トークンの現在の権限を判定する。</summary>
     [HttpPost("check")]
     [Authorize(Policy = EntraM2MDefaults.AccessCheckPolicy)]
-    public Task<IActionResult> Check() => EvaluateAsync<AuthorizationCheckRequest>(
+    public Task<IActionResult> Check() => EvaluateAsync<AuthorizationCheckRequest, AuthorizationCheckDecision>(
         request => request.Action is CatalogWrite or PersonalBulk or ImportSubmit, service.CheckAsync);
 
     /// <summary>Register の保存済み人間タスクの実行権限を判定する。</summary>
     [HttpPost("check-task")]
     [Authorize(Policy = EntraM2MDefaults.TaskAccessCheckPolicy)]
-    public Task<IActionResult> CheckTask() => EvaluateAsync<TaskAuthorizationCheckRequest>(
+    public Task<IActionResult> CheckTask() => EvaluateAsync<TaskAuthorizationCheckRequest, AuthorizationCheckDecision>(
         request => request.Action == ImportExecute && request.TaskId != Guid.Empty &&
             request.ActorId != Guid.Empty && request.Version is > 0 and <= MaximumVersion, service.CheckTaskAsync);
 
-    private async Task<IActionResult> EvaluateAsync<T>(Func<T, bool> valid,
-        Func<T, CancellationToken, Task<Result<AuthorizationCheckDecision>>> evaluate) where T : class
+    /// <summary>Catalog から転送された本人の有効な相互フレンドを照会する。</summary>
+    [HttpPost("friends")]
+    [Authorize(Policy = EntraM2MDefaults.AccessCheckPolicy)]
+    public async Task<IActionResult> Friends([FromServices] IConfiguration configuration,
+        [FromServices] FriendService friends)
+    {
+        if (!configuration.GetValue<bool>("Friends:Enabled"))
+            return NotFound();
+        if (!Guid.TryParse(configuration["Friends:CatalogClientId"], out var catalog) || catalog == Guid.Empty ||
+            !Guid.TryParse(User.Identity?.Name, out var caller) || caller != catalog)
+            return StatusCode(StatusCodes.Status403Forbidden);
+
+        return await EvaluateAsync<AuthorizationCheckRequest, FriendIdentity[]>(
+            request => request.Action == "friends.read", async (request, ct) =>
+            {
+                var actor = await service.ResolveForwardedAsync(request.UserToken, AppRoles.User, ct);
+                return actor.IsSuccessful
+                    ? await friends.ListAsync(actor.Value.UserId, ct)
+                    : Result.FromException<FriendIdentity[]>(actor.Error!);
+            });
+    }
+
+    private async Task<IActionResult> EvaluateAsync<T, TResponse>(Func<T, bool> valid,
+        Func<T, CancellationToken, Task<Result<TResponse>>> evaluate) where T : class
     {
         if (Request.ContentLength > MaximumBodyBytes)
             return Failure(StatusCodes.Status413PayloadTooLarge, "body_too_large");
@@ -70,6 +92,8 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
                 return Ok(result.Value);
             if (result.Error is CurrentUserAuthorizationException { Failure: CurrentUserAuthorizationFailure.Unauthenticated })
                 return Failure(StatusCodes.Status401Unauthorized, InvalidUserToken);
+            if (result.Error is CurrentUserAuthorizationException { Failure: CurrentUserAuthorizationFailure.Forbidden })
+                return Failure(StatusCodes.Status403Forbidden, Denied);
             return UnavailableResult();
         }
         catch (JsonException)

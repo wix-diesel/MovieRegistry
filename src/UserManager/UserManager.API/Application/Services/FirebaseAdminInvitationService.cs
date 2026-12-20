@@ -102,6 +102,35 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
         return ToIssuedResult(result);
     }
 
+    /// <summary>認可済みの本人に一般ユーザー向けの招待発行可否を返す。</summary>
+    public async Task<Result<bool>> CanInviteAsync(ClaimsPrincipal principal, CancellationToken ct)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue("app_user_id"), out var id))
+            return Reject<bool>(FirebaseAdminUserErrorKind.Forbidden, "invitation_permission_required");
+        return Result.FromValue(await db.Users.AnyAsync(user => user.UserId == id && user.CanInvite &&
+            user.Role != AppRoles.Admin && user.Status == UserStatuses.Active, ct));
+    }
+
+    /// <summary>発行権限を持つ利用者が、新規ユーザー専用の招待を発行する。</summary>
+    public async Task<Result<AdminInvitationIssuedDto>> IssueAsUserAsync(
+        ClaimsPrincipal principal, string? address, string operationId, CancellationToken ct)
+    {
+        var email = NormalizeEmail(address);
+        if (email is null)
+            return Reject<AdminInvitationIssuedDto>(FirebaseAdminUserErrorKind.Validation, "invalid_invitation_input");
+
+        var result = await AcceptAsync(principal, UserAuditActions.UserInvitationIssue, operationId, Hash(new { email }),
+            null, actorId =>
+            {
+                var now = clock.GetUtcNow().UtcDateTime;
+                var hours = options.Value.DefaultExpiresInHours;
+                if (hours >= (DateTime.MaxValue - now).TotalHours)
+                    return Task.FromResult(Reject<InvitationChange>(FirebaseAdminUserErrorKind.Validation, "invalid_invitation_expiry"));
+                return Task.FromResult(Result.FromValue(StageIssue(actorId, email, AppRoles.User, null, now, now.AddHours(hours))));
+            }, ct);
+        return ToIssuedResult(result);
+    }
+
     /// <summary>指定された版の招待を取り消し、同じ受付の再送でも 204 を返せるようにする。</summary>
     public async Task<Result<bool>> RevokeAsync(ClaimsPrincipal principal, Guid id, string? reason,
         byte[] expectedVersion, string operationId, CancellationToken ct)
@@ -194,7 +223,7 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
     private async Task<Result<InvitationChange>> AcceptAsync(ClaimsPrincipal principal, string action, string operationId,
         byte[] hash, Guid? sourceId, Func<Guid, Task<Result<InvitationChange>>> stage, CancellationToken ct)
     {
-        var result = await unitOfWork.ExecuteAsVerifiedFirebaseAdminAsync(principal, async actorId =>
+        async Task<Result<InvitationChange>> ApplyAsync(Guid actorId)
         {
             var receipt = await db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(log =>
                 log.ActorUserId == actorId && log.Action == action && log.OperationId == operationId && log.IsOperationReceipt, ct);
@@ -222,7 +251,11 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
                 unitOfWork.AddOperationReceipt(audit, hash);
             }
             return staged;
-        }, ct, sourceId);
+        }
+
+        var result = action == UserAuditActions.UserInvitationIssue
+            ? await unitOfWork.ExecuteAsInviterAsync(principal, ApplyAsync, ct)
+            : await unitOfWork.ExecuteAsVerifiedFirebaseAdminAsync(principal, ApplyAsync, ct, sourceId);
 
         return !result.IsSuccessful && result.Error is DbUpdateConcurrencyException
             ? Reject<InvitationChange>(FirebaseAdminUserErrorKind.PreconditionFailed, "etag_mismatch")

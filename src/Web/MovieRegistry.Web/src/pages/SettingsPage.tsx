@@ -2,6 +2,8 @@ import type { NavigateOptions } from 'react-router-dom'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { ADMIN_ROLES, WRITER_ROLES, hasAnyRole } from '../auth/roles'
+import { friendsEnabled } from '../config/friends'
+import { UserInvitationPanel } from '../components/usermanagement/UserInvitationPanel'
 import { SettingsCard } from '../components/settings/SettingsCard'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
 
@@ -11,6 +13,7 @@ interface NavigationCard {
   description: string
   path: string
   navigateOptions?: NavigateOptions
+  enabled?: boolean
   requiredRoles?: readonly string[]
 }
 
@@ -23,6 +26,12 @@ const SETTINGS_GROUPS: readonly { title: string; cards: readonly NavigationCard[
       description: '表示名・メールアドレス・画像を編集',
       path: '/user-settings',
       navigateOptions: { state: { from: '/settings' } },
+    }, {
+      icon: 'group',
+      title: 'フレンドと共有',
+      description: 'フレンドを登録して所有映画を共有',
+      path: '/settings/friends',
+      enabled: friendsEnabled,
     }],
   },
   {
@@ -92,7 +101,7 @@ export default function SettingsPage() {
   return (
     <SettingsLayout title="設定">
       {SETTINGS_GROUPS.map(({ title, cards }) => {
-        const visibleCards = cards.filter(card => !card.requiredRoles || hasAnyRole(roles, card.requiredRoles))
+        const visibleCards = cards.filter(card => card.enabled !== false && (!card.requiredRoles || hasAnyRole(roles, card.requiredRoles)))
         if (visibleCards.length === 0) return null
 
         return (
@@ -112,6 +121,7 @@ export default function SettingsPage() {
           </section>
         )
       })}
+      <UserInvitationPanel />
     </SettingsLayout>
   )
 }
