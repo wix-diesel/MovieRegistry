@@ -139,6 +139,9 @@ internal sealed class E2EModelCustomizer : ModelCustomizer
         base.Customize(modelBuilder, context);
         if (context is not UserManager.API.Infrastructures.Repository.UserDbContext) return;
 
+        modelBuilder.Entity<UserManager.API.Domain.Entities.DocumentVersion>()
+            .Property(d => d.Kind).UseCollation("BINARY");
+
         var users = modelBuilder.Entity<UserManager.API.Domain.Entities.User>();
         users.Property(u => u.NormalizedEmail)
             .HasComputedColumnSql("upper(trim([Email]))", stored: true)

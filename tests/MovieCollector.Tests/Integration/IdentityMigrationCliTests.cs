@@ -356,6 +356,7 @@ public sealed class IdentityMigrationCliTests
             builder.Ignore<UserAuditLog>();
             builder.Ignore<FriendCode>();
             builder.Ignore<FriendRegistration>();
+            builder.Ignore<DocumentVersion>();
             builder.Entity<User>().HasKey(x => x.UserId);
             builder.Entity<User>().Property(x => x.UserId).ValueGeneratedNever();
             builder.Entity<User>().Ignore(x => x.NormalizedEmail);

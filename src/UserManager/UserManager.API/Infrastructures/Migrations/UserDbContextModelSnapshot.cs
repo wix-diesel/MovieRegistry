@@ -13,7 +13,7 @@ namespace UserManager.API.Infrastructures.Migrations
     [DbContext(typeof(UserDbContext))]
     partial class UserDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261219073931_AddFriendsAndMemberInvitations";
+        public override string LastMigrationId => "20261220033305_AddDocumentVersions";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -78,6 +78,55 @@ namespace UserManager.API.Infrastructures.Migrations
                             t.HasCheckConstraint("CK_ClaimsSyncStates_Status", "[Status] IN (N'Pending', N'Synced', N'Error', N'Unknown')");
 
                             t.HasCheckConstraint("CK_ClaimsSyncStates_Versions", "[DesiredVersion] BETWEEN 1 AND 9007199254740991 AND ([SyncedVersion] IS NULL OR [SyncedVersion] BETWEEN 1 AND [DesiredVersion])");
+                        });
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.DocumentVersion", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Changes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("EffectiveAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("PublishedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("RequiresAction")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Kind", "Version");
+
+                    b.HasIndex("Kind", "EffectiveAt")
+                        .IsUnique();
+
+                    b.ToTable("DocumentVersions", t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentVersions_CancelledAt", "[CancelledAt] IS NULL OR [CancelledAt] < [EffectiveAt]");
+
+                            t.HasCheckConstraint("CK_DocumentVersions_Kind", "[Kind] IN ('Terms', 'Privacy')");
+
+                            t.HasCheckConstraint("CK_DocumentVersions_PublishedAt", "[PublishedAt] <= [EffectiveAt]");
+
+                            t.HasCheckConstraint("CK_DocumentVersions_RequiresAction", "[RequiresAction] = 1 OR ([Kind] = 'Privacy' AND [Version] > 1)");
+
+                            t.HasCheckConstraint("CK_DocumentVersions_Version", "[Version] >= 1");
                         });
                 });
 

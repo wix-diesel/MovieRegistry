@@ -32,6 +32,9 @@ public class UserDbContext : DbContext
     /// <summary>本人ごとのフレンド登録。</summary>
     public DbSet<FriendRegistration> FriendRegistrations => Set<FriendRegistration>();
 
+    /// <summary>利用規約とプライバシーポリシーの版。</summary>
+    public DbSet<DocumentVersion> DocumentVersions => Set<DocumentVersion>();
+
     /// <summary>指定された接続構成でコンテキストを生成する。</summary>
     public UserDbContext(DbContextOptions<UserDbContext> options) : base(options)
     {
@@ -40,6 +43,23 @@ public class UserDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<DocumentVersion>(document =>
+        {
+            document.HasKey(d => new { d.Kind, d.Version });
+            document.Property(d => d.Kind).HasMaxLength(16).UseCollation("Latin1_General_100_BIN2");
+            document.HasIndex(d => new { d.Kind, d.EffectiveAt }).IsUnique();
+            document.ToTable("DocumentVersions", table =>
+            {
+                table.HasCheckConstraint("CK_DocumentVersions_Kind", "[Kind] IN ('Terms', 'Privacy')");
+                table.HasCheckConstraint("CK_DocumentVersions_Version", "[Version] >= 1");
+                table.HasCheckConstraint("CK_DocumentVersions_RequiresAction",
+                    "[RequiresAction] = 1 OR ([Kind] = 'Privacy' AND [Version] > 1)");
+                table.HasCheckConstraint("CK_DocumentVersions_PublishedAt", "[PublishedAt] <= [EffectiveAt]");
+                table.HasCheckConstraint("CK_DocumentVersions_CancelledAt",
+                    "[CancelledAt] IS NULL OR [CancelledAt] < [EffectiveAt]");
+            });
+        });
 
         modelBuilder.Entity<User>().HasKey(u => u.UserId);
 
