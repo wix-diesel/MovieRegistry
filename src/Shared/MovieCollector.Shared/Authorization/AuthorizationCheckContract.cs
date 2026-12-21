@@ -7,6 +7,8 @@ public static class AuthorizationCheckContract
 {
     /// <summary>内部照会の共通経路。</summary>
     public const string Route = "/internal/v1/authorization";
+    /// <summary>文書対応状況の照会経路の末尾。</summary>
+    public const string CheckDocumentsPath = "check-documents";
     /// <summary>照会本文の最大バイト数。</summary>
     public const int MaximumBodyBytes = 16 * 1024;
     /// <summary>Firebase 数値クレームとして正確に表現可能な最大バージョン。</summary>
@@ -27,7 +29,27 @@ public static class AuthorizationCheckContract
     public const string InvalidUserToken = "invalid_user_token";
     /// <summary>最新権限の照会ができなかった。</summary>
     public const string Unavailable = "authorization_unavailable";
+    /// <summary>施行済みの文書に対する操作が必要。</summary>
+    public const string DocumentActionRequired = "document_action_required";
+    /// <summary>文書対応状況を確認できなかった。</summary>
+    public const string DocumentsUnavailable = "documents_unavailable";
 }
+
+/// <summary>元の Firebase ID トークンで本人の文書対応状況を照会する。</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class DocumentAuthorizationCheckRequest
+{
+    /// <summary>元の Firebase ID トークン。</summary>
+    public required string UserToken { get; init; }
+}
+
+/// <summary>文書対応状況の判定結果。</summary>
+/// <param name="Allowed">今回の照会で許可されたか。</param>
+/// <param name="Reason">固定の理由コード。</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DocumentAuthorizationCheckDecision(
+    [property: JsonRequired] bool Allowed,
+    [property: JsonRequired] string Reason);
 
 /// <summary>対話中のユーザーの最新権限照会。個人識別子は検証済みトークンから導出する。</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
