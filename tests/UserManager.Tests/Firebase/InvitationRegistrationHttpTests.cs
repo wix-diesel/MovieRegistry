@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -78,7 +79,8 @@ public sealed partial class AdminUsersHttpTests
         Assert.Equal(id, registered.InvitationId);
         Assert.Null(registered.Challenge);
 
-        using var retry = await ApplyAsync(client, candidate, token, "apply", uid);
+        using var retry = await SubmitInvitationAsync(client, candidate, token, "apply", $"　{uid} ",
+            [InitialInvitationActions[1], InitialInvitationActions[0]]);
         Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(retry, HttpStatusCode.OK)).Status);
         using var changed = await ApplyAsync(client, candidate, token, "apply", "Different");
         await ExpectProblemAsync(changed, HttpStatusCode.Conflict, "idempotency_key_reused");
@@ -102,6 +104,84 @@ public sealed partial class AdminUsersHttpTests
             row.Action == UserAuditActions.InvitationAccept && row.IsOperationReceipt, Ct);
         Assert.Equal("VerifiedProviderEmail", receipt.VerificationMethod);
         Assert.DoesNotContain(logs.Messages, message => message.Contains(token) || message.Contains(email));
+    }
+
+    /// <summary>初回応答を失っても旧版の要求を再送でき、変更した招待や文書操作は同じキーで受け付けない。</summary>
+    [SqlServerFact]
+    public async Task SqlServerRegistrationReplaysLostResponseAfterDocumentRevision()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
+        await using var host = new ApiHost(db.Database.GetConnectionString());
+        var admin = await host.SeedAsync(db, "fixture-admin");
+        using var client = CreateClient(host);
+        const string uid = "fixture-lost-accept";
+        const string email = uid + "@example.test";
+        host.ApplicantEmails[uid] = (email, true);
+        var bearer = host.SignInWithoutAppClaims(uid);
+        var (id, token) = await IssueFixtureAsync(client, admin.Token, email);
+
+        using (var lost = await ApplyAsync(client, bearer, token, "accept"))
+            Assert.Equal(HttpStatusCode.OK, lost.StatusCode);
+        var acceptedAt = (await LoadInvitationAsync(db, id)).AcceptedAt;
+        Assert.NotNull(acceptedAt);
+        var versionTwo = await ReviseInvitationTermsAsync(db);
+
+        using var replay = await ApplyAsync(client, bearer, token, "accept");
+        var registration = await ReadRegistrationAsync(replay, HttpStatusCode.OK);
+        Assert.Equal(id, registration.InvitationId);
+        Assert.Equal(UserStatuses.Active, registration.Status);
+
+        var (_, otherToken) = await IssueFixtureAsync(client, admin.Token, "other@example.test");
+        await ExpectAcceptProblemAsync(client, bearer, otherToken, "accept", HttpStatusCode.Conflict, "idempotency_key_reused");
+        using var changedVersion = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture",
+            [versionTwo, InitialInvitationActions[1]]);
+        await ExpectProblemAsync(changedVersion, HttpStatusCode.Conflict, "idempotency_key_reused");
+        using var changedOperation = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture",
+            [InitialInvitationActions[0] with { Action = "Acknowledge" }, InitialInvitationActions[1]]);
+        await ExpectProblemAsync(changedOperation, HttpStatusCode.Conflict, "idempotency_key_reused");
+
+        Assert.Equal(acceptedAt, (await LoadInvitationAsync(db, id)).AcceptedAt);
+        await AssertSingleAcceptanceAsync(db, uid, email);
+        Assert.Single(host.Writes);
+    }
+
+    /// <summary>旧形式の受付でも保存済みの履歴と一致する操作だけを同じキーで再送できる。</summary>
+    [SqlServerFact]
+    public async Task SqlServerRegistrationMatchesLegacyReceiptAgainstRecordedActions()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await SeedInvitationDocumentsAsync(db);
+        await using var host = new ApiHost(db.Database.GetConnectionString());
+        var admin = await host.SeedAsync(db, "fixture-admin");
+        using var client = CreateClient(host);
+        const string uid = "fixture-legacy-receipt";
+        const string email = uid + "@example.test";
+        const string userName = "Fixture";
+        host.ApplicantEmails[uid] = (email, true);
+        var bearer = host.SignInWithoutAppClaims(uid);
+        var (id, token) = await IssueFixtureAsync(client, admin.Token, email);
+        using var accepted = await ApplyAsync(client, bearer, token, "accept", userName);
+        Assert.Equal(id, (await ReadRegistrationAsync(accepted, HttpStatusCode.OK)).InvitationId);
+
+        var receipt = await db.UserAuditLogs.SingleAsync(row =>
+            row.Action == UserAuditActions.InvitationAccept && row.IsOperationReceipt, Ct);
+        var tokenHash = HashCode(token);
+        receipt.RequestHash = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { tokenHash, userName }));
+        await db.SaveChangesAsync(Ct);
+        using var replay = await SubmitInvitationAsync(client, bearer, token, "accept", userName,
+            [InitialInvitationActions[1], InitialInvitationActions[0]]);
+        Assert.Equal(id, (await ReadRegistrationAsync(replay, HttpStatusCode.OK)).InvitationId);
+
+        using var missing = await SubmitInvitationAsync(client, bearer, token, "accept", userName, null);
+        await ExpectProblemAsync(missing, HttpStatusCode.Conflict, "idempotency_key_reused");
+        using var unconfirmed = await SubmitInvitationAsync(client, bearer, token, "accept", userName,
+            [InitialInvitationActions[0] with { Confirmed = false }, InitialInvitationActions[1]]);
+        await ExpectProblemAsync(unconfirmed, HttpStatusCode.Conflict, "idempotency_key_reused");
+        await AssertSingleAcceptanceAsync(db, uid, email);
+        Assert.Single(host.Writes);
     }
 
     /// <summary>前後の空白を除いた UTF-16 の長さと制御文字を検証し、別の利用者に同じ名前を許可する。</summary>
@@ -170,13 +250,7 @@ public sealed partial class AdminUsersHttpTests
         var preview = await ReadPreviewAsync(previewResponse);
         var submitted = preview.RequiredActions.Select(action =>
             new DocumentActionSubmissionDto(action.Kind, action.Version, action.Action, true)).ToArray();
-        var effectiveAt = DateTime.UtcNow.Date;
-        db.DocumentVersions.Add(new DocumentVersion
-        {
-            Kind = "Terms", Version = 2, Body = "本文", Changes = "改定",
-            PublishedAt = effectiveAt, EffectiveAt = effectiveAt, RequiresAction = true
-        });
-        await db.SaveChangesAsync(Ct);
+        var versionTwo = await ReviseInvitationTermsAsync(db);
 
         using var stale = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture", submitted);
         await ExpectProblemAsync(stale, HttpStatusCode.Conflict, "document_actions_changed");
@@ -184,7 +258,7 @@ public sealed partial class AdminUsersHttpTests
         Assert.Empty(host.Writes);
 
         using var accepted = await SubmitInvitationAsync(client, bearer, token, "accept", "Fixture",
-            [new("Terms", 2, "Agree", true), InitialInvitationActions[1]]);
+            [versionTwo, InitialInvitationActions[1]]);
         Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(accepted, HttpStatusCode.OK)).Status);
         Assert.Equal(2, await db.DocumentActions.Where(row => row.Kind == "Terms").Select(row => row.Version).SingleAsync(Ct));
         Assert.Single(host.Writes);
@@ -533,13 +607,25 @@ public sealed partial class AdminUsersHttpTests
         Assert.Null(registered.VerificationChallengeHash);
         Assert.Equal("新しい名前", registered.CandidateUserName);
 
+        var versionTwo = await ReviseInvitationTermsAsync(db);
         host.FailClaimsWrite = false;
         clock.Now += TimeSpan.FromHours(1);
-        using var replay = await ApplyAsync(client, host.SignInWithoutAppClaims(uid), token, "accept", "新しい名前");
+        bearer = host.SignInWithoutAppClaims(uid);
+        using var changed = await SubmitInvitationAsync(client, bearer, token, "accept", "新しい名前",
+            [versionTwo, InitialInvitationActions[1]]);
+        await ExpectProblemAsync(changed, HttpStatusCode.Conflict, "idempotency_key_reused");
+        using var unconfirmed = await SubmitInvitationAsync(client, bearer, token, "accept", "新しい名前",
+            [InitialInvitationActions[0] with { Confirmed = false }, InitialInvitationActions[1]]);
+        await ExpectProblemAsync(unconfirmed, HttpStatusCode.Conflict, "idempotency_key_reused");
+        Assert.Single(host.Writes);
+        Assert.Equal(UserStatuses.PendingActivation, (await GetRegistrationAsync(client, bearer)).Status);
+
+        using var replay = await ApplyAsync(client, bearer, token, "accept", "新しい名前");
         Assert.Equal(UserStatuses.Active, (await ReadRegistrationAsync(replay, HttpStatusCode.OK)).Status);
-        Assert.Equal(1, await db.Users.CountAsync(user => user.Email == email, Ct));
-        Assert.Equal(1, await db.UserAuditLogs.CountAsync(row =>
-            row.Action == UserAuditActions.InvitationAccept && row.IsOperationReceipt, Ct));
+        Assert.Equal(registered.AcceptedAt, (await LoadInvitationAsync(db, id)).AcceptedAt);
+        var userId = await AssertSingleAcceptanceAsync(db, uid, email);
+        Assert.Equal(userId.ToString("D"), host.Claims[uid]["app_user_id"]);
+        Assert.Equal(2, host.Writes.Count);
     }
 
     /// <summary>手動メール確認の発行・失効・失敗上限・再発行・単回消費と、受付再送を確認する。</summary>
@@ -681,6 +767,32 @@ public sealed partial class AdminUsersHttpTests
 
     private static Task<UserInvitation> LoadInvitationAsync(UserDbContext db, Guid id) =>
         db.UserInvitations.AsNoTracking().SingleAsync(invitation => invitation.Id == id, Ct);
+
+    private static async Task<DocumentActionSubmissionDto> ReviseInvitationTermsAsync(UserDbContext db)
+    {
+        var effectiveAt = DateTime.UtcNow.Date;
+        db.DocumentVersions.Add(new DocumentVersion
+        {
+            Kind = "Terms", Version = 2, Body = "本文", Changes = "改定",
+            PublishedAt = effectiveAt, EffectiveAt = effectiveAt, RequiresAction = true
+        });
+        await db.SaveChangesAsync(Ct);
+        return new("Terms", 2, "Agree", true);
+    }
+
+    private static async Task<Guid> AssertSingleAcceptanceAsync(UserDbContext db, string uid, string email)
+    {
+        var userId = await db.Users.Where(user => user.Email == email).Select(user => user.UserId).SingleAsync(Ct);
+        var binding = await db.UserIdentities.AsNoTracking().SingleAsync(row => row.ExternalUserId == uid, Ct);
+        Assert.Equal(userId, binding.UserId);
+        Assert.Equal(1, await db.UserInvitations.CountAsync(row => row.CandidateFirebaseUid == uid && row.AcceptedAt != null, Ct));
+        Assert.Equal(1, await db.UserAuditLogs.CountAsync(row =>
+            row.Action == UserAuditActions.InvitationAccept && row.IsOperationReceipt && row.ActorFirebaseUid == uid, Ct));
+        var history = await db.DocumentActions.Where(row => row.UserId == userId).OrderByDescending(row => row.Kind)
+            .Select(row => new DocumentActionSubmissionDto(row.Kind, row.Version, row.Action, true)).ToArrayAsync(Ct);
+        Assert.Equal(InitialInvitationActions, history);
+        return userId;
+    }
 
     private static async Task AssertRegistrationNotCommittedAsync(UserDbContext db, Guid invitationId, Guid existingUserId)
     {
