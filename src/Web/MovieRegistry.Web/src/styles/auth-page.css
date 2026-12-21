@@ -115,7 +115,7 @@
 }
 
 .auth-form input,
-.registration-form input {
+.registration-form input:not([type="checkbox"]) {
   width: 100%;
   min-width: 0;
   min-height: 40px;
@@ -125,6 +125,29 @@
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+
+.registration-document {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.registration-document summary {
+  cursor: pointer;
+}
+
+.registration-document-body {
+  margin-block-start: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.registration-form .registration-document-confirmation {
+  display: flex;
+  align-items: center;
 }
 
 .auth-form .theater-button,

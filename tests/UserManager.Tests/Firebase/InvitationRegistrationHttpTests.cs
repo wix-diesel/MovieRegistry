@@ -324,8 +324,8 @@ public sealed partial class AdminUsersHttpTests
         host.ApplicantEmails["fixture-applicant"] = ("fixture@example.test", true);
         host.ApplicantEmails["fixture-admin"] = ("fixture@example.test", true);
         var candidate = host.SignInWithoutAppClaims("fixture-applicant");
-        await ExpectAcceptProblemAsync(client, candidate, targeted, "target-unavailable",
-            HttpStatusCode.Conflict, "invitation_target_unavailable");
+        using var targetUnavailable = await SubmitInvitationAsync(client, candidate, targeted, "target-unavailable", null, []);
+        await ExpectProblemAsync(targetUnavailable, HttpStatusCode.Conflict, "invitation_target_unavailable");
 
         var (id, active) = await IssueFixtureAsync(client, admin.Token, "fixture@example.test");
         await ExpectAcceptProblemAsync(client, admin.Token, active, "already-bound",
