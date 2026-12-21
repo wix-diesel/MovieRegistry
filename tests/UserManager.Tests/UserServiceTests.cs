@@ -1,6 +1,8 @@
 using DotNext;
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using UserManager.API.Application.DTOs;
@@ -24,8 +26,10 @@ public class UserServiceTests
         _mockLogger = new Mock<ILogger<UserService>>();
         _mockRepository = new Mock<IUserRepository>();
         _mockStorage = new Mock<IThumbnailStorageService>();
-        _service = new UserService(_mockLogger.Object, _mockRepository.Object, new UserMapper(), _mockStorage.Object,
-            new UserDbContext(new DbContextOptions<UserDbContext>()));
+        var db = new UserDbContext(new DbContextOptions<UserDbContext>());
+        var documents = new LocalDocumentAuthorization(new DocumentStatusService(db, new UserIdentityRepository(db)),
+            new HttpContextAccessor(), new ConfigurationBuilder().Build());
+        _service = new UserService(_mockLogger.Object, _mockRepository.Object, new UserMapper(), _mockStorage.Object, db, documents);
     }
 
     #region GetByIdAsync

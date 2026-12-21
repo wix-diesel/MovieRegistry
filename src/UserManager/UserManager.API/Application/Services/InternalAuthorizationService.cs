@@ -50,15 +50,12 @@ public sealed class InternalAuthorizationService(
         if (!actor.IsSuccessful)
             return Result.FromException<DocumentAuthorizationCheckDecision>(actor.Error!);
 
-        var status = await documents.GetAsync(actor.Value.UserId, ct);
-        if (!status.IsSuccessful ||
-            status.Value.Terms.Status == DocumentActionStatus.Unavailable ||
-            status.Value.Privacy.Status == DocumentActionStatus.Unavailable)
+        var status = await documents.CheckAuthorizationAsync(actor.Value.UserId, ct);
+        if (status == DocumentAuthorizationStatus.Unavailable)
             return Result.FromException<DocumentAuthorizationCheckDecision>(
                 new CurrentUserAuthorizationException(CurrentUserAuthorizationFailure.Unavailable));
 
-        var allowed = status.Value.Terms.Status == DocumentActionStatus.NotRequired &&
-            status.Value.Privacy.Status == DocumentActionStatus.NotRequired;
+        var allowed = status == DocumentAuthorizationStatus.Allowed;
         return Result.FromValue(new DocumentAuthorizationCheckDecision(allowed, allowed ? Allowed : DocumentActionRequired));
     }
 

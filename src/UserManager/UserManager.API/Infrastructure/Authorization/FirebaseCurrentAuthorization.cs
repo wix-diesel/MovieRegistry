@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Policy;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using MovieCollector.Shared.Authorization;
 using UserManager.API.Application.Errors;
 using UserManager.API.Application.Services;
 using UserManager.API.Controllers;
@@ -12,12 +13,34 @@ namespace UserManager.API.Infrastructure.Authorization;
 /// <summary>UserManager の Firebase 最新権限を明示的に登録する。</summary>
 public static class FirebaseCurrentAuthorizationExtensions
 {
-    /// <summary>FirebaseHuman の検証と最新権限のハンドラーを、先行検証用ホストに登録する。</summary>
+    internal const string InvitationCurrentPolicy = "InvitationCurrent";
+    internal const string InvitationAdminCurrentPolicy = "InvitationAdminCurrent";
+
+    /// <summary>FirebaseHuman の検証、最新権限の確認、ローカルの文書要件を登録する。</summary>
     public static IServiceCollection AddFirebaseCurrentAuthorization(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddFirebaseHumanAuthentication(configuration);
         services.AddScoped<CurrentUserResolver>();
+        // 停止・失効・権限不足を先に確定し、拒否した要求では文書を照会しない。
         services.AddScoped<IAuthorizationHandler, FirebaseCurrentAuthorizationHandler>();
+        services.AddFirebaseHumanAuthentication(configuration);
+        services.AddHttpContextAccessor();
+        services.AddScoped<LocalDocumentAuthorization>();
+        services.AddScoped<IFirebaseHumanDocumentChecker>(sp => sp.GetRequiredService<LocalDocumentAuthorization>());
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(InvitationCurrentPolicy, options.GetPolicy(FirebaseHumanDefaults.CurrentPolicy)!);
+            options.AddPolicy(InvitationAdminCurrentPolicy, options.GetPolicy(FirebaseHumanDefaults.AdminCurrentPolicy)!);
+
+            foreach (var name in new[]
+            {
+                FirebaseHumanDefaults.ReaderPolicy, FirebaseHumanDefaults.PersonalWritePolicy,
+                FirebaseHumanDefaults.CurrentPolicy, FirebaseHumanDefaults.WriterCurrentPolicy, FirebaseHumanDefaults.AdminCurrentPolicy
+            })
+            {
+                options.AddPolicy(name, new AuthorizationPolicyBuilder(options.GetPolicy(name)!)
+                    .AddRequirements(new FirebaseHumanDocumentRequirement()).Build());
+            }
+        });
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, FirebaseCurrentAuthorizationResultHandler>();
         return services;
     }
@@ -67,6 +90,8 @@ internal sealed class FirebaseCurrentAuthorizationResultHandler : IAuthorization
 
         if (result.Forbidden && failures?.Any(reason => reason.Failure == CurrentUserAuthorizationFailure.Unauthenticated) == true)
             await context.ChallengeAsync(FirebaseHumanDefaults.AuthenticationScheme);
+        else if (await FirebaseHumanDocumentAuthorizationResultHandler.TryHandleAsync(context, result))
+            return;
         else
             await _default.HandleAsync(next, context, policy, result);
 

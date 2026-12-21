@@ -2,13 +2,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using UserManager.API.Application.Services;
+using UserManager.API.Infrastructure.Authorization;
 
 namespace UserManager.API.Controllers;
 
 /// <summary>最新の管理者権限で、手動送付用のメール確認コードを発行する。</summary>
 [ApiController]
 [Route("api/v1/admin/invitations/{id:guid}/mailbox-challenge")]
-[Authorize(Policy = FirebaseHumanDefaults.AdminCurrentPolicy)]
+[Authorize(Policy = FirebaseCurrentAuthorizationExtensions.InvitationAdminCurrentPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [HttpLogging(HttpLoggingFields.None)]
 public sealed class InvitationMailboxController(FirebaseAdminInvitationService service) : ControllerBase

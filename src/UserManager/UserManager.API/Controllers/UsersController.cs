@@ -4,11 +4,13 @@ using DotNext;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using MovieCollector.Shared.Authorization;
 using UserManager.API.Application.DTOs;
 using UserManager.API.Application.Errors;
 using UserManager.API.Application.Interfaces;
 using UserManager.API.Application.Services;
 using UserManager.API.Infrastructure.Validation;
+using static MovieCollector.Shared.Authorization.AuthorizationCheckContract;
 
 namespace UserManager.API.Controllers;
 
@@ -216,6 +218,10 @@ public class UsersController : ControllerBase
             {
                 DbUpdateConcurrencyException => ProfileProblem(StatusCodes.Status412PreconditionFailed, "profile_changed"),
                 ProfileContactConflictException => ProfileProblem(StatusCodes.Status409Conflict, "contact_conflict"),
+                ProfileDocumentAuthorizationException { Status: DocumentAuthorizationStatus.ActionRequired } =>
+                    ProfileProblem(StatusCodes.Status403Forbidden, DocumentActionRequired),
+                ProfileDocumentAuthorizationException =>
+                    ProfileProblem(StatusCodes.Status503ServiceUnavailable, DocumentsUnavailable),
                 _ => ProfileProblem(StatusCodes.Status503ServiceUnavailable, "profile_unavailable")
             };
 

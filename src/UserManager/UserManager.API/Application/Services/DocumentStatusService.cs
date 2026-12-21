@@ -1,6 +1,7 @@
 using System.Data.Common;
 using DotNext;
 using Microsoft.EntityFrameworkCore;
+using MovieCollector.Shared.Authorization;
 using UserManager.API.Application.Interfaces;
 using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructures.Repository;
@@ -28,6 +29,29 @@ public sealed record DocumentStatusSnapshot(DateTime EvaluatedAt, DocumentStatus
 /// <summary>利用規約とプライバシーポリシーの対応要否を取得する。</summary>
 public sealed class DocumentStatusService(UserDbContext db, IUserIdentityRepository identities)
 {
+    internal async Task<DocumentAuthorizationStatus> CheckAuthorizationAsync(Guid userId, CancellationToken ct)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            var status = await GetAsync(userId, budget.Token);
+            budget.Token.ThrowIfCancellationRequested();
+            if (!status.IsSuccessful ||
+                status.Value.Terms.Status == DocumentActionStatus.Unavailable ||
+                status.Value.Privacy.Status == DocumentActionStatus.Unavailable)
+                return DocumentAuthorizationStatus.Unavailable;
+
+            return status.Value.Terms.Status == DocumentActionStatus.Required ||
+                status.Value.Privacy.Status == DocumentActionStatus.Required
+                ? DocumentAuthorizationStatus.ActionRequired : DocumentAuthorizationStatus.Allowed;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return DocumentAuthorizationStatus.Unavailable;
+        }
+    }
+
     /// <summary>内部ユーザー ID がない場合は未登録者として判定する。</summary>
     public async Task<Result<DocumentStatusSnapshot>> GetAsync(Guid? userId, CancellationToken ct)
     {
