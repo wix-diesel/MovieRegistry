@@ -3,7 +3,9 @@ import { test, expect } from '../support/fixtures'
 import type { TestIdentity } from '../support/types'
 
 const invitationUrl = '/invite/accept'
+const previewUrl = '**/user-api/api/v1/invitations/preview'
 const acceptUrl = '**/user-api/api/v1/invitations/accept'
+const documentsUrl = '**/user-api/api/v1/documents'
 const registrationUrl = '**/user-api/api/v1/users/me/registration'
 const fakeToken = 'A'.repeat(43)
 const fakeCode = 'A'.repeat(22)
@@ -15,15 +17,23 @@ const pendingRegistration = {
   mailboxVerified: false,
 }
 
-test('招待リンクから自動登録し、通信障害時は同じ受付で再試行する', async ({ page, scenario, signIn }) => {
+test('移行に必要な文書だけを確認し、通信障害時は同じ受付で再試行する', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.noRole)
   const identity: TestIdentity = { ...scenario.users.noRole, role: 'User', scenarioId: scenario.scenarioId }
   const operations: (string | undefined)[] = []
+  const privacy = { kind: 'Privacy', version: 2, action: 'Acknowledge' }
+  await page.route(previewUrl, route => {
+    const request = route.request()
+    expect(request.method()).toBe('POST')
+    expect(request.postDataJSON()).toEqual({ token: fakeToken })
+    return route.fulfill({ json: { kind: 'Migration', requiredActions: [privacy] } })
+  })
+  await page.route(`${documentsUrl}/Privacy/versions/2`, route => route.fulfill({ json: { body: '第2版の本文' } }))
   await page.route(acceptUrl, route => {
     const request = route.request()
     expect(request.method()).toBe('POST')
     expect(request.headers().authorization?.endsWith(':None')).toBe(true)
-    expect(request.postDataJSON()).toEqual({ token: fakeToken })
+    expect(request.postDataJSON()).toEqual({ token: fakeToken, actions: [{ ...privacy, confirmed: true }] })
     expect(new URL(request.url()).search).toBe('')
     operations.push(request.headers()['idempotency-key'])
     return operations.length === 1
@@ -34,6 +44,15 @@ test('招待リンクから自動登録し、通信障害時は同じ受付で�
 
   await page.goto(`${invitationUrl}#token=${fakeToken}&returnTo=https%3A%2F%2Fexample.invalid`)
   await expect(page).toHaveURL(/\/invite\/accept$/)
+  await expect(page.getByLabel('ユーザー名')).toHaveCount(0)
+  await expect(page.getByRole('checkbox')).toHaveCount(1)
+  const accept = page.getByRole('button', { name: '招待を受ける' })
+  await expect(accept).toBeDisabled()
+  expect(operations).toHaveLength(0)
+  await page.getByText('プライバシーポリシー（第2版）', { exact: true }).click()
+  await expect(page.getByText('第2版の本文')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'プライバシーポリシーを確認した' }).check()
+  await accept.click()
   await expect(page.getByRole('alert')).toContainText('時間をおいて再試行')
   await page.evaluate(user => sessionStorage.setItem('movie-registry-e2e-refresh-user', JSON.stringify(user)), identity)
   await page.getByRole('button', { name: '登録を再試行' }).click()
@@ -43,6 +62,61 @@ test('招待リンクから自動登録し、通信障害時は同じ受付で�
   expect(operations[1]).toBe(operations[0])
   expect(await page.evaluate((key) => sessionStorage.getItem(key) === null &&
     !JSON.stringify(localStorage).includes('A'.repeat(43)), redirectKey)).toBe(true)
+})
+
+test('新規招待で文書の版が変わったら名前を保持して再確認する', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.noRole)
+  let termsVersion = 1
+  const operations: (string | undefined)[] = []
+  const privacy = { kind: 'Privacy', version: 1, action: 'Acknowledge' }
+  await page.route(previewUrl, route => route.fulfill({
+    json: { kind: 'New', requiredActions: [{ kind: 'Terms', version: termsVersion, action: 'Agree' }, privacy] },
+  }))
+  await page.route(`${documentsUrl}/**`, route => route.fulfill({ json: { body: '文書の本文' } }))
+  await page.route(acceptUrl, route => {
+    const request = route.request()
+    operations.push(request.headers()['idempotency-key'])
+    expect(request.postDataJSON()).toEqual({
+      token: fakeToken,
+      userName: '利用者',
+      actions: [
+        { kind: 'Terms', version: termsVersion, action: 'Agree', confirmed: true },
+        { ...privacy, confirmed: true },
+      ],
+    })
+    if (termsVersion === 1) {
+      termsVersion = 2
+      return route.fulfill({ status: 409, json: { code: 'document_actions_changed' } })
+    }
+    return route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } })
+  })
+  await page.route(registrationUrl, route =>
+    route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } }))
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  const name = page.getByLabel('ユーザー名')
+  const terms = page.getByRole('checkbox', { name: '利用規約に同意する' })
+  const policy = page.getByRole('checkbox', { name: 'プライバシーポリシーを確認した' })
+  const accept = page.getByRole('button', { name: '招待を受ける' })
+  await name.fill('　利用者　')
+  await terms.check()
+  await policy.check()
+  await accept.click()
+  await expect(page.getByRole('alert')).toContainText('必要な文書の版または操作が変わりました')
+  await page.getByRole('button', { name: '招待内容を再確認' }).click()
+  await expect(page.getByText('利用規約（第2版）')).toBeVisible()
+  await expect(name).toHaveValue('　利用者　')
+  await expect(terms).not.toBeChecked()
+  await expect(policy).not.toBeChecked()
+  await expect(accept).toBeDisabled()
+  expect(operations).toHaveLength(1)
+  await terms.check()
+  await policy.check()
+  await accept.click()
+  await expect(page).toHaveURL(/\/registration-pending$/)
+  expect(operations[0]).toBeTruthy()
+  expect(operations[1]).toBeTruthy()
+  expect(operations[1]).not.toBe(operations[0])
 })
 
 test('従来の承認待ち申請では手動で送られたメール確認コードが利用できる', async ({ page, scenario, signIn }) => {
@@ -72,7 +146,7 @@ test('従来の承認待ち申請では手動で送られたメール確認コ�
 
 test('別 UID が申請済みの招待は期限切れや取消と同じ案内を表示する', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.other)
-  await page.route(acceptUrl, route => route.fulfill({ status: 410, json: { code: 'invitation_unavailable' } }))
+  await page.route(previewUrl, route => route.fulfill({ status: 410, json: { code: 'invitation_unavailable' } }))
 
   await page.goto(`${invitationUrl}#token=${fakeToken}`)
   await expect(page.getByRole('alert')).toContainText('有効期限切れ、取り消し、または別のアカウント')
@@ -156,8 +230,11 @@ test.describe('モバイルのリダイレクト復帰', () => {
     page.on('request', request => {
       if (request.url().includes(fakeToken) || request.headers().referer?.includes(fakeToken)) outboundTokenInUrl = true
     })
+    await page.route(previewUrl, route => route.fulfill({ json: { kind: 'Migration', requiredActions: [] } }))
+    let accepts = 0
     await page.route(acceptUrl, route => {
-      expect(route.request().postDataJSON()).toEqual({ token: fakeToken })
+      accepts += 1
+      expect(route.request().postDataJSON()).toEqual({ token: fakeToken, actions: [] })
       return route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } })
     })
     await page.route(registrationUrl, route =>
@@ -167,7 +244,13 @@ test.describe('モバイルのリダイレクト復帰', () => {
     await expect(page).toHaveURL(/\/login$/)
     expect(await page.evaluate(key => sessionStorage.getItem(key), redirectKey)).toBeNull()
     await page.getByRole('button', { name: 'Sign in with Google' }).click()
+    const accept = page.getByRole('button', { name: '招待を受ける' })
+    await expect(accept).toBeEnabled()
+    expect(accepts).toBe(0)
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await accept.click()
     await expect(page).toHaveURL(/\/registration-pending$/)
+    expect(accepts).toBe(1)
     expect(await page.evaluate(key => sessionStorage.getItem(key) === null &&
       sessionStorage.getItem('e2e-invitation-return-observed') === 'true', redirectKey)).toBe(true)
     await expect(page.getByText('登録が完了しました。', { exact: false })).toBeVisible()

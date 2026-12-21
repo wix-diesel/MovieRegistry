@@ -8,6 +8,21 @@ export interface Registration {
   mailboxVerified: boolean
 }
 
+export type RequiredDocumentAction =
+  | { kind: 'Terms'; version: number; action: 'Agree' }
+  | { kind: 'Privacy'; version: number; action: 'Acknowledge' }
+
+interface InvitationPreview {
+  kind: 'New' | 'Migration'
+  requiredActions: RequiredDocumentAction[]
+}
+
+interface InvitationAcceptance {
+  token: string
+  userName?: string
+  actions: (RequiredDocumentAction & { confirmed: true })[]
+}
+
 const requestSignal = (page: AbortSignal) => AbortSignal.any([page, AbortSignal.timeout(10_000)])
 
 export const getRegistration = (signal: AbortSignal) =>
@@ -18,8 +33,14 @@ const writeOptions = (key: string, signal: AbortSignal) => ({
   signal: requestSignal(signal),
 })
 
-export const acceptInvitation = (token: string, key: string, signal: AbortSignal) =>
-  userManagerClient.post<Registration>('invitations/accept', { token }, writeOptions(key, signal))
+export const previewInvitation = (token: string, signal: AbortSignal) =>
+  userManagerClient.post<InvitationPreview>('invitations/preview', { token }, { signal: requestSignal(signal) })
+
+export const getInvitationDocument = ({ kind, version }: RequiredDocumentAction, signal: AbortSignal) =>
+  userManagerClient.get<{ body: string }>(`documents/${kind}/versions/${version}`, requestSignal(signal))
+
+export const acceptInvitation = (input: InvitationAcceptance, key: string, signal: AbortSignal) =>
+  userManagerClient.post<Registration>('invitations/accept', input, writeOptions(key, signal))
 
 export const verifyInvitationMailbox = (invitationId: string, code: string, key: string, signal: AbortSignal) =>
   userManagerClient.post<Registration>(`invitations/${encodeURIComponent(invitationId)}/verify`,
@@ -35,6 +56,8 @@ const problemMessages: Record<string, string> = {
   invitation_email_in_use: '招待先のメールアドレスは登録済みです。招待した管理者に確認してください。',
   invitation_target_unavailable: 'この招待は利用できません。招待した管理者に確認してください。',
   invalid_invitation_input: '招待リンクを確認してください。',
+  invalid_document_actions: '必要な文書を再確認し、同意・確認をすべて行ってください。',
+  document_actions_changed: '必要な文書の版または操作が変わりました。招待内容を再確認してください。',
   invalid_mailbox_code: 'メールで受け取った確認コードを入力してください。',
   mailbox_code_incorrect: 'メール確認コードが一致しません。入力内容を確認してください。',
   mailbox_challenge_expired: 'メール確認コードの期限が切れました。管理者に新しいコードを依頼してください。',
