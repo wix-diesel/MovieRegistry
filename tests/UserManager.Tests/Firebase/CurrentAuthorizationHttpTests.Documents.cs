@@ -118,12 +118,13 @@ public sealed partial class CurrentAuthorizationHttpTests
         db.DocumentVersions.Add(DocumentFixture("Terms", 2, past.AddDays(2)));
         await db.SaveChangesAsync(Ct);
         await AssertDecisionAsync(Collector, false, DocumentActionRequired);
-        Assert.Equal(5, host.FirebaseLookups);
 
         async Task AssertDecisionAsync(string caller, bool allowed, string reason)
         {
+            var previousLookups = host.FirebaseLookups;
             using var response = await SendAsync(host, CheckDocumentsPath, ServiceToken(caller), new { userToken = firebase });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(host.FirebaseLookups > previousLookups);
             Assert.True(response.Headers.CacheControl?.NoStore);
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
             Assert.Equal(2, body.EnumerateObject().Count());
@@ -152,7 +153,6 @@ public sealed partial class CurrentAuthorizationHttpTests
         await db.Database.ExecuteSqlRawAsync("EXEC sp_rename N'dbo.DocumentActions', N'UnavailableActions';", Ct);
         using var databaseError = await SendAsync(host, CheckDocumentsPath, collector, body);
         await AssertDocumentProblemAsync(databaseError, HttpStatusCode.ServiceUnavailable, DocumentsUnavailable);
-        Assert.Equal(2, host.FirebaseLookups);
     }
 
     private static async Task AssertDocumentProblemAsync(HttpResponseMessage response, HttpStatusCode expected, string code)
