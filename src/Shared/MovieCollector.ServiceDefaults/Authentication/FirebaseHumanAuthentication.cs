@@ -114,6 +114,7 @@ public static class FirebaseHumanAuthenticationExtensions
                     }
                 };
             });
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAuthorizationHandler, FirebaseHumanDocumentHandler>());
         services.AddAuthorization(options =>
         {
             options.AddPolicy(FirebaseHumanDefaults.SignedInPolicy, policy => RequireFirebaseHuman(policy));

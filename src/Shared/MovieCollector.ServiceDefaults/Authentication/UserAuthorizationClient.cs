@@ -31,7 +31,7 @@ public enum AuthorizationCheckStatus
 public sealed record AuthorizationCheckResult(AuthorizationCheckStatus Status, AuthorizationCheckDecision? Decision = null);
 
 /// <summary>UserManager 向け CCF でのみ送信する最新権限照会クライアント。</summary>
-public sealed class UserAuthorizationClient
+public sealed class UserAuthorizationClient : IFirebaseHumanDocumentChecker
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -64,6 +64,46 @@ public sealed class UserAuthorizationClient
             throw new ArgumentException("保存済みタスクの認可情報が無効です。");
 
         return SendAsync("check-task", new TaskAuthorizationCheckRequest(taskId, actorId, version, ImportExecute), ct);
+    }
+
+    /// <summary>元の Firebase ID トークンだけを転送し、本人の文書対応状況を確認する。</summary>
+    public async Task<DocumentAuthorizationStatus> CheckDocumentsAsync(string userToken, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(userToken) || userToken.Length > MaximumBodyBytes)
+            return DocumentAuthorizationStatus.InvalidUserToken;
+
+        var body = JsonSerializer.SerializeToUtf8Bytes(new DocumentAuthorizationCheckRequest { UserToken = userToken }, Json);
+        if (body.Length > MaximumBodyBytes)
+            return DocumentAuthorizationStatus.InvalidUserToken;
+
+        try
+        {
+            using var response = await PostAsync(CheckDocumentsPath, body, ct);
+            if (response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentType?.MediaType == "application/json")
+            {
+                var decision = await response.Content.ReadFromJsonAsync<DocumentAuthorizationCheckDecision>(Json, ct);
+                return decision switch
+                {
+                    { Allowed: true, Reason: Allowed } => DocumentAuthorizationStatus.Allowed,
+                    { Allowed: false, Reason: DocumentActionRequired } => DocumentAuthorizationStatus.ActionRequired,
+                    _ => DocumentAuthorizationStatus.Unavailable
+                };
+            }
+
+            if (response.StatusCode == HttpStatusCode.Unauthorized && await HasProblemCodeAsync(response, InvalidUserToken, ct))
+                return DocumentAuthorizationStatus.InvalidUserToken;
+            if (response.StatusCode == HttpStatusCode.Forbidden && await HasProblemCodeAsync(response, Denied, ct))
+                return DocumentAuthorizationStatus.Forbidden;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or MsalException or
+                                   InvalidOperationException or FormatException or OperationCanceledException)
+        {
+            // トークンや応答本文を含む例外を伝播・記録しない。
+            ct.ThrowIfCancellationRequested();
+        }
+
+        return DocumentAuthorizationStatus.Unavailable;
     }
 
     /// <summary>認証済み本人の相互フレンドを再照会する。確認不能の場合は空リストと区別して null を返す。</summary>
@@ -114,9 +154,7 @@ public sealed class UserAuthorizationClient
 
         try
         {
-            using var content = new ByteArrayContent(body);
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using var response = await _http.PostAsync(path, content, ct);
+            using var response = await PostAsync(path, body, ct);
             if (response.StatusCode == HttpStatusCode.OK && response.Content.Headers.ContentType?.MediaType == "application/json")
             {
                 var decision = await response.Content.ReadFromJsonAsync<AuthorizationCheckDecision>(Json, ct);
@@ -130,16 +168,8 @@ public sealed class UserAuthorizationClient
                 }
             }
 
-            if (response.StatusCode == HttpStatusCode.Unauthorized &&
-                response.Content.Headers.ContentType?.MediaType == "application/problem+json")
-            {
-                using var problem = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct),
-                    new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
-                if (problem.RootElement.ValueKind == JsonValueKind.Object &&
-                    problem.RootElement.TryGetProperty("code", out var code) &&
-                    code.ValueKind == JsonValueKind.String && code.ValueEquals(InvalidUserToken))
-                    return new(AuthorizationCheckStatus.InvalidUserToken);
-            }
+            if (response.StatusCode == HttpStatusCode.Unauthorized && await HasProblemCodeAsync(response, InvalidUserToken, ct))
+                return new(AuthorizationCheckStatus.InvalidUserToken);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or MsalException or
                                    InvalidOperationException or FormatException or OperationCanceledException)
@@ -149,6 +179,25 @@ public sealed class UserAuthorizationClient
         }
 
         return new(AuthorizationCheckStatus.Unavailable);
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string path, byte[] body, CancellationToken ct)
+    {
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        return await _http.PostAsync(path, content, ct);
+    }
+
+    private static async Task<bool> HasProblemCodeAsync(HttpResponseMessage response, string expected, CancellationToken ct)
+    {
+        if (response.Content.Headers.ContentType?.MediaType != "application/problem+json")
+            return false;
+
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct),
+            new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 8 });
+        return problem.RootElement.ValueKind == JsonValueKind.Object &&
+            problem.RootElement.TryGetProperty("code", out var code) &&
+            code.ValueKind == JsonValueKind.String && code.ValueEquals(expected);
     }
 }
 
@@ -173,6 +222,7 @@ public static class UserAuthorizationClientRegistration
                 client.MaxResponseContentBufferSize = MaximumBodyBytes;
             });
         services.AddTransient(sp => new UserAuthorizationClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient(Target)));
+        services.AddTransient<IFirebaseHumanDocumentChecker>(sp => sp.GetRequiredService<UserAuthorizationClient>());
         return services;
     }
 }

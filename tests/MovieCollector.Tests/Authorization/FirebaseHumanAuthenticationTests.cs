@@ -23,7 +23,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace MovieCollector.Tests.Authorization;
 
 /// <summary>本番 JwtBearer と独立した署名鍵で Firebase 認証を検証する。</summary>
-public sealed class FirebaseHumanAuthenticationTests(FirebaseTestKeys keys) : IClassFixture<FirebaseTestKeys>
+public sealed partial class FirebaseHumanAuthenticationTests(FirebaseTestKeys keys) : IClassFixture<FirebaseTestKeys>
 {
     private const string Project = "firebase-auth-tests";
     private const string PublicKeysUrl = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
@@ -534,7 +534,8 @@ public sealed class FirebaseHumanAuthenticationTests(FirebaseTestKeys keys) : IC
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddFirebaseHumanAuthentication(configuration));
     }
 
-    private async Task<TestHost> CreateHostAsync(Dictionary<string, string?>? overrides = null)
+    private async Task<TestHost> CreateHostAsync(Dictionary<string, string?>? overrides = null,
+        Action<WebApplicationBuilder>? configure = null, Action<WebApplication>? map = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -548,10 +549,12 @@ public sealed class FirebaseHumanAuthenticationTests(FirebaseTestKeys keys) : IC
         builder.Services.AddAuthentication("Legacy").AddJwtBearer("Legacy");
         builder.Services.AddFirebaseHumanAuthentication(builder.Configuration);
         builder.Services.AddHttpClient("FirebaseSigningKeys").ConfigurePrimaryHttpMessageHandler(() => transport);
+        configure?.Invoke(builder);
         var app = builder.Build();
         app.UseAuthentication(); app.UseAuthorization();
         app.MapGet("/signed-in", (Func<HttpContext, Task<IResult>>)DescribeIdentityAsync).RequireAuthorization(FirebaseHumanDefaults.SignedInPolicy);
         app.MapGet("/reader", (Func<HttpContext, Task<IResult>>)DescribeIdentityAsync).RequireAuthorization(FirebaseHumanDefaults.ReaderPolicy);
+        map?.Invoke(app);
         await app.StartAsync(TestContext.Current.CancellationToken);
         return new(app, app.GetTestClient(), clock, transport, logs);
     }
