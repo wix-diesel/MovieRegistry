@@ -11,6 +11,7 @@ namespace UserManager.API.Application.Services;
 /// <summary>サービスから転送されたユーザーまたは保存済みタスクの現在の権限を照合する。</summary>
 public sealed class InternalAuthorizationService(
     CurrentUserResolver resolver,
+    DocumentStatusService documents,
     IOptionsMonitor<JwtBearerOptions> authentication,
     ILogger<InternalAuthorizationService> logger)
 {
@@ -40,6 +41,25 @@ public sealed class InternalAuthorizationService(
         var issuer = authentication.Get(FirebaseHumanDefaults.AuthenticationScheme).TokenValidationParameters.ValidIssuer!;
         var result = await resolver.ResolveTaskActorAsync(request.ActorId, request.Version, issuer, ct);
         return Finish(ImportExecute, result);
+    }
+
+    internal async Task<Result<DocumentAuthorizationCheckDecision>> CheckDocumentsAsync(
+        DocumentAuthorizationCheckRequest request, CancellationToken ct)
+    {
+        var actor = await ResolveForwardedAsync(request.UserToken, AppRoles.User, ct);
+        if (!actor.IsSuccessful)
+            return Result.FromException<DocumentAuthorizationCheckDecision>(actor.Error!);
+
+        var status = await documents.GetAsync(actor.Value.UserId, ct);
+        if (!status.IsSuccessful ||
+            status.Value.Terms.Status == DocumentActionStatus.Unavailable ||
+            status.Value.Privacy.Status == DocumentActionStatus.Unavailable)
+            return Result.FromException<DocumentAuthorizationCheckDecision>(
+                new CurrentUserAuthorizationException(CurrentUserAuthorizationFailure.Unavailable));
+
+        var allowed = status.Value.Terms.Status == DocumentActionStatus.NotRequired &&
+            status.Value.Privacy.Status == DocumentActionStatus.NotRequired;
+        return Result.FromValue(new DocumentAuthorizationCheckDecision(allowed, allowed ? Allowed : DocumentActionRequired));
     }
 
     private Result<AuthorizationCheckDecision> Finish(string action, Result<CurrentUserResolver.FirebaseActor> result)

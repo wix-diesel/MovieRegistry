@@ -49,7 +49,7 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
 
             return Result.FromValue(Evaluate(now, revisions, history));
         }
-        catch (DbException error)
+        catch (Exception error) when (error is DbException or TimeoutException or InvalidOperationException)
         {
             return Result.FromException<DocumentStatusSnapshot>(error);
         }

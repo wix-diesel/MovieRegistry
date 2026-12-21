@@ -41,6 +41,12 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
         request => request.Action == ImportExecute && request.TaskId != Guid.Empty &&
             request.ActorId != Guid.Empty && request.Version is > 0 and <= MaximumVersion, service.CheckTaskAsync);
 
+    /// <summary>転送された Firebase ID トークンの本人について、文書対応の要否を判定する。</summary>
+    [HttpPost(CheckDocumentsPath)]
+    [Authorize(Policy = EntraM2MDefaults.AccessCheckPolicy)]
+    public Task<IActionResult> CheckDocuments() => EvaluateAsync<DocumentAuthorizationCheckRequest, DocumentAuthorizationCheckDecision>(
+        request => !string.IsNullOrWhiteSpace(request.UserToken), service.CheckDocumentsAsync, DocumentsUnavailable);
+
     /// <summary>Catalog から転送された本人の有効な相互フレンドを照会する。</summary>
     [HttpPost("friends")]
     [Authorize(Policy = EntraM2MDefaults.AccessCheckPolicy)]
@@ -64,7 +70,7 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
     }
 
     private async Task<IActionResult> EvaluateAsync<T, TResponse>(Func<T, bool> valid,
-        Func<T, CancellationToken, Task<Result<TResponse>>> evaluate) where T : class
+        Func<T, CancellationToken, Task<Result<TResponse>>> evaluate, string unavailableCode = Unavailable) where T : class
     {
         if (Request.ContentLength > MaximumBodyBytes)
             return Failure(StatusCodes.Status413PayloadTooLarge, "body_too_large");
@@ -94,7 +100,7 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
                 return Failure(StatusCodes.Status401Unauthorized, InvalidUserToken);
             if (result.Error is CurrentUserAuthorizationException { Failure: CurrentUserAuthorizationFailure.Forbidden })
                 return Failure(StatusCodes.Status403Forbidden, Denied);
-            return UnavailableResult();
+            return UnavailableResult(unavailableCode);
         }
         catch (JsonException)
         {
@@ -106,14 +112,14 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
         }
         catch (OperationCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested)
         {
-            return UnavailableResult();
+            return UnavailableResult(unavailableCode);
         }
     }
 
-    private ObjectResult UnavailableResult()
+    private ObjectResult UnavailableResult(string code)
     {
         Response.Headers.RetryAfter = "60";
-        return Failure(StatusCodes.Status503ServiceUnavailable, Unavailable);
+        return Failure(StatusCodes.Status503ServiceUnavailable, code);
     }
 
     private ObjectResult Failure(int status, string code) =>

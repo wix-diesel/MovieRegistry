@@ -16,6 +16,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using UserManager.API.Application.Errors;
 using UserManager.API.Application.Interfaces;
+using UserManager.API.Application.Services;
 using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructure.Authorization;
 using UserManager.API.Infrastructures.Repository;
@@ -291,6 +292,8 @@ public sealed partial class CurrentAuthorizationHttpTests
             });
             builder.Services.AddScoped<IUserManagementUnitOfWork, UserManagementUnitOfWork>();
             builder.Services.AddScoped<UserManagementUnitOfWork>();
+            builder.Services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();
+            builder.Services.AddScoped<DocumentStatusService>();
             UserManager.API.Program.AddFriendServices(builder.Services);
             var app = builder.Build();
             app.UseAuthentication();

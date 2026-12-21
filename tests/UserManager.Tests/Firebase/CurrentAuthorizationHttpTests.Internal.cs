@@ -264,6 +264,8 @@ public sealed partial class CurrentAuthorizationHttpTests
         await using var host = await TestHost.StartAsync(internalAuthorization: false);
         using var response = await SendAsync(host, "check", ServiceToken(Collector), new { userToken = "test", action = CatalogWrite });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        using var documents = await SendAsync(host, CheckDocumentsPath, ServiceToken(Collector), new { userToken = "test" });
+        Assert.Equal(HttpStatusCode.NotFound, documents.StatusCode);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         ConfigureInternalAuthorization(builder, enabled: true);
         Assert.Contains(builder.Services, service => service.ServiceType == typeof(UserManager.API.Application.Services.InternalAuthorizationService));

@@ -169,6 +169,25 @@ UserManager で剥奪が確定した後の新しい認可判断は拒否され�
 |---|---|---|
 | Collector `/internal/v1/catalog/**` | M2MCatalogImport / EntraM2M | 許可したカタログ参照・マスタ作成・映画登録・画像のみ。個人データ/人間Admin不可 |
 | UserManager POST `/internal/v1/authorization/check` | M2MAccessCheck / EntraM2M | 許可サービスが元Firebase tokenを独立検証させる。UserIdだけでは許可しない |
+| UserManager POST `/internal/v1/authorization/check-documents` | M2MAccessCheck / EntraM2M | 許可した Collector と Register が元の Firebase ID トークンで本人の文書対応状況を照会する |
 | UserManager POST `/internal/v1/claims/reconcile` | M2MClaimsReconcile / EntraM2M | 専用保守caller、DB所望値の再同期のみ。任意ロール指定不可 |
 
 Collector の二十一操作は [内部カタログ契約](InternalCatalog.md) に列挙し、runtime の全経路と単独 M2M policy を照合する。必要な設定を明示した環境で登録する。
+
+### 文書対応状況の内部照会
+
+`InternalAuthorization:Enabled=true` の UserManager で利用できる。
+`EntraM2M:PermissionClientAllowlist:UserAuthorization.Check` には承認済みの Collector と Register の Client ID を指定する。
+Entra のサービス用トークンは `Authorization: Bearer`、元の Firebase ID トークンは JSON の `userToken` で渡す。
+本文のフィールドは `userToken` のみ。UserManager は転送トークンの署名と失効、本人の最新の紐付けと状態を確認し、文書判定をローカルの DB で行う。
+照会本文のログ記録を無効化し、応答には `Cache-Control: no-store` を指定する。
+
+| 結果 | HTTP | 応答 |
+|---|---|---|
+| 両文書とも対応不要 | 200 | `{"allowed":true,"reason":"allowed"}` |
+| いずれかの文書に対応が必要 | 200 | `{"allowed":false,"reason":"document_action_required"}` |
+| 転送トークンが無効または失効済み | 401 | `code: invalid_user_token` |
+| 本人の停止、紐付けや最新権限の不一致 | 403 | `code: denied` |
+| 現行版の欠落、依存先の障害、時間切れ | 503 | `code: documents_unavailable`、`Retry-After: 60` |
+
+M2M 資格情報の不備は既存ポリシーにより 401 または 403、JSON の不備は 400 になる。
