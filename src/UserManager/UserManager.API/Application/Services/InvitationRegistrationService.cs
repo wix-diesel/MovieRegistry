@@ -63,7 +63,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
             return Task.FromResult(Deny("invalid_invitation_input", FirebaseAdminUserErrorKind.Validation));
 
         var tokenHash = InvitationChallenge.Hash(input.Token!);
-        var requestHash = HashInput(new { tokenHash, userName });
+        var actions = input.Actions?.OrderByDescending(action => action?.Kind, StringComparer.Ordinal).ToArray();
+        var requestHash = HashInput(new { tokenHash, userName, actions });
         return WithApplicantAsync(principal, bearer, UserAuditActions.InvitationAccept,
             async (actor, verified) =>
             {
@@ -78,7 +79,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                 var verifiedEmail = GetVerifiedEmail(provider, verified);
                 var result = await WriteAsync(actor, UserAuditActions.InvitationAccept, operationId, requestHash,
                     receipt => AcceptCoreAsync(actor, provider, verifiedEmail, tokenHash,
-                        userName, input.Actions, receipt, ct), ct);
+                        userName, actions, receipt, ct), ct,
+                    receipt => MatchesLegacyAcceptanceAsync(actor, receipt, tokenHash, userName, actions, ct));
                 if (!result.IsSuccessful || result.Value.Status != UserStatuses.PendingActivation)
                     return result;
 
@@ -269,7 +271,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
     }
 
     private async Task<Result<InvitationRegistrationDto>> WriteAsync(Applicant actor, string action, string operationId,
-        byte[] requestHash, Func<UserAuditLog?, Task<Decision>> stage, CancellationToken ct)
+        byte[] requestHash, Func<UserAuditLog?, Task<Decision>> stage, CancellationToken ct,
+        Func<UserAuditLog, Task<bool>>? matchesLegacyReceipt = null)
     {
         for (var attempt = 0; attempt < 3; attempt++)
         {
@@ -279,7 +282,9 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                     log.IsOperationReceipt && log.ActorIdKind == UserAuditIdKinds.FirebaseUid &&
                     log.ActorFirebaseIssuer == actor.Issuer && log.ActorFirebaseUid == actor.Uid &&
                     log.Action == action && log.OperationId == operationId, ct);
-                var decision = receipt is not null && !CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, requestHash)
+                var decision = receipt is not null &&
+                    !CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, requestHash) &&
+                    (matchesLegacyReceipt is null || !await matchesLegacyReceipt(receipt))
                     ? new Decision(Deny("idempotency_key_reused", FirebaseAdminUserErrorKind.Conflict))
                     : await stage(receipt);
                 // 文書操作が拒否された場合は、ユーザー作成と既存ユーザーへの紐付けも取り消す。
@@ -297,6 +302,26 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                 return Result.FromException<InvitationRegistrationDto>(write.Error!);
         }
         return Deny("invitation_state_changed", FirebaseAdminUserErrorKind.Conflict);
+    }
+
+    private async Task<bool> MatchesLegacyAcceptanceAsync(Applicant actor, UserAuditLog receipt, byte[] tokenHash,
+        string? userName, DocumentActionSubmissionDto?[]? actions, CancellationToken ct)
+    {
+        if (!CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, HashInput(new { tokenHash, userName })))
+            return false;
+
+        // 旧形式の受付では、登録時の操作を本人の履歴から一意に特定できる場合に限り照合する。
+        var binding = await FindBindingAsync(actor, ct);
+        if (binding is null || await db.UserIdentities.AnyAsync(identity => identity.UserId == binding.UserId &&
+                identity.IdentityProvider == "Firebase" && identity.Id != binding.Id, ct))
+            return false;
+
+        var recorded = await db.DocumentActions.AsNoTracking()
+            .Where(action => action.UserId == binding.UserId && action.Source == "Registration")
+            .OrderByDescending(action => action.Kind)
+            .Select(action => new DocumentActionSubmissionDto(action.Kind, action.Version, action.Action, true))
+            .ToListAsync(ct);
+        return actions is null ? recorded.Count == 0 : actions.SequenceEqual(recorded);
     }
 
     private Task SaveRejectionAsync(Applicant actor, string action, Result<InvitationRegistrationDto> result, CancellationToken ct)
