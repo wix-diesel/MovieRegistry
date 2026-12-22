@@ -14,14 +14,14 @@ internal static class CollectorAuthorization
         builder.Services.AddUserAuthorizationClient(builder.Configuration, builder.Environment);
         builder.Services.AddScoped<IAuthorizationHandler, CollectorCurrentAuthorizationHandler>();
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, CollectorAuthorizationResultHandler>();
-        var enforceDocuments = builder.Configuration.GetValue<bool>("Documents:EnforcementEnabled");
+        var configuration = builder.Configuration;
         builder.Services.AddAuthorization(options =>
         {
             options.DefaultPolicy =
                 new AuthorizationPolicyBuilder(FirebaseHumanDefaults.AuthenticationScheme)
                     .RequireAssertion(_ => false).Build();
 
-            if (!enforceDocuments)
+            if (!configuration.GetValue<bool>("Documents:EnforcementEnabled"))
                 return;
 
             foreach (var name in new[] { FirebaseHumanDefaults.ReaderPolicy, FirebaseHumanDefaults.PersonalWritePolicy })
