@@ -70,6 +70,7 @@ public sealed class AuthorizationCheckRequest
 public sealed record TaskAuthorizationCheckRequest(Guid TaskId, Guid ActorId, long Version, string Action);
 
 /// <summary>再利用不可の照会結果。</summary>
+/// <remarks>対話中の照会では、文書対応が必要な場合に <c>document_action_required</c> を返す。</remarks>
 /// <param name="Allowed">今回の照会で許可されたか。</param>
 /// <param name="Reason">固定の理由コード。</param>
 /// <param name="CurrentVersion">許可時に照合したバージョン。</param>

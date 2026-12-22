@@ -28,7 +28,11 @@ public enum AuthorizationCheckStatus
 /// <summary>呼出し側へ返す分類と、判定が確定した場合の詳細。</summary>
 /// <param name="Status">認可判定または検証不能の分類。</param>
 /// <param name="Decision">監査用の判定。確定しなかった場合は null。</param>
-public sealed record AuthorizationCheckResult(AuthorizationCheckStatus Status, AuthorizationCheckDecision? Decision = null);
+public sealed record AuthorizationCheckResult(AuthorizationCheckStatus Status, AuthorizationCheckDecision? Decision = null)
+{
+    /// <summary>文書判定が不能だった場合の問題コード。</summary>
+    public string? ProblemCode { get; init; }
+}
 
 /// <summary>UserManager 向け CCF でのみ送信する最新権限照会クライアント。</summary>
 public sealed class UserAuthorizationClient : IFirebaseHumanDocumentChecker
@@ -165,11 +169,17 @@ public sealed class UserAuthorizationClient : IFirebaseHumanDocumentChecker
                         return new(AuthorizationCheckStatus.Allowed, decision);
                     if (decision is { Allowed: false, Reason: Denied, CurrentVersion: null })
                         return new(AuthorizationCheckStatus.Forbidden, decision);
+                    if (request is AuthorizationCheckRequest &&
+                        decision is { Allowed: false, Reason: DocumentActionRequired, CurrentVersion: null })
+                        return new(AuthorizationCheckStatus.Forbidden, decision);
                 }
             }
 
             if (response.StatusCode == HttpStatusCode.Unauthorized && await HasProblemCodeAsync(response, InvalidUserToken, ct))
                 return new(AuthorizationCheckStatus.InvalidUserToken);
+            if (request is AuthorizationCheckRequest && response.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                await HasProblemCodeAsync(response, DocumentsUnavailable, ct))
+                return new(AuthorizationCheckStatus.Unavailable) { ProblemCode = DocumentsUnavailable };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or MsalException or
                                    InvalidOperationException or FormatException or OperationCanceledException)

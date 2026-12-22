@@ -100,7 +100,7 @@ public sealed partial class CurrentAuthorizationHttpTests
     [InlineData("revoked")]
     public async Task InternalCheckDistinguishesInvalidUserToken(string scenario)
     {
-        await using var host = await TestHost.StartAsync(internalAuthorization: true);
+        await using var host = await TestHost.StartAsync(internalAuthorization: true, documentEnforcement: true);
         using var caller = CreateCaller(host.CreateHandler, ServiceToken(Collector));
         var token = host.Firebase.Token(scenario, host.UserId, AppRoles.Admin, 2);
         if (scenario == "revoked")
@@ -117,7 +117,8 @@ public sealed partial class CurrentAuthorizationHttpTests
     [InlineData("keys")]
     public async Task InternalCheckDistinguishesDependencyFailure(string dependency)
     {
-        await using var host = await TestHost.StartAsync(databaseUnavailable: dependency == "database", internalAuthorization: true);
+        await using var host = await TestHost.StartAsync(databaseUnavailable: dependency == "database",
+            internalAuthorization: true, documentEnforcement: true);
         if (dependency == "firebase")
             host.Firebase.ErrorStatus = 503;
         host.Firebase.SigningKeysUnavailable = dependency == "keys";
@@ -132,6 +133,24 @@ public sealed partial class CurrentAuthorizationHttpTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(60), response.Headers.RetryAfter?.Delta);
         Assert.Contains(Unavailable, await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    /// <summary>文書状況より先に操作に必要なロールと本人の停止状態を確認する。</summary>
+    [Theory]
+    [InlineData(AppRoles.User, CatalogWrite, false)]
+    [InlineData(AppRoles.User, ImportSubmit, false)]
+    [InlineData(AppRoles.User, PersonalBulk, true)]
+    public async Task InternalCheckRejectsIneligibleUsersBeforeCheckingDocuments(string role, string action, bool suspended)
+    {
+        await using var host = await TestHost.StartAsync(role, internalAuthorization: true, documentEnforcement: true);
+        if (suspended)
+            await host.ChangeAsync((_, user, _, _) => user.Status = UserStatuses.Suspended);
+
+        using var caller = CreateCaller(host.CreateHandler, ServiceToken(Collector));
+        var result = await caller.GetRequiredService<UserAuthorizationClient>().CheckAsync(host.Token(role), action, Ct);
+        Assert.Equal(AuthorizationCheckStatus.Forbidden, result.Status);
+        Assert.Equal(Denied, result.Decision?.Reason);
+        Assert.Null(result.Decision?.CurrentVersion);
     }
 
     /// <summary>対話中の照会の actor 偽装、タスクの他 caller、古い版や別 actor を拒否する。</summary>

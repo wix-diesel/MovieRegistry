@@ -8,7 +8,9 @@ public enum CurrentUserAuthorizationFailure
     /// <summary>有効な権限または UID の紐付けがない。</summary>
     Forbidden,
     /// <summary>依存サービスの障害で確認できない。</summary>
-    Unavailable
+    Unavailable,
+    /// <summary>本人の現在の文書対応状況を確認できない。</summary>
+    DocumentsUnavailable
 }
 
 /// <summary>トークンや個人情報を含まない最新権限の拒否結果。</summary>

@@ -257,12 +257,14 @@ public sealed partial class CurrentAuthorizationHttpTests
 
         internal static async Task<TestHost> StartAsync(string role = AppRoles.Admin, string? connection = null,
             DbCommandInterceptor? interceptor = null, bool databaseUnavailable = false, bool? internalAuthorization = null,
-            bool friends = false)
+            bool friends = false, bool documentEnforcement = false)
         {
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Firebase:ProjectId"] = CredentialFile.Project });
+            if (documentEnforcement)
+                builder.Configuration["Documents:EnforcementEnabled"] = "true";
             if (friends)
             {
                 builder.Configuration["Friends:Enabled"] = "true";
