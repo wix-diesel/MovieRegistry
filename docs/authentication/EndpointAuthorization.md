@@ -171,7 +171,9 @@ Productionの検査はデバッガー未接続で実行する。このPRは公�
 `Authentication:Mode=Firebase` は Development / Testing の明示構成で使用する。
 `M2MClients:UserAuthorization` に [Collector 設定例](samples/collector-api.firebase.contract.json)の専用 CCF 接続を設定する。
 共有更新と放送の管理用閲覧は `catalog.write`、所有映画の bulk 書込みは `personal.bulk` を毎回照会する。
-通常閲覧・単件の個人操作・本人の bulk preview は署名済み JWT と操作ごとの所有者検証で処理する。
+通常閲覧と本人の bulk preview は `HumanReader`、単件の個人更新は `HumanPersonalWrite` で署名済み JWT を検証し、個人データは操作ごとに所有者を照合する。
+
+Collector で `Documents:EnforcementEnabled=true` にすると、この二つのポリシーは要求ごとに UserManager の `check-documents` でも本人の文書対応状況を確認する。トークン発行後に必須版が施行された場合も判定する。未対応は 403 `document_action_required`、判定不能は 503 `documents_unavailable` とし、いずれも `Cache-Control: no-store` を付ける。503 には `Retry-After: 60` を付ける。既定値は `false`。本番の有効化は初版導入の検証（#128）後に行う。
 
 最新ロール・版・Active 状態の不一致は 403、無効または失効済みの Firebase トークンは 401、接続断やタイムアウトで確認できない場合は 503（`Retry-After: 60`）を返す。
 UserManager で剥奪が確定した後の新しい認可判断は拒否される。剥奪前に認可が完了したリクエストは、Collector 側の書込みが完了する場合がある。

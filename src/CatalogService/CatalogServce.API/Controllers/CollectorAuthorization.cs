@@ -14,11 +14,21 @@ internal static class CollectorAuthorization
         builder.Services.AddUserAuthorizationClient(builder.Configuration, builder.Environment);
         builder.Services.AddScoped<IAuthorizationHandler, CollectorCurrentAuthorizationHandler>();
         builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, CollectorAuthorizationResultHandler>();
+        var enforceDocuments = builder.Configuration.GetValue<bool>("Documents:EnforcementEnabled");
         builder.Services.AddAuthorization(options =>
         {
             options.DefaultPolicy =
                 new AuthorizationPolicyBuilder(FirebaseHumanDefaults.AuthenticationScheme)
                     .RequireAssertion(_ => false).Build();
+
+            if (!enforceDocuments)
+                return;
+
+            foreach (var name in new[] { FirebaseHumanDefaults.ReaderPolicy, FirebaseHumanDefaults.PersonalWritePolicy })
+            {
+                options.AddPolicy(name, new AuthorizationPolicyBuilder(options.GetPolicy(name)!)
+                    .AddRequirements(new FirebaseHumanDocumentRequirement()).Build());
+            }
         });
         builder.Services.AddScoped<Application.Services.MovieSharingService>();
         builder.Services.AddScoped<UserContextHelper>();

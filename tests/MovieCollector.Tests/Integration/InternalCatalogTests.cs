@@ -378,19 +378,25 @@ public sealed partial class InternalCatalogTests(FirebaseTestKeys keys) : IClass
         }
     }
 
-    /// <summary>同じホストで有効な Firebase Admin と Entra CCF の経路を分離する。</summary>
+    /// <summary>文書照会が停止しても内部カタログの Entra CCF 認可と公開 API の認証境界を維持する。</summary>
     [Fact]
     public async Task FirebaseModeKeepsEntraM2MOnInternalRoutes()
     {
+        var documents = new Mock<IFirebaseHumanDocumentChecker>(MockBehavior.Strict);
+        documents.Setup(checker => checker.CheckDocumentsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DocumentAuthorizationStatus.Unavailable);
         using var host = CreateHost(services =>
-            services.AddHttpClient("FirebaseSigningKeys").ConfigurePrimaryHttpMessageHandler(() => new FirebaseKeysTransport(keys.First)));
+        {
+            services.AddHttpClient("FirebaseSigningKeys").ConfigurePrimaryHttpMessageHandler(() => new FirebaseKeysTransport(keys.First));
+            services.AddSingleton(documents.Object);
+        }, enforceDocuments: true);
         var token = Token(oid: LegacyIdentityFixture.Owner.DataOwnerId);
         using var internalCatalog = await Send(host.Client, "GET", Prefix + "genres/search", null, token);
         Assert.Equal(HttpStatusCode.OK, internalCatalog.StatusCode);
 
         var admin = Token(firebase: true);
         using var publicCatalog = await Send(host.Client, "GET", "/api/v1/countries", null, admin);
-        Assert.Equal(HttpStatusCode.OK, publicCatalog.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, publicCatalog.StatusCode);
         using var internalRead = await Send(host.Client, "GET", Prefix + "genres/search", null, admin);
         using var internalWrite = await Send(host.Client, "POST", Prefix + "movies", "{}", admin);
         Assert.Equal(HttpStatusCode.Unauthorized, internalRead.StatusCode);
@@ -412,22 +418,27 @@ public sealed partial class InternalCatalogTests(FirebaseTestKeys keys) : IClass
             using var response = await Send(host.Client, method, path, body, token);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
+        documents.Verify(checker => checker.CheckDocumentsAsync(admin, It.IsAny<CancellationToken>()), Times.Once);
+        documents.VerifyNoOtherCalls();
     }
 
-    private CatalogHost CreateHost(Action<IServiceCollection>? configure = null, string environment = "Testing", bool humanImport = false)
+    private CatalogHost CreateHost(Action<IServiceCollection>? configure = null, string environment = "Testing",
+        bool humanImport = false, bool enforceDocuments = false)
     {
-        var factory = new CatalogApiFactory(keys.First, configure, environment, humanImport);
+        var factory = new CatalogApiFactory(keys.First, configure, environment, humanImport, enforceDocuments);
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         using var scope = factory.Services.CreateScope();
         scope.ServiceProvider.GetRequiredService<MovieDbContext>().Database.EnsureCreated();
         return new(factory, client);
     }
 
-    private sealed class CatalogApiFactory(RSA key, Action<IServiceCollection>? configure, string environment, bool humanImport) : MovieCollectorApiFactory
+    private sealed class CatalogApiFactory(RSA key, Action<IServiceCollection>? configure, string environment,
+        bool humanImport, bool enforceDocuments) : MovieCollectorApiFactory
     {
         private readonly Dictionary<string, string?> _settings = new()
             {
                 ["InternalCatalog:Enabled"] = "true",
+                ["Documents:EnforcementEnabled"] = enforceDocuments ? "true" : "false",
                 ["EntraM2M:Instance"] = "https://login.microsoftonline.com/", ["EntraM2M:TenantId"] = Tenant,
                 ["EntraM2M:ResourceClientId"] = Resource, ["EntraM2M:Audience"] = Resource,
                 ["EntraM2M:TokenVersion"] = "2.0", ["EntraM2M:ValidIssuer"] = Issuer, ["EntraM2M:RequiredIdtyp"] = "app",

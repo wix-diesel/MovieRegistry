@@ -53,7 +53,7 @@ internal sealed class CollectorAuthorizationResultHandler : IAuthorizationMiddle
 {
     private readonly AuthorizationMiddlewareResultHandler _default = new();
 
-    /// <summary>最新権限照会の障害と無効なトークンを HTTP 応答に変換する。</summary>
+    /// <summary>最新権限と文書要件の認可結果を HTTP 応答に変換する。</summary>
     public async Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy,
         PolicyAuthorizationResult result)
     {
@@ -68,8 +68,12 @@ internal sealed class CollectorAuthorizationResultHandler : IAuthorizationMiddle
         }
 
         if (result.Forbidden && failure?.Status == AuthorizationCheckStatus.InvalidUserToken)
+        {
             await context.ChallengeAsync(FirebaseHumanDefaults.AuthenticationScheme);
-        else
+            return;
+        }
+
+        if (!await FirebaseHumanDocumentAuthorizationResultHandler.TryHandleAsync(context, result))
             await _default.HandleAsync(next, context, policy, result);
     }
 }
