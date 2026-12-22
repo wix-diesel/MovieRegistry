@@ -108,9 +108,11 @@ UserManager はその actor の現在の DB 状態・有効 UID・Firebase ア�
 UserManager のロール・停止・失効操作に伴う version 更新で既存タスクを拒否する。Firebase の refresh token だけを管理プレーンで失効した場合、保存済みタスクには元セッションの認証時刻がないため、その失効はタスクの取消にならない。
 
 両経路の要求本文は UTF-8 JSON で最大 16 KiB。サーバーの本文読込・照会に 6 秒、クライアントの CCF 取得・HTTP 応答に 8 秒の上限を設ける。
-`200` の応答は `allowed / reason / currentVersion / decisionId` で、許可時は `reason=allowed` と検証済み version、拒否時は `reason=denied` と null version を返す。
-クライアントは拒否を 403 相当、`401 invalid_user_token` を 401 相当、検証不能・サービス認証エラー・HTTP 障害を 503 相当として扱う。
-サーバーの 503 は `Retry-After: 60` を返す。許可結果のキャッシュや自動再試行は行わない。
+`200` の応答は `allowed / reason / currentVersion / decisionId` で、許可時は `reason=allowed` と検証済み version、権限拒否時は `reason=denied` と null version を返す。
+UserManager で `Documents:EnforcementEnabled=true` の場合、`check` は Firebase トークンと最新の権限の照合を通過した本人について、`check-documents` と同じ文書判定を行う。この設定の既定値は `false`。受付済みタスクの `check-task` は現在の実行権を照合する。
+文書対応が必要な場合は `200` で `allowed=false / reason=document_action_required / currentVersion=null` を返す。文書判定ができない場合は `503` で問題コード `documents_unavailable` を返し、最新権限を確認できない場合は `503` で `authorization_unavailable` を返す。
+クライアントは拒否を 403 相当、`401 invalid_user_token` を 401 相当、検証不能・サービス認証エラー・HTTP 障害を 503 相当として扱う。呼出し側は文書未対応を `Decision.Reason`、文書判定不能を `ProblemCode` で確認できる。
+照会応答には `Cache-Control: no-store`、503 には `Retry-After: 60` を付ける。許可結果のキャッシュや自動再試行は行わない。
 
 Register は `MovieRegisterApi:UseInternalCatalog=true` の場合に内部照会を登録する。
 `POST /internal/v1/import-authorization/check` は Collector 専用 CCF と `ImportTask.Verify` を要求する。

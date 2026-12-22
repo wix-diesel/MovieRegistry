@@ -12,13 +12,28 @@ namespace UserManager.API.Application.Services;
 public sealed class InternalAuthorizationService(
     CurrentUserResolver resolver,
     DocumentStatusService documents,
+    LocalDocumentAuthorization localDocuments,
     IOptionsMonitor<JwtBearerOptions> authentication,
     ILogger<InternalAuthorizationService> logger)
 {
     internal async Task<Result<AuthorizationCheckDecision>> CheckAsync(AuthorizationCheckRequest request, CancellationToken ct)
     {
         var minimumRole = request.Action == PersonalBulk ? AppRoles.User : AppRoles.Writer;
-        return Finish(request.Action, await ResolveForwardedAsync(request.UserToken, minimumRole, ct));
+        var actor = await ResolveForwardedAsync(request.UserToken, minimumRole, ct);
+        if (!actor.IsSuccessful)
+            return Finish(request.Action, actor);
+
+        DocumentAuthorizationStatus status;
+        try
+        {
+            status = await localDocuments.CheckUserAsync(actor.Value.UserId, ct);
+            ct.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            status = DocumentAuthorizationStatus.Unavailable;
+        }
+        return Finish(request.Action, actor, status);
     }
 
     internal async Task<Result<CurrentUserResolver.FirebaseActor>> ResolveForwardedAsync(
@@ -59,11 +74,17 @@ public sealed class InternalAuthorizationService(
         return Result.FromValue(new DocumentAuthorizationCheckDecision(allowed, allowed ? Allowed : DocumentActionRequired));
     }
 
-    private Result<AuthorizationCheckDecision> Finish(string action, Result<CurrentUserResolver.FirebaseActor> result)
+    private Result<AuthorizationCheckDecision> Finish(string action, Result<CurrentUserResolver.FirebaseActor> result,
+        DocumentAuthorizationStatus documentStatus = DocumentAuthorizationStatus.Allowed)
     {
         var decisionId = Guid.NewGuid();
         var failure = (result.Error as CurrentUserAuthorizationException)?.Failure;
-        var reason = result.IsSuccessful ? Allowed : failure switch
+        var reason = result.IsSuccessful ? documentStatus switch
+        {
+            DocumentAuthorizationStatus.Allowed => Allowed,
+            DocumentAuthorizationStatus.ActionRequired => DocumentActionRequired,
+            _ => DocumentsUnavailable
+        } : failure switch
         {
             CurrentUserAuthorizationFailure.Forbidden => Denied,
             CurrentUserAuthorizationFailure.Unauthenticated => InvalidUserToken,
@@ -72,11 +93,12 @@ public sealed class InternalAuthorizationService(
         logger.LogInformation("最新権限照会。Action={Action} Reason={Reason} DecisionId={DecisionId}",
             action, reason, decisionId);
 
-        return reason is Allowed or Denied
-            ? Result.FromValue(new AuthorizationCheckDecision(result.IsSuccessful, reason,
-                result.IsSuccessful ? result.Value.Version : null, decisionId))
-            : Result.FromException<AuthorizationCheckDecision>(new CurrentUserAuthorizationException(
-                failure ?? CurrentUserAuthorizationFailure.Unavailable));
+        if (reason is Allowed or Denied or DocumentActionRequired)
+            return Result.FromValue(new AuthorizationCheckDecision(reason == Allowed, reason,
+                reason == Allowed ? result.Value.Version : null, decisionId));
+        return Result.FromException<AuthorizationCheckDecision>(new CurrentUserAuthorizationException(
+            reason == DocumentsUnavailable ? CurrentUserAuthorizationFailure.DocumentsUnavailable :
+            failure ?? CurrentUserAuthorizationFailure.Unavailable));
     }
 
     private static Result<CurrentUserResolver.FirebaseActor> Failure(CurrentUserAuthorizationFailure failure) =>

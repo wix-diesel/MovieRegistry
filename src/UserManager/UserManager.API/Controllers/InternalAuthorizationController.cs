@@ -93,6 +93,9 @@ public sealed class InternalAuthorizationController(InternalAuthorizationService
                 return Failure(StatusCodes.Status400BadRequest, "invalid_input");
 
             var result = await evaluate(request, budget.Token);
+            HttpContext.RequestAborted.ThrowIfCancellationRequested();
+            if (result.Error is CurrentUserAuthorizationException { Failure: CurrentUserAuthorizationFailure.DocumentsUnavailable })
+                return UnavailableResult(DocumentsUnavailable);
             budget.Token.ThrowIfCancellationRequested();
             if (result.IsSuccessful)
                 return Ok(result.Value);

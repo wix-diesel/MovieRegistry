@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MovieCollector.Shared.Authorization;
 using UserManager.API.Domain.Entities;
 using static MovieCollector.Shared.Authorization.AuthorizationCheckContract;
 using TestDatabase = UserManager.Tests.FirebaseIdentitySqlServerTests.TestDatabase;
@@ -153,6 +155,73 @@ public sealed partial class CurrentAuthorizationHttpTests
         await db.Database.ExecuteSqlRawAsync("EXEC sp_rename N'dbo.DocumentActions', N'UnavailableActions';", Ct);
         using var databaseError = await SendAsync(host, CheckDocumentsPath, collector, body);
         await AssertDocumentProblemAsync(databaseError, HttpStatusCode.ServiceUnavailable, DocumentsUnavailable);
+    }
+
+    /// <summary>対話中の全操作で文書対応の要否と障害を区別し、受付済みタスクの実行権を維持する。</summary>
+    [SqlServerFact]
+    public async Task InternalCheckSqlServerAppliesDocumentsOnlyToInteractiveActions()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await using var host = await TestHost.StartAsync(AppRoles.Writer, connection: db.Database.GetConnectionString(),
+            internalAuthorization: true, documentEnforcement: true);
+        var past = DateTime.UtcNow.Date.AddDays(-7);
+        db.DocumentVersions.AddRange(DocumentFixture("Terms", 1, past), DocumentFixture("Privacy", 1, past));
+        db.InitialDocumentExemptions.AddRange(
+            new InitialDocumentExemption { UserId = host.UserId, Kind = "Terms" },
+            new InitialDocumentExemption { UserId = host.UserId, Kind = "Privacy" });
+        await db.SaveChangesAsync(Ct);
+
+        using var collector = CreateCaller(host.CreateHandler, ServiceToken(Collector));
+        using var register = CreateCaller(host.CreateHandler, ServiceToken(Register));
+        var catalogClient = collector.GetRequiredService<UserAuthorizationClient>();
+        var importClient = register.GetRequiredService<UserAuthorizationClient>();
+        var firebase = host.Token(AppRoles.Writer);
+        var taskId = Guid.NewGuid();
+        (UserAuthorizationClient Client, string Action)[] actions =
+            [(catalogClient, CatalogWrite), (catalogClient, PersonalBulk), (importClient, ImportSubmit)];
+
+        foreach (var (client, action) in actions)
+        {
+            var result = await client.CheckAsync(firebase, action, Ct);
+            Assert.Equal(AuthorizationCheckStatus.Allowed, result.Status);
+            Assert.Equal(2, result.Decision!.CurrentVersion);
+        }
+        Assert.Equal(AuthorizationCheckStatus.Allowed, (await importClient.CheckTaskAsync(taskId, host.UserId, 2, Ct)).Status);
+
+        db.DocumentVersions.Add(DocumentFixture("Terms", 2, past.AddDays(1)));
+        await db.SaveChangesAsync(Ct);
+        foreach (var (client, action) in actions)
+        {
+            var result = await client.CheckAsync(firebase, action, Ct);
+            Assert.Equal(AuthorizationCheckStatus.Forbidden, result.Status);
+            var decision = Assert.IsType<AuthorizationCheckDecision>(result.Decision);
+            Assert.False(decision.Allowed);
+            Assert.Equal(DocumentActionRequired, decision.Reason);
+            Assert.Null(decision.CurrentVersion);
+            Assert.NotEqual(Guid.Empty, decision.DecisionId);
+        }
+        Assert.Equal(AuthorizationCheckStatus.Allowed, (await importClient.CheckTaskAsync(taskId, host.UserId, 2, Ct)).Status);
+
+        db.DocumentActions.Add(new DocumentAction
+        {
+            UserId = host.UserId, Kind = "Terms", Version = 2, Action = "Agree", ActedAt = past.AddDays(2), Source = "Update"
+        });
+        await db.SaveChangesAsync(Ct);
+        foreach (var (client, action) in actions)
+            Assert.Equal(AuthorizationCheckStatus.Allowed, (await client.CheckAsync(firebase, action, Ct)).Status);
+
+        await db.Database.ExecuteSqlRawAsync("EXEC sp_rename N'dbo.DocumentActions', N'UnavailableActions';", Ct);
+        foreach (var (client, action) in actions)
+        {
+            var result = await client.CheckAsync(firebase, action, Ct);
+            Assert.Equal(AuthorizationCheckStatus.Unavailable, result.Status);
+            Assert.Equal(DocumentsUnavailable, result.ProblemCode);
+            Assert.Null(result.Decision);
+        }
+        using var response = await SendAsync(host, "check", ServiceToken(Collector), new { userToken = firebase, action = CatalogWrite });
+        await AssertDocumentProblemAsync(response, HttpStatusCode.ServiceUnavailable, DocumentsUnavailable);
+        Assert.Equal(AuthorizationCheckStatus.Allowed, (await importClient.CheckTaskAsync(taskId, host.UserId, 2, Ct)).Status);
     }
 
     private static async Task AssertDocumentProblemAsync(HttpResponseMessage response, HttpStatusCode expected, string code)
