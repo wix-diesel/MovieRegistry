@@ -175,6 +175,8 @@ Productionの検査はデバッガー未接続で実行する。このPRは公�
 
 Collector で `Documents:EnforcementEnabled=true` にすると、この二つのポリシーは要求ごとに UserManager の `check-documents` でも本人の文書対応状況を確認する。トークン発行後に必須版が施行された場合も判定する。未対応は 403 `document_action_required`、判定不能は 503 `documents_unavailable` とし、いずれも `Cache-Control: no-store` を付ける。503 には `Retry-After: 60` を付ける。既定値は `false`。本番の有効化は初版導入の検証（#128）後に行う。
 
+共有更新・放送の管理用閲覧（`HumanWriterCurrent`）と個人 bulk 書込み（`HumanCurrent`）は、UserManager で文書の施行判定が有効な場合、既存の `check` の応答から文書判定を取得する。文書未対応と文書判定不能には同じ HTTP 応答を返す。受付済みのインポートは `check-task` で実行権を確認して継続する。
+
 最新ロール・版・Active 状態の不一致は 403、無効または失効済みの Firebase トークンは 401、接続断やタイムアウトで確認できない場合は 503（`Retry-After: 60`）を返す。
 UserManager で剥奪が確定した後の新しい認可判断は拒否される。剥奪前に認可が完了したリクエストは、Collector 側の書込みが完了する場合がある。
 緊急時は対象の更新・管理用閲覧を経路で停止し、停止中は重要操作への旧認可への切替を行わない。
