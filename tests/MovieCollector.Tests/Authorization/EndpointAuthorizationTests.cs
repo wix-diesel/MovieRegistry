@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -72,23 +73,39 @@ public sealed class EndpointAuthorizationTests
         Assert.NotEmpty(Differences(expected, endpoints.SelectMany(Describe)));
     }
 
-    /// <summary>公開サムネイルだけは未認証で本番のアクションへ到達できる。</summary>
+    /// <summary>文書要件の有効時も、公開サムネイルは匿名で取得できる。</summary>
     [Fact]
     public async Task PublicThumbnailAllowsAnonymousRequestsToReachAction()
     {
         var id = Guid.Parse("10000000-0000-0000-0000-000000000001");
         var service = new Mock<IUserService>(MockBehavior.Strict);
-        service.Setup(x => x.GetByIdAsync(id)).ReturnsAsync(new Result<UserDto?>((UserDto?)null));
-        using var factory = new AuthorizationApiFactory<UserManager.API.Program>("Production");
-        using var configured = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        service.Setup(x => x.GetByIdAsync(id)).ReturnsAsync(new Result<UserDto?>(new UserDto
         {
-            services.RemoveAll<IUserService>();
-            services.AddSingleton(service.Object);
+            UserId = id,
+            ThumbnailUrl = $"/api/v1/users/{id}/thumbnail",
         }));
+        var image = new byte[] { 0xff, 0xd8, 0xff, 0xd9 };
+        var storage = new Mock<IThumbnailStorageService>(MockBehavior.Strict);
+        storage.Setup(x => x.DownloadAsync($"thumbnails/{id}", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((Stream)new MemoryStream(image), "image/jpeg"));
+        using var factory = new AuthorizationApiFactory<UserManager.API.Program>("Production");
+        using var configured = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Documents:EnforcementEnabled"] = "true" }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IUserService>();
+                services.AddSingleton(service.Object);
+                services.RemoveAll<IThumbnailStorageService>();
+                services.AddSingleton(storage.Object);
+            });
+        });
         using var client = configured.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         using var response = await client.GetAsync($"/api/v1/users/{id}/thumbnail", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        service.Verify(x => x.GetByIdAsync(id), Times.Once);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(image, await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
     private static async Task VerifyAsync<TProgram>(string api, string environment) where TProgram : class

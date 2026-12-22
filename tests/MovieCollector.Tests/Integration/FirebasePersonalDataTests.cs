@@ -297,7 +297,7 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
     }
 
     private sealed class FirebaseCollectorFactory(RSA key, string environment = "Testing",
-        Action<IServiceCollection>? configure = null) : MovieCollectorApiFactory
+        Action<IServiceCollection>? configure = null, bool enforceDocuments = false) : MovieCollectorApiFactory
     {
         protected override string FirebaseProjectId => Project;
 
@@ -315,6 +315,9 @@ public sealed partial class FirebasePersonalDataTests(FirebaseTestKeys keys) : I
         {
             base.ConfigureWebHost(builder);
             builder.UseEnvironment(environment);
+            if (enforceDocuments)
+                builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["Documents:EnforcementEnabled"] = "true" }));
             builder.ConfigureServices(services =>
             {
                 services.AddHttpClient("FirebaseSigningKeys").ConfigurePrimaryHttpMessageHandler(() => new KeyTransport(key));
