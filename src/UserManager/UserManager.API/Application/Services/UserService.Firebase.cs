@@ -2,6 +2,8 @@ using System.Security.Claims;
 using DotNext;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using MovieCollector.Shared.Authorization;
+using UserManager.API.Application.Errors;
 using UserManager.API.Application.Mappers;
 
 namespace UserManager.API.Application.Services;
@@ -14,6 +16,7 @@ public partial class UserService
     public Task<Result<UserDto?>> GetFirebaseProfileAsync(ClaimsIdentity identity, bool recordLogin, CancellationToken ct) =>
         WithFirebaseProfileAsync(identity, async (profile, token) =>
         {
+            await RequireDocumentsAsync(profile.User.UserId, token);
             var now = DateTime.UtcNow;
             if (recordLogin && profile.User.Status == UserStatuses.Active &&
                 (profile.User.LastLoginAt is null || profile.User.LastLoginAt <= now - LoginRecordInterval))
@@ -29,12 +32,23 @@ public partial class UserService
                     // 別リクエストが先に更新した場合は、現在のプロフィールを読み直す。
                     _db.Entry(profile.User).State = EntityState.Detached;
                     var current = await FindFirebaseProfileAsync(identity, token);
-                    return current is null ? null : _mapper.ToFirebaseDto(current.User, current.Sync);
+                    if (current is null)
+                        return null;
+                    if (current.User.UserId != profile.User.UserId)
+                        await RequireDocumentsAsync(current.User.UserId, token);
+                    return _mapper.ToFirebaseDto(current.User, current.Sync);
                 }
             }
 
             return _mapper.ToFirebaseDto(profile.User, profile.Sync);
         }, ct);
+
+    private async Task RequireDocumentsAsync(Guid userId, CancellationToken ct)
+    {
+        var status = await _documents.CheckUserAsync(userId, ct);
+        if (status != DocumentAuthorizationStatus.Allowed)
+            throw new ProfileDocumentAuthorizationException(status);
+    }
 
     /// <inheritdoc />
     public Task<Result<UserDto?>> UpdateFirebaseProfileAsync(ClaimsIdentity identity, UserUpdateDto input,
@@ -97,7 +111,7 @@ public partial class UserService
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            if (ex is not (DbUpdateConcurrencyException or ProfileContactConflictException))
+            if (ex is not (DbUpdateConcurrencyException or ProfileContactConflictException or ProfileDocumentAuthorizationException))
                 _logger.LogWarning("Firebase プロフィールの処理に失敗しました。");
             return Result.FromException<UserDto?>(ex);
         }

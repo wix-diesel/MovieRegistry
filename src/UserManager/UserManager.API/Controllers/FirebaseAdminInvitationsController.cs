@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using UserManager.API.Application.Services;
+using UserManager.API.Infrastructure.Authorization;
 
 namespace UserManager.API.Controllers;
 
 /// <summary>最新の Firebase 管理者権限で招待を管理する。</summary>
 [Route("api/v1/admin/invitations")]
 [ApiController]
-[Authorize(Policy = FirebaseHumanDefaults.AdminCurrentPolicy)]
+[Authorize(Policy = FirebaseCurrentAuthorizationExtensions.InvitationAdminCurrentPolicy)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [HttpLogging(HttpLoggingFields.None)]
 public sealed class FirebaseAdminInvitationsController(FirebaseAdminInvitationService service) : ControllerBase

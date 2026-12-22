@@ -112,6 +112,22 @@
 
 表の照合対象は Collector 90、Register 6、UserManager 9、合計 105 経路。
 
+### UserManager の文書要件
+
+`Documents:EnforcementEnabled=true` のとき、UserManager は施行済みの利用規約とプライバシーポリシーへの対応状況をローカル DB で確認する。既定値は `false`。本番の有効化は初版導入の検証（#128）後に行う。
+
+| 経路・ポリシー | 文書要件 |
+|---|---|
+| UserManager の `HumanReader`、`HumanPersonalWrite`、`HumanCurrent`、`HumanWriterCurrent`、`HumanAdminCurrent` | 適用。プロフィール更新、画像更新、フレンド操作、管理者のユーザー管理を含む。最新権限を要求するポリシーではロール、利用状態、失効の確認も行う。 |
+| `GET /api/v1/users/me`、`POST /api/v1/users` | `FirebaseSignedIn` で本人を特定し、紐付けがある場合に適用。未登録者にはそれぞれ 404 `profile_not_found`、403 `invitation_required` を返す。 |
+| 招待のプレビュー、受諾、メール確認、登録状況 | `FirebaseSignedIn`。招待自体の検証と新規登録時の文書操作を適用する。 |
+| 管理者の招待一覧、発行、取消、再発行、承認、メール確認コード発行、招待権限設定 | `InvitationAdminCurrent`。最新の管理者権限を確認する。 |
+| 本人の招待権限取得と招待発行 | `InvitationCurrent`。最新の本人権限を確認する。 |
+| 文書本文、本人の文書対応状況、本人の同意・確認 | `FirebaseSignedIn`。文書未対応の間も取得と操作ができる。 |
+| 公開サムネイル、ヘルスチェック、内部 M2M API | 表に記載した既存の認可を適用する。 |
+
+施行済みの必須文書に未対応の場合は 403 `document_action_required`、現行版の欠落や DB 障害などで判定不能の場合は 503 `documents_unavailable` を返す。いずれも `Cache-Control: no-store` を設定し、503 には `Retry-After: 60` を付ける。初版免除は対象文書の初版をカバーする。新しい必須版は要求ごとに判定する。
+
 `GET /api/v1/users/me/documents` は、検証済み Firebase トークンの発行者と UID に対応する有効な紐付けで本人を特定する。対象の指定は受け付けず、文書への対応が必要な間も参照できる。紐付けがなければ 404、DB 障害または現行版の欠落時は 503 を返す。応答は `Cache-Control: no-store` とする。
 
 応答には DB の UTC 時刻 `serverTime`、両文書のうち最も早い次回施行日時 `nextEffectiveAt`、現行版への `requiredActions`、文書種別ごとの `documents` を含める。`lastAction` が null の場合は操作履歴がなく、`initialExemptionVersion` で初版免除を識別できる。対応が必要な文書の `changes` は、操作済みまたは免除済みの版より後の施行済み版を版番号順に返す。
@@ -132,7 +148,8 @@ Register の内部照会 `POST /internal/v1/import-authorization/check` は 内�
 | POST | `/api/v1/invitations/accept` | FirebaseSignedIn | no |
 | POST | `/api/v1/invitations/{id:guid}/verify` | FirebaseSignedIn | no |
 | GET | `/api/v1/users/me/registration` | FirebaseSignedIn | no |
-| POST | `/api/v1/admin/invitations/{id:guid}/mailbox-challenge` | HumanAdminCurrent | no |
+| POST | `/api/v1/admin/invitations/{id:guid}/mailbox-challenge` | InvitationAdminCurrent | no |
+| POST | `/api/v1/admin/invitations/{id:guid}/approve` | InvitationAdminCurrent | no |
 
 ## Controller以外の公開経路
 

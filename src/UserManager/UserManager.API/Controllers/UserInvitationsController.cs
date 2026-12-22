@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Mvc;
 using UserManager.API.Application.Services;
+using UserManager.API.Infrastructure.Authorization;
 
 namespace UserManager.API.Controllers;
 
@@ -14,7 +15,7 @@ public sealed class UserInvitationsController(FirebaseAdminInvitationService inv
 {
     /// <summary>最新の管理者権限で対象ユーザーの招待権限を更新する。</summary>
     [HttpPut("admin/users/{userId:guid}/invitation-permission")]
-    [Authorize(Policy = FirebaseHumanDefaults.AdminCurrentPolicy)]
+    [Authorize(Policy = FirebaseCurrentAuthorizationExtensions.InvitationAdminCurrentPolicy)]
     public async Task<ActionResult<AdminUserListItemDto>> SetPermissionAsync(
         Guid userId, [FromBody] UserInvitationPermissionDto input, [FromServices] FirebaseAdminUserService users, CancellationToken ct)
     {
@@ -32,7 +33,7 @@ public sealed class UserInvitationsController(FirebaseAdminInvitationService inv
 
     /// <summary>本人がアプリ招待を発行できるか確認する。</summary>
     [HttpGet("users/me/invitation-permission")]
-    [Authorize(Policy = FirebaseHumanDefaults.CurrentPolicy)]
+    [Authorize(Policy = FirebaseCurrentAuthorizationExtensions.InvitationCurrentPolicy)]
     public async Task<ActionResult<UserInvitationPermissionDto>> GetPermissionAsync(CancellationToken ct)
     {
         var result = await invitations.CanInviteAsync(User, ct);
@@ -41,7 +42,7 @@ public sealed class UserInvitationsController(FirebaseAdminInvitationService inv
 
     /// <summary>本人の権限を再確認し、初回だけ招待 URL を返す。</summary>
     [HttpPost("users/me/invitations")]
-    [Authorize(Policy = FirebaseHumanDefaults.CurrentPolicy)]
+    [Authorize(Policy = FirebaseCurrentAuthorizationExtensions.InvitationCurrentPolicy)]
     public async Task<ActionResult<AdminInvitationIssuedDto>> IssueAsync([FromBody] UserInvitationCreateDto input, CancellationToken ct)
     {
         if (Request.ReadOperationId() is not { } operationId)

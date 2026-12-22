@@ -324,6 +324,7 @@ public sealed partial class AdminUsersHttpTests
         internal bool UserInvitationsEnabled { get; init; }
         internal bool PasswordLoginEnabled { get; init; }
         internal bool InvitationApprovalEnabled { get; init; } = true;
+        internal bool DocumentEnforcementEnabled { get; init; }
         internal Func<string, CancellationToken, Task>? BeforeUserRead { get; init; }
         internal Func<string, Task>? BeforeClaimsWrite { get; init; }
         internal ConcurrentDictionary<string, IReadOnlyList<FirebaseLinkedProvider>> Providers { get; } = new();
@@ -370,6 +371,7 @@ public sealed partial class AdminUsersHttpTests
                 ["InvitationRegistration__Enabled"] = (connection is not null && InvitationRegistrationEnabled).ToString(),
                 ["UserInvitations__Enabled"] = UserInvitationsEnabled.ToString(),
                 ["InvitationApproval__Enabled"] = InvitationApprovalEnabled.ToString(),
+                ["Documents__EnforcementEnabled"] = DocumentEnforcementEnabled.ToString(),
                 ["FirebaseAdmin__CredentialSource"] = "ServiceAccountFile",
                 ["FirebaseAdmin__CredentialFile"] = System.IO.Path.GetFullPath("synthetic-unused-service-account.json"),
                 ["ConnectionStrings__DefaultConnection"] = connection

@@ -1,6 +1,6 @@
 # UserManager の管理者向け招待 API
 
-#585 は、採用設計 B5・B10 の招待発行、閲覧、取消、再発行を扱う。開発・テスト環境で `FirebaseAdmin:Enabled` を明示し、既存の Firebase 管理 SDK と最新 Admin 認可を設定する。本番切替は親 Issue の条件に従う。[採用設計](AdoptedDesign-20261115.md) 本番切替条件
+#585 は、採用設計 B5・B10 の招待発行、閲覧、取消、再発行を扱う。開発・テスト環境で `FirebaseAdmin:Enabled` を明示し、Firebase 管理 SDK と `InvitationAdminCurrent` による最新の管理者権限確認を設定する。本番切替は親 Issue の条件に従う。[採用設計](AdoptedDesign-20261115.md) 本番切替条件
 
 `AdminInvitations:PublicOrigin` には招待を受け付ける UI のオリジンを設定する。既定は開発 UI の `http://localhost:58366`。HTTPS とループバック HTTP を指定できる。`AdminInvitations:DefaultExpiresInHours` の既定値は 72 時間。再発行時の有効期限は再発行時点から既定の時間を適用する。
 
@@ -34,9 +34,9 @@ dotnet test tests/UserManager.Tests/UserManager.Tests.csproj --configuration Rel
 
 | メソッド・パス | 認可と動作 |
 |---|---|
-| `PUT /api/v1/admin/users/{userId}/invitation-permission` | HumanAdminCurrent。管理画面の対象行で確認した `If-Match`、`Idempotency-Key` と `{"canInvite":true}` または `{"canInvite":false}` を指定する。ロールは変わらない。 |
-| `GET /api/v1/users/me/invitation-permission` | HumanCurrent。利用中で、管理者から許可を受けた User・Writer の本人に限り `canInvite` が true になる。 |
-| `POST /api/v1/users/me/invitations` | HumanCurrent。発行時に権限を再確認する。`Idempotency-Key` と JSON の `email` だけを受け付け、発行者を記録する。新規登録用の User ロールに固定し、対象ユーザー ID・ロール・期限の指定は拒否する。 |
+| `PUT /api/v1/admin/users/{userId}/invitation-permission` | InvitationAdminCurrent。管理画面の対象行で確認した `If-Match`、`Idempotency-Key` と `{"canInvite":true}` または `{"canInvite":false}` を指定する。ロールは変わらない。 |
+| `GET /api/v1/users/me/invitation-permission` | InvitationCurrent。利用中で、管理者から許可を受けた User・Writer の本人に限り `canInvite` が true になる。 |
+| `POST /api/v1/users/me/invitations` | InvitationCurrent。発行時に権限を再確認する。`Idempotency-Key` と JSON の `email` だけを受け付け、発行者を記録する。新規登録用の User ロールに固定し、対象ユーザー ID・ロール・期限の指定は拒否する。 |
 
 許可を受けた本人は設定画面で招待 URL と QR コードを発行し、アプリ外で相手に渡す。メールの自動送信は行わない。URL は初回応答だけに含まれる。期限・受諾時の本人確認・使い切りの条件は[通常の招待登録](UserManagerInvitationRegistration.md)と共通。招待を受諾してもフレンド関係や所有情報の閲覧権限は付与されない。
 
