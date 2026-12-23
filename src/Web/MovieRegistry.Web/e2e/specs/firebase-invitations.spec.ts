@@ -8,8 +8,13 @@ const previewUrl = '**/user-api/api/v1/invitations/preview'
 const acceptUrl = '**/user-api/api/v1/invitations/accept'
 const documentsUrl = '**/user-api/api/v1/documents'
 const registrationUrl = '**/user-api/api/v1/users/me/registration'
+const documentStatusUrl = '**/user-api/api/v1/users/me/documents'
 const fakeToken = 'A'.repeat(43)
 const fakeCode = 'A'.repeat(22)
+const combinedConfirmation = '利用規約に同意し、プライバシーポリシーを確認しました'
+const emptyDocumentStatus = { serverTime: '2026-12-23T00:00:00Z', nextEffectiveAt: null, requiredActions: [], documents: [] }
+const terms = { kind: 'Terms', version: 1, action: 'Agree' } as const
+const privacy = { kind: 'Privacy', version: 1, action: 'Acknowledge' } as const
 const redirectKey = 'movie-registry-invitation-redirect'
 const pendingRegistration = {
   status: 'PendingApproval',
@@ -33,6 +38,7 @@ test('移行に必要な文書だけを確認し、通信障害時は同じ受�
   await page.setViewportSize({ width: 360, height: 700 })
   const identity: TestIdentity = { ...scenario.users.noRole, role: 'User', scenarioId: scenario.scenarioId }
   const operations: (string | undefined)[] = []
+  const requests: string[] = []
   const privacy = { kind: 'Privacy', version: 2, action: 'Acknowledge' }
   await page.route(previewUrl, route => {
     const request = route.request()
@@ -48,25 +54,30 @@ test('移行に必要な文書だけを確認し、通信障害時は同じ受�
     expect(request.headers().authorization?.endsWith(':None')).toBe(true)
     expect(request.postDataJSON()).toEqual({ token: fakeToken, actions: [{ ...privacy, confirmed: true }] })
     expect(new URL(request.url()).search).toBe('')
+    requests.push('accept')
     operations.push(request.headers()['idempotency-key'])
     return operations.length === 1
       ? route.fulfill({ status: 503, json: { code: 'authorization_unavailable' } })
       : route.fulfill({ json: { ...pendingRegistration, status: 'Active' } })
   })
-  await page.route(registrationUrl, route => route.fulfill({ json: { ...pendingRegistration, status: 'Active' } }))
+  await page.route(registrationUrl, route => {
+    requests.push('registration')
+    return route.fulfill({ json: { ...pendingRegistration, status: operations.length === 1 ? 'NotRegistered' : 'Active' } })
+  })
+  await page.route(documentStatusUrl, route => route.fulfill({ json: emptyDocumentStatus }))
 
   await page.goto(`${invitationUrl}#token=${fakeToken}&returnTo=https%3A%2F%2Fexample.invalid`)
   await expect(page).toHaveURL(/\/invite\/accept$/)
   await expect(page.getByLabel('ユーザー名')).toHaveCount(0)
   await expect(page.getByRole('checkbox')).toHaveCount(1)
   const accept = page.getByRole('button', { name: '招待を受ける' })
-  await expect(accept).toBeDisabled()
+  await expect(accept).toBeEnabled()
   expect(operations).toHaveLength(0)
   const title = 'プライバシーポリシー（第2版）'
   const openDocument = page.getByRole('button', { name: title })
   const dialog = page.getByRole('dialog', { name: title })
   const close = dialog.getByRole('button', { name: '閉じる' })
-  const confirmation = page.getByRole('checkbox', { name: 'プライバシーポリシーを確認した' })
+  const confirmation = page.getByRole('checkbox', { name: 'プライバシーポリシーを確認しました' })
   await openDocument.focus()
   await page.keyboard.press('Enter')
   await expect(dialog.getByRole('heading', { name: '第2版の本文' })).toBeVisible()
@@ -87,24 +98,54 @@ test('移行に必要な文書だけを確認し、通信障害時は同じ受�
   await expect(openDocument).toBeFocused()
   await expect(confirmation).not.toBeChecked()
   expect(operations).toHaveLength(0)
+  await accept.click()
+  await expect(page.getByRole('alert')).toContainText('チェックを入れてください')
+  await expect(confirmation).toBeFocused()
   await confirmation.check()
+  await openDocument.click()
+  await close.click()
+  await expect(confirmation).toBeChecked()
   await accept.click()
   await expect(page.getByRole('alert')).toContainText('時間をおいて再試行')
   await page.evaluate(user => sessionStorage.setItem('movie-registry-e2e-refresh-user', JSON.stringify(user)), identity)
   await page.getByRole('button', { name: '登録を再試行' }).click()
   await expect(page).toHaveURL(/\/top$/)
   expect(operations).toHaveLength(2)
+  expect(requests.slice(0, 3)).toEqual(['accept', 'registration', 'accept'])
   expect(operations[0]).toBeTruthy()
   expect(operations[1]).toBe(operations[0])
   expect(await page.evaluate((key) => sessionStorage.getItem(key) === null &&
     !JSON.stringify(localStorage).includes('A'.repeat(43)), redirectKey)).toBe(true)
 })
 
+test('規約だけが必要な移行招待では規約の同意だけを送信する', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.noRole)
+  let submitted: unknown
+  await page.route(previewUrl, route => route.fulfill({ json: { kind: 'Migration', requiredActions: [terms] } }))
+  await page.route(`${documentsUrl}/Terms/versions/1`, route =>
+    route.fulfill({ json: documentResponse('Terms', 1, '利用規約の本文') }))
+  await page.route(acceptUrl, route => {
+    submitted = route.request().postDataJSON()
+    return route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } })
+  })
+  await page.route(registrationUrl, route =>
+    route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } }))
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  await expect(page.getByRole('checkbox')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /プライバシーポリシー/ })).toHaveCount(0)
+  const confirmation = page.getByRole('checkbox', { name: '利用規約に同意します' })
+  await expect(confirmation).not.toBeChecked()
+  await confirmation.check()
+  await page.getByRole('button', { name: '招待を受ける' }).click()
+  await expect(page).toHaveURL(/\/registration-pending$/)
+  expect(submitted).toEqual({ token: fakeToken, actions: [{ ...terms, confirmed: true }] })
+})
+
 test('新規招待で文書の版が変わったら名前を保持して再確認する', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.noRole)
   let termsVersion = 1
   const operations: (string | undefined)[] = []
-  const privacy = { kind: 'Privacy', version: 1, action: 'Acknowledge' }
   await page.route(previewUrl, route => route.fulfill({
     json: { kind: 'New', requiredActions: [{ kind: 'Terms', version: termsVersion, action: 'Agree' }, privacy] },
   }))
@@ -134,28 +175,177 @@ test('新規招待で文書の版が変わったら名前を保持して再確�
 
   await page.goto(`${invitationUrl}#token=${fakeToken}`)
   const name = page.getByLabel('ユーザー名')
-  const terms = page.getByRole('checkbox', { name: '利用規約に同意する' })
-  const policy = page.getByRole('checkbox', { name: 'プライバシーポリシーを確認した' })
+  const confirmation = page.getByRole('checkbox', { name: combinedConfirmation })
   const accept = page.getByRole('button', { name: '招待を受ける' })
   await name.fill('　利用者　')
-  await terms.check()
-  await policy.check()
+  await confirmation.check()
   await accept.click()
   await expect(page.getByRole('alert')).toContainText('必要な文書の版または操作が変わりました')
   await page.getByRole('button', { name: '招待内容を再確認' }).click()
   await expect(page.getByText('利用規約（第2版）')).toBeVisible()
   await expect(name).toHaveValue('　利用者　')
-  await expect(terms).not.toBeChecked()
-  await expect(policy).not.toBeChecked()
-  await expect(accept).toBeDisabled()
+  await expect(confirmation).not.toBeChecked()
   expect(operations).toHaveLength(1)
-  await terms.check()
-  await policy.check()
+  await confirmation.check()
   await accept.click()
   await expect(page).toHaveURL(/\/registration-pending$/)
   expect(operations[0]).toBeTruthy()
   expect(operations[1]).toBeTruthy()
   expect(operations[1]).not.toBe(operations[0])
+})
+
+test('新規招待の名前を検証し、両文書の確認を一度だけ送信する', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.noRole)
+  let documentAvailable = false
+  let accepts = 0
+  let finishWrite: () => void = () => {}
+  const pendingWrite = new Promise<void>(resolve => { finishWrite = resolve })
+  const maximumName = '🎬'.repeat(50)
+  await page.route(previewUrl, route => route.fulfill({ json: { kind: 'New', requiredActions: [terms, privacy] } }))
+  await page.route(`${documentsUrl}/Terms/versions/1`, route => documentAvailable
+    ? route.fulfill({ json: documentResponse('Terms', 1, '利用規約の本文') })
+    : route.fulfill({ status: 503 }))
+  await page.route(`${documentsUrl}/Privacy/versions/1`, route =>
+    route.fulfill({ json: documentResponse('Privacy', 1, 'プライバシーポリシーの本文') }))
+  await page.route(acceptUrl, async route => {
+    accepts += 1
+    expect(route.request().postDataJSON()).toEqual({
+      token: fakeToken, userName: maximumName,
+      actions: [{ ...terms, confirmed: true }, { ...privacy, confirmed: true }],
+    })
+    await pendingWrite
+    await route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } })
+  })
+  await page.route(registrationUrl, route =>
+    route.fulfill({ json: { ...pendingRegistration, status: 'PendingActivation' } }))
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  const name = page.getByRole('textbox', { name: 'ユーザー名' })
+  const confirmation = page.getByRole('checkbox', { name: combinedConfirmation })
+  const accept = page.getByRole('button', { name: '招待を受ける' })
+  await expect(name).toBeFocused()
+  await expect(page.getByRole('alert')).toHaveText('文書を読み込めませんでした。')
+  await expect(confirmation).toBeDisabled()
+  await expect(accept).toBeDisabled()
+  documentAvailable = true
+  await page.getByRole('button', { name: '文書を再読み込み' }).click()
+  await expect(confirmation).toBeEnabled()
+  await expect(confirmation).not.toBeChecked()
+  await confirmation.check()
+
+  for (const invalid of ['', '　 ', '映\u0080画', maximumName + '映']) {
+    await name.fill(invalid)
+    await accept.click()
+    await expect(name).toBeFocused()
+    await expect(name).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.getByRole('alert')).toContainText('1〜100文字')
+    expect(accepts).toBe(0)
+  }
+
+  await name.fill(`\u3000${maximumName} `)
+  await accept.click()
+  try {
+    await expect(accept).toBeDisabled()
+    await expect.poll(() => accepts).toBe(1)
+    await accept.evaluate(button => button.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })))
+  } finally {
+    finishWrite()
+  }
+  await expect(page).toHaveURL(/\/registration-pending$/)
+  expect(accepts).toBe(1)
+})
+
+test('応答を失った新規登録は再送せず、権限と文書の確認が済んでからダッシュボードに進む', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.noRole)
+  const identity: TestIdentity = { ...scenario.users.noRole, role: 'User', scenarioId: scenario.scenarioId }
+  let reads = 0
+  let documentReads = 0
+  let accepts = 0
+  let registrationStatus = 'PendingActivation'
+  let documentStatus = 503
+  let requiredActions: (typeof terms)[] = [terms]
+  await page.route(previewUrl, route => route.fulfill({ json: { kind: 'New', requiredActions: [terms, privacy] } }))
+  await page.route(`${documentsUrl}/Terms/versions/1`, route =>
+    route.fulfill({ json: documentResponse('Terms', 1, '利用規約の本文') }))
+  await page.route(`${documentsUrl}/Privacy/versions/1`, route =>
+    route.fulfill({ json: documentResponse('Privacy', 1, 'プライバシーポリシーの本文') }))
+  await page.route(acceptUrl, route => {
+    accepts += 1
+    return route.abort()
+  })
+  await page.route(registrationUrl, route => {
+    reads += 1
+    return reads === 1 ? route.fulfill({ status: 503 }) :
+      route.fulfill({ json: { ...pendingRegistration, status: registrationStatus } })
+  })
+  await page.route(documentStatusUrl, route => {
+    documentReads += 1
+    expect(route.request().headers().authorization?.endsWith(':User')).toBe(true)
+    return route.fulfill({ status: documentStatus, json: { ...emptyDocumentStatus, requiredActions } })
+  })
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  await page.getByRole('textbox', { name: 'ユーザー名' }).fill('新規利用者')
+  await page.getByRole('checkbox', { name: combinedConfirmation }).check()
+  const accept = page.getByRole('button', { name: '招待を受ける' })
+  await accept.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(page.getByRole('button', { name: '登録結果を確認' })).toBeEnabled()
+  await expect(accept).toBeDisabled()
+  expect(reads).toBe(1)
+
+  await page.getByRole('button', { name: '登録結果を確認' }).click()
+  await expect(page.getByText('登録が完了しました。利用権限の反映を待っています。', { exact: false })).toBeVisible()
+  expect(documentReads).toBe(0)
+  registrationStatus = 'Active'
+  await page.evaluate(user => sessionStorage.setItem('movie-registry-e2e-refresh-user', JSON.stringify(user)), identity)
+  await page.getByRole('button', { name: '利用状況を確認' }).click()
+  await expect(page.getByRole('alert')).toContainText('時間をおいて再試行')
+  await expect(page).toHaveURL(/\/registration-pending$/)
+  expect(documentReads).toBe(1)
+
+  documentStatus = 200
+  await page.getByRole('button', { name: '利用状況を確認' }).click()
+  await expect(page.getByRole('heading', { name: '文書の再確認が必要です' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '利用規約（第1版）' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeEnabled()
+  await expect(page).toHaveURL(/\/registration-pending$/)
+
+  requiredActions = []
+  await page.getByRole('button', { name: '利用状況を確認' }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  expect(accepts).toBe(1)
+})
+
+test('招待リンクの初期表示や離脱、ログアウトでは受諾しない', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.noRole)
+  let accepts = 0
+  await page.route(previewUrl, route => route.fulfill({ json: { kind: 'Migration', requiredActions: [] } }))
+  await page.route(acceptUrl, route => {
+    accepts += 1
+    return route.abort()
+  })
+  await page.route(registrationUrl, route => route.fulfill({ json: pendingRegistration }))
+
+  await page.goto(invitationUrl)
+  await expect(page.getByText('管理者から届いた招待リンクを開いてください。')).toBeVisible()
+  await page.goto(`${invitationUrl}#token=invalid`)
+  await expect(page).toHaveURL(/\/invite\/accept$/)
+  await expect(page.getByText('招待リンクが無効です。', { exact: false })).toBeVisible()
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  await expect(page.getByText('既存アカウントを引き継ぎます。', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: '招待を受ける' })).toBeEnabled()
+  await page.getByRole('link', { name: '利用状況を確認' }).click()
+  await expect(page.getByRole('heading', { name: '過去の申請の本人確認' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('button', { name: '招待を受ける' })).toHaveCount(0)
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  await expect(page.getByRole('button', { name: '招待を受ける' })).toBeEnabled()
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  expect(accepts).toBe(0)
 })
 
 test('従来の承認待ち申請では手動で送られたメール確認コードが利用できる', async ({ page, scenario, signIn }) => {
@@ -181,6 +371,16 @@ test('従来の承認待ち申請では手動で送られたメール確認コ�
   await expect(page.getByText('メール確認が完了しました。管理者の承認をお待ちください。')).toBeVisible()
   expect(verifyOperations[0]).toBeTruthy()
   expect(verifyOperations[1]).not.toBe(verifyOperations[0])
+})
+
+test('サインインしたメールアドレスが招待先と異なる場合はアカウントの確認を案内する', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.other)
+  await page.route(previewUrl, route => route.fulfill({ status: 403, json: { code: 'invitation_email_not_verified' } }))
+
+  await page.goto(`${invitationUrl}#token=${fakeToken}`)
+  await expect(page.getByRole('alert')).toContainText('招待先と一致する確認済みメールアドレスが必要です')
+  await expect(page.getByRole('button', { name: '招待を受ける' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible()
 })
 
 test('別 UID が申請済みの招待は期限切れや取消と同じ案内を表示する', async ({ page, scenario, signIn }) => {

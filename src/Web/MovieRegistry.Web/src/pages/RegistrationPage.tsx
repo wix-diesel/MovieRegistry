@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { invitationPath } from '../auth/invitationToken'
 import {
   canRetryRegistrationWrite, getRegistration, registrationError, verifyInvitationMailbox,
 } from '../services/registrationService'
-import type { Registration } from '../services/registrationService'
+import type { InvitationKind, Registration } from '../services/registrationService'
 import { AuthLayout } from '../components/auth/AuthLayout'
 import { InvitationAcceptance } from '../components/auth/InvitationAcceptance'
 import { buildPageTitle } from '../config/appConfig'
+import { DocumentDialogButton } from '../components/documents/DocumentDialogButton'
+import type { RequiredDocumentAction } from '../models/document'
+import { getCurrentUserDocumentStatus } from '../services/documentService'
 
 const statusMessages: Record<Registration['status'], string> = {
   NotRegistered: '利用を始めるには、管理者から届いた招待リンクを開いてください。',
@@ -46,34 +49,62 @@ export function RegistrationPage({ invitation = false }: { invitation?: boolean 
   return (
     <AuthLayout title={title}>
       {accountName && <p className="auth-help">サインイン中のアカウント：{accountName}</p>}
-      {invitation ? <InvitationAcceptance key={firebaseUid} /> : <RegistrationStatus />}
+      {invitation ? <InvitationAcceptance key={firebaseUid} /> : <RegistrationStatus key={firebaseUid} />}
     </AuthLayout>
   )
 }
 
 function RegistrationStatus() {
-  const { getIdToken, logout, roles } = useAuth()
+  const { firebaseUid, getIdToken, logout, roles } = useAuth()
   const navigate = useNavigate()
+  const { state }: { state: unknown } = useLocation()
+  const invitationKind: InvitationKind | null = state && typeof state === 'object' &&
+    'firebaseUid' in state && state.firebaseUid === firebaseUid && 'invitationKind' in state &&
+    (state.invitationKind === 'New' || state.invitationKind === 'Migration') ? state.invitationKind : null
   const hasAccess = roles.length > 0
   const [registration, setRegistration] = useState<Registration | null>(null)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [mailboxCode, setMailboxCode] = useState('')
   const [verifyKey, setVerifyKey] = useState<string | null>(null)
+  const [requiredActions, setRequiredActions] = useState<RequiredDocumentAction[]>([])
   const pageRequest = useRef<AbortController | null>(null)
+  const refreshedToken = useRef(false)
 
   const checkRegistration = useCallback((signal: AbortSignal) =>
     getRegistration(signal).then(async next => {
       signal.throwIfAborted()
       setRegistration(next)
-      if (next.status === 'Active' && !hasAccess && !(await getIdToken?.(true)) && !signal.aborted) {
-        setError('利用権限を更新できませんでした。時間をおいて利用状況を確認してください。')
+      if (next.status !== 'Active') {
+        setRequiredActions([])
+        return
       }
+
+      if (!hasAccess || (invitationKind && !refreshedToken.current)) {
+        const token = await getIdToken(true)
+        signal.throwIfAborted()
+        if (!token) {
+          setError('利用権限を更新できませんでした。時間をおいて利用状況を確認してください。')
+          return
+        }
+        refreshedToken.current = true
+      }
+      if (!hasAccess) return
+
+      if (invitationKind) {
+        const documentSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+        const status = await getCurrentUserDocumentStatus(documentSignal)
+        documentSignal.throwIfAborted()
+        setRequiredActions(status.requiredActions)
+        if (status.requiredActions.length > 0) return
+      }
+
+      void navigate(invitationKind === 'New' ? '/dashboard' : '/top', { replace: true })
     }).catch(failure => {
       if (!signal.aborted) setError(registrationError(failure))
     }).finally(() => {
       if (!signal.aborted) setBusy(false)
-    }), [hasAccess, getIdToken])
+    }), [hasAccess, getIdToken, invitationKind, navigate])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -81,11 +112,6 @@ function RegistrationStatus() {
     void checkRegistration(controller.signal)
     return () => controller.abort()
   }, [checkRegistration])
-
-  const active = registration?.status === 'Active'
-  useEffect(() => {
-    if (active && hasAccess) void navigate('/top', { replace: true })
-  }, [active, hasAccess, navigate])
 
   const refresh = () => {
     const signal = pageRequest.current?.signal
@@ -131,6 +157,12 @@ function RegistrationStatus() {
           <span className="settings-chip">{statusLabels[registration.status]}</span>
           <p>{statusMessages[registration.status]}</p>
         </div>
+      )}
+      {requiredActions.length > 0 && (
+        <section className="theater-panel registration-document">
+          <h2>文書の再確認が必要です</h2>
+          {requiredActions.map(action => <DocumentDialogButton key={action.kind} document={action} />)}
+        </section>
       )}
       {pending && (
         <section className="theater-panel registration-verification">
