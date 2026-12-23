@@ -138,7 +138,11 @@
 
 Register のインポート受付（/api/v1/Movies 配下の POST 7 操作）は内部カタログ有効時に HumanWriterCurrent で保護する。既存の同期受付は 409 を返す。
 
+Register のインポート受付、放送予定の確認、通常・管理者のタスク一覧・詳細・取消では、要求ごとに `import.submit` の最新権限照会で文書対応状況を確認する。文書未対応は 403 `document_action_required`、文書判定不能は 503 `documents_unavailable` を返す。いずれも `Cache-Control: no-store` を設定し、503 には `Retry-After: 60` を付ける。
+
 Register の内部照会 `POST /internal/v1/import-authorization/check` は 内部カタログを明示的に有効にした構成で登録する。Collector 専用の `M2MImportTaskVerify` を適用する。
+
+受付済みの人間のタスクは、実行開始前およびカタログ書込み前に `check-task` で依頼者の最新権限を確認する。文書対応状況はインポートを受け付ける時点で確認する。
 
 招待申請を明示的に有効化した環境では、次の認可を適用する。[招待申請の構成と検証](UserManagerInvitationRegistration.md)
 

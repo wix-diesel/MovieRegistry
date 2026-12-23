@@ -56,6 +56,17 @@ public sealed partial class InternalCatalogTests
         fixture.State = state;
         using var afterRestart = fixture.Register();
         using var after = Open(afterRestart);
+        if (state is DocumentActionRequired or DocumentsUnavailable)
+        {
+            using var detail = await Send(after, "GET", $"/api/v1/tasks/{taskId:D}", null,
+                Token(firebase: true, firebaseRole: "Writer"));
+            Assert.Equal(state == DocumentActionRequired ? HttpStatusCode.Forbidden : HttpStatusCode.ServiceUnavailable,
+                detail.StatusCode);
+            var problem = await detail.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Ct);
+            Assert.Equal(state, problem.GetProperty("code").GetString());
+            Assert.Equal(0, fixture.TaskChecks);
+        }
+
         var task = await RunWorkerAsync(afterRestart, taskId);
         var allowed = state is "allowed" or DocumentActionRequired or DocumentsUnavailable;
         Assert.Equal(allowed ? ImportTaskStatus.Completed : ImportTaskStatus.Error, task.Status);
@@ -150,9 +161,11 @@ public sealed partial class InternalCatalogTests
         Assert.True(await HasStoredImportPayloadAsync(register, taskId));
     }
 
-    /// <summary>直接の M2M 呼出しでも、文脈省略、偽の実行権、別 actor の追加、偽 caller を拒否する。</summary>
-    [Fact]
-    public async Task DirectCatalogWritesCannotBypassHumanTaskBinding()
+    /// <summary>直接の M2M 呼出しでタスクとの紐付けを検証し、CLI 専用 caller に人間の文書判定を適用しない。</summary>
+    [Theory]
+    [InlineData(DocumentActionRequired)]
+    [InlineData(DocumentsUnavailable)]
+    public async Task DirectCatalogWritesCannotBypassHumanTaskBinding(string documentState)
     {
         using var fixture = new HumanImportFixture(this);
         using var register = fixture.Register();
@@ -189,6 +202,7 @@ public sealed partial class InternalCatalogTests
         fixture.State = "usermanager-unavailable";
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await fixture.WriteAsync(RegisterCaller, valid));
         Assert.Equal((0, 0), await fixture.CatalogCountsAsync());
+        fixture.State = documentState;
         Assert.Equal(HttpStatusCode.Created, await fixture.WriteAsync(Caller, null));
         Assert.Equal((0, 1), await fixture.CatalogCountsAsync());
         Assert.Equal(2, fixture.TaskChecks);

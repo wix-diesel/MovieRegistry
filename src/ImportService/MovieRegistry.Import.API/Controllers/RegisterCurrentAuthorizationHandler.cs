@@ -30,14 +30,23 @@ internal sealed class RegisterCurrentAuthorizationHandler(UserAuthorizationClien
         if (result.Status == AuthorizationCheckStatus.Allowed && result.Decision?.CurrentVersion == version)
             context.Succeed(requirement);
         else
-            context.Fail(new RegisterAuthorizationFailure(this, result.Status));
+            context.Fail(new RegisterAuthorizationFailure(this, result));
     }
 }
 
-internal sealed class RegisterAuthorizationFailure(IAuthorizationHandler handler, AuthorizationCheckStatus status)
+internal sealed class RegisterAuthorizationFailure(IAuthorizationHandler handler, AuthorizationCheckResult result)
     : AuthorizationFailureReason(handler, "最新権限を確認できませんでした。")
 {
-    internal AuthorizationCheckStatus Status { get; } = status;
+    internal AuthorizationCheckStatus Status { get; } = result.Status;
+
+    internal DocumentAuthorizationStatus? DocumentStatus { get; } = result switch
+    {
+        { Status: AuthorizationCheckStatus.Forbidden, Decision.Reason: AuthorizationCheckContract.DocumentActionRequired }
+            => DocumentAuthorizationStatus.ActionRequired,
+        { Status: AuthorizationCheckStatus.Unavailable, ProblemCode: AuthorizationCheckContract.DocumentsUnavailable }
+            => DocumentAuthorizationStatus.Unavailable,
+        _ => null
+    };
 }
 
 internal sealed class RegisterAuthorizationResultHandler : IAuthorizationMiddlewareResultHandler
@@ -49,6 +58,10 @@ internal sealed class RegisterAuthorizationResultHandler : IAuthorizationMiddlew
         PolicyAuthorizationResult result)
     {
         var failure = result.AuthorizationFailure?.FailureReasons.OfType<RegisterAuthorizationFailure>().FirstOrDefault();
+        if (result.Forbidden && failure?.DocumentStatus is { } documentStatus &&
+            await FirebaseHumanDocumentAuthorizationResultHandler.TryHandleStatusAsync(context, documentStatus))
+            return;
+
         if (result.Forbidden && failure?.Status == AuthorizationCheckStatus.Unavailable)
         {
             context.Response.Headers.RetryAfter = "60";
