@@ -1,11 +1,18 @@
 import type { NavigateOptions } from 'react-router-dom'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { ADMIN_ROLES, WRITER_ROLES, hasAnyRole } from '../auth/roles'
 import { friendsEnabled } from '../config/friends'
 import { UserInvitationPanel } from '../components/usermanagement/UserInvitationPanel'
 import { SettingsCard } from '../components/settings/SettingsCard'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
+import { settingsDocumentPaths } from '../components/routing/returnPath'
+import { documentKindLabels } from '../models/document'
+
+const documentCards = [
+  { kind: 'Terms', icon: 'gavel' },
+  { kind: 'Privacy', icon: 'privacy_tip' },
+] as const
 
 interface NavigationCard {
   icon: string
@@ -122,6 +129,17 @@ export default function SettingsPage() {
         )
       })}
       <UserInvitationPanel />
+      <section id="settings-documents" className="theater-panel settings-stack" aria-labelledby="settings-documents-title">
+        <h2 id="settings-documents-title">規約とプライバシー</h2>
+        <div className="settings-grid">
+          {documentCards.map(({ kind, icon }) => (
+            <Link key={kind} className="settings-card" to={settingsDocumentPaths[kind]} state={{ from: '/settings' }}>
+              <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
+              <strong>{documentKindLabels[kind]}</strong>
+            </Link>
+          ))}
+        </div>
+      </section>
     </SettingsLayout>
   )
 }

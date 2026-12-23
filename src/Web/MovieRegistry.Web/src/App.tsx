@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Outlet, Route, Routes, ScrollRestoration } from 'react-router-dom'
 import { AnnouncementProvider } from './announcements/AnnouncementProvider'
 import { AnnouncementsPage, AnnouncementDetailPage } from './pages/AnnouncementsPage'
 import { useAuth } from './auth/AuthProvider'
@@ -14,7 +14,7 @@ import {
   RequireReader,
   RequireWriter,
 } from './components/routing/RouteGuards'
-import { documentVersionPath } from './components/routing/returnPath'
+import { documentVersionPath, settingsDocumentPaths } from './components/routing/returnPath'
 import { DashboardPage } from './pages/DashboardPage'
 import { DocumentVersionPage } from './pages/DocumentVersionPage'
 import { LoginPage } from './pages/LoginPage'
@@ -39,6 +39,7 @@ import { SeriesPage } from './pages/SeriesPage'
 import { friendsEnabled } from './config/friends'
 import FriendsPage from './pages/FriendsPage'
 import SettingsPage from './pages/SettingsPage'
+import { SettingsDocumentPage } from './pages/SettingsDocumentPage'
 import { TaggedMoviesPage } from './pages/TaggedMoviesPage'
 import { TaggedPersonsPage } from './pages/TaggedPersonsPage'
 import { TagManagementPage } from './pages/TagManagementPage'
@@ -304,16 +305,14 @@ function AppRoutes() {
             </RequireAuth>
           }
         />
-        <Route
-          path="/settings"
-          element={
-            <RequireAuth>
-              <RequireReader>
-                <SettingsPage />
-              </RequireReader>
-            </RequireAuth>
-          }
-        />
+        <Route element={<RequireAuth><RequireReader>
+          <ScrollRestoration />
+          <Outlet />
+        </RequireReader></RequireAuth>}>
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path={settingsDocumentPaths.Terms} element={<SettingsDocumentPage kind="Terms" />} />
+          <Route path={settingsDocumentPaths.Privacy} element={<SettingsDocumentPage kind="Privacy" />} />
+        </Route>
         {friendsEnabled && <Route path="/settings/friends" element={
           <RequireAuth><RequireReader>
             <FriendsPage />

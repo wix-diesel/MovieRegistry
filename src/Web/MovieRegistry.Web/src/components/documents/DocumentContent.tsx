@@ -1,19 +1,7 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { DocumentVersion } from '../../models/document'
-import { parseApiDateTime } from '../../utils/apiDateTime'
-
-const japanDateTime = new Intl.DateTimeFormat('ja-JP', {
-  timeZone: 'Asia/Tokyo',
-  dateStyle: 'long',
-  timeStyle: 'medium',
-})
-
-function DocumentTime({ value }: { value: string }) {
-  const date = parseApiDateTime(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return <time dateTime={date.toISOString()}>{japanDateTime.format(date)}（日本時間）</time>
-}
+import { DocumentTime } from './DocumentTime'
 
 export default function DocumentContent({ document }: { document: DocumentVersion }) {
   return (

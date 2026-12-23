@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -110,6 +110,16 @@ describe('SettingsPage 設定カードのキーボード操作', () => {
     renderPage()
     await userEvent.click(screen.getByRole('button', { name: /ライセンスとクレジット/ }))
     expect(mockNavigate).toHaveBeenCalledWith('/settings/oss-licenses')
+  })
+
+  it.each(['User', 'Writer', 'Admin'])('%sは設定の最後から両文書を個別に開ける', role => {
+    mockRoles = [role]
+    renderPage()
+
+    const documents = screen.getByRole('region', { name: '規約とプライバシー' })
+    expect(screen.getByRole('main').lastElementChild).toBe(documents)
+    expect(within(documents).getByRole('link', { name: '利用規約' })).toHaveAttribute('href', '/settings/terms')
+    expect(within(documents).getByRole('link', { name: 'プライバシーポリシー' })).toHaveAttribute('href', '/settings/privacy')
   })
 })
 
