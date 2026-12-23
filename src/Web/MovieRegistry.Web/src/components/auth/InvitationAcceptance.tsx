@@ -3,20 +3,22 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { claimInvitationToken, getInvitationToken } from '../../auth/invitationToken'
+import type { DocumentVersion } from '../../models/document'
 import { ApiError } from '../../services/httpClient'
 import {
   acceptInvitation, canRetryRegistrationWrite, getInvitationDocument, previewInvitation, registrationError,
 } from '../../services/registrationService'
 import type { RequiredDocumentAction } from '../../services/registrationService'
+import { DocumentDialogButton } from '../documents/DocumentDialogButton'
 
-const documentLabels = {
-  Terms: { title: '利用規約', confirmation: '利用規約に同意する' },
-  Privacy: { title: 'プライバシーポリシー', confirmation: 'プライバシーポリシーを確認した' },
+const confirmationLabels = {
+  Terms: '利用規約に同意する',
+  Privacy: 'プライバシーポリシーを確認した',
 }
 
 interface InvitationDetails {
   kind: 'New' | 'Migration'
-  documents: { required: RequiredDocumentAction; body: string }[]
+  documents: { required: RequiredDocumentAction; document: DocumentVersion }[]
 }
 
 function isValidUserName(value: string) {
@@ -43,8 +45,8 @@ export function InvitationAcceptance() {
     if (!token || !firebaseUid || claimInvitationToken(firebaseUid) !== token) return
     return previewInvitation(token, signal).then(async preview => {
       const documents = await Promise.all(preview.requiredActions.map(async required => {
-        const { body } = await getInvitationDocument(required, signal)
-        return { required, body }
+        const document = await getInvitationDocument(required, signal)
+        return { required, document }
       }))
       signal.throwIfAborted()
       setInvitation({ kind: preview.kind, documents })
@@ -124,12 +126,9 @@ export function InvitationAcceptance() {
               <span id="invitation-name-hint">前後の空白を除き、1〜100文字で入力してください。</span>
             </label>
           )}
-          {invitation.documents.map(({ required, body }) => (
+          {invitation.documents.map(({ required, document }) => (
             <div className="registration-document" key={required.kind}>
-              <details>
-                <summary>{documentLabels[required.kind].title}（第{required.version}版）</summary>
-                <div className="registration-document-body">{body}</div>
-              </details>
+              <DocumentDialogButton document={document} disabled={submitting} />
               <label className="registration-document-confirmation">
                 <input type="checkbox" required disabled={submitting} checked={confirmed[required.kind] ?? false}
                   onChange={event => {
@@ -137,7 +136,7 @@ export function InvitationAcceptance() {
                     setConfirmed(current => ({ ...current, [required.kind]: checked }))
                     operationKey.current = null
                   }} />
-                {documentLabels[required.kind].confirmation}
+                {confirmationLabels[required.kind]}
               </label>
             </div>
           ))}

@@ -135,16 +135,6 @@
   border-radius: 8px;
 }
 
-.registration-document summary {
-  cursor: pointer;
-}
-
-.registration-document-body {
-  margin-block-start: 8px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .registration-form .registration-document-confirmation {
   display: flex;
   align-items: center;
