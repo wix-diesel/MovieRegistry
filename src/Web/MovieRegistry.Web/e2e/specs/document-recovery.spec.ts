@@ -167,6 +167,43 @@ test('別タブでの完了通知を受けてサーバーを再確認し、無�
   await expect(dialog).toHaveCount(0)
 })
 
+test('人物の基本情報だけを編集中に文書判定が失敗しても入力が残る', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.writer)
+  await mockChecks(page, () => status([]))
+  let statusAvailable = true
+  await page.route(statusUrl, route => statusAvailable ? route.fulfill({ json: status([]) }) : unavailable(route))
+  const editorPath = `/persons/${scenario.personId}/edit`
+  await page.goto(editorPath)
+  const name = page.getByLabel('日本語名', { exact: true })
+  await name.fill('未保存の日本語名')
+
+  statusAvailable = false
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const dialog = page.getByRole('dialog', { name: '文書の対応状況を確認' })
+  await expect(dialog.getByRole('alert')).toContainText('文書の対応状況を確認できませんでした')
+  await expect(dialog.getByText(/^未保存の変更があります/)).toBeVisible()
+  const link = dialog.getByRole('link', { name: '利用規約' })
+  await expect(link).toHaveAttribute('target', '_blank')
+  const [documentTab] = await Promise.all([page.waitForEvent('popup'), link.click()])
+  await documentTab.waitForURL('**/settings/terms')
+  await documentTab.close()
+  await expect(page).toHaveURL(new RegExp(editorPath + '$'))
+  await expect(name).toHaveValue('未保存の日本語名')
+
+  const logoutPrompt = page.waitForEvent('dialog')
+  const clickLogout = dialog.getByRole('button', { name: 'ログアウト' }).click()
+  const prompt = await logoutPrompt
+  expect(prompt.message()).toContain('未保存の変更を破棄')
+  await prompt.dismiss()
+  await clickLogout
+
+  statusAvailable = true
+  await dialog.getByRole('button', { name: '再試行' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(name).toHaveValue('未保存の日本語名')
+  await expect(name).toBeFocused()
+})
+
 test('直リンクの状態照会と文書送信の503から復帰し、停止中は文書操作を提示しない', async ({ page, signIn }) => {
   await signIn()
   await mockChecks(page, () => status([terms]))

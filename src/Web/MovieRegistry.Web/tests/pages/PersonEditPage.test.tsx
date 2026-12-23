@@ -233,11 +233,17 @@ describe('PersonEditPage タグ付与', () => {
     renderPage()
 
     const input = await screen.findByLabelText('タグ')
+    expect(screen.queryByText('未保存の変更があります')).not.toBeInTheDocument()
     await user.type(input, 'ベテラン')
+    expect(screen.getByText('未保存の変更があります')).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'ベテラン' }))
 
     expect(screen.getByRole('button', { name: 'ベテラン を削除' })).toBeInTheDocument()
     expect(input).toHaveValue('')
+    expect(screen.getByText('未保存の変更があります')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'ベテラン を削除' }))
+    expect(screen.queryByText('未保存の変更があります')).not.toBeInTheDocument()
   })
 
   it('付与済みタグは候補に出ない', async () => {
