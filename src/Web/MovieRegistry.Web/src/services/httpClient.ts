@@ -1,4 +1,4 @@
-import { buildApiUrl, collectorApiBase, isTrustedApiUrl } from './apiUrls'
+import { buildApiUrl, collectorApiBase, isTrustedApiUrl, userManagerApiBase } from './apiUrls'
 
 type TokenProvider = (forceRefresh?: boolean) => Promise<string | null>
 
@@ -10,6 +10,33 @@ interface AuthSession {
 }
 
 let authSession: AuthSession | undefined
+
+export type DocumentApiBlock = 'required' | 'unavailable'
+
+interface DocumentAccess {
+  isPaused: () => boolean
+  onBlocked: (reason: DocumentApiBlock) => void
+}
+
+let documentAccess: DocumentAccess | undefined
+
+export const bindDocumentAccess = (access: DocumentAccess) => {
+  documentAccess = access
+  return () => {
+    if (documentAccess === access) documentAccess = undefined
+  }
+}
+
+const isDocumentRecoveryRequest = (url: URL, method?: string) => {
+  const base = new URL(userManagerApiBase, window.location.origin)
+  const prefix = base.pathname.replace(/\/+$/, '') + '/'
+  if (url.origin !== base.origin || !url.pathname.startsWith(prefix)) return false
+  const path = url.pathname.slice(prefix.length)
+  return (method === 'GET' && (path === 'users/me/documents' || path === 'users/me/registration' ||
+    /^documents\/(Terms|Privacy)\/versions\/\d+$/i.test(path))) ||
+    (method === 'POST' && (path === 'users/me/document-actions' ||
+      /^invitations\/(preview|accept|[\da-f-]+\/verify)$/i.test(path)))
+}
 
 export const bindApiSession = (getToken: TokenProvider, onUnauthorized?: () => void) => {
   const session = { getToken, onUnauthorized, controller: new AbortController() }
@@ -40,6 +67,12 @@ const requireRelogin = (session: AuthSession) => {
 
 const authRequired = () => new ApiError('セッションを確認できません。再ログインしてください。', 401)
 
+export const getDocumentApiBlock = (status: number, code?: string): DocumentApiBlock | null => {
+  if (status === 403 && code === 'document_action_required') return 'required'
+  if (status === 503 && code === 'documents_unavailable') return 'unavailable'
+  return null
+}
+
 const responseError = async (response: Response, firebase: boolean): Promise<ApiError> => {
   const message = await response.text()
   const { status } = response
@@ -57,6 +90,10 @@ const responseError = async (response: Response, firebase: boolean): Promise<Api
   }
   if (!firebase && message) return new ApiError(message, status, code)
   if (status === 401) return authRequired()
+  const blocked = getDocumentApiBlock(status, code)
+  if (blocked) return new ApiError(blocked === 'required'
+    ? '文書の確認が必要です。確認後に操作をやり直してください。'
+    : '文書の対応状況を確認できませんでした。再試行してください。', status, code)
   if (status === 403) {
     return new ApiError(code === 'claims_stale'
       ? '権限情報が更新されています。権限を確認してからもう一度操作してください。'
@@ -83,6 +120,13 @@ const requestWithStatus = async <T>(
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
   const session = requireAuth ? authSession : undefined
+  const access = session ? documentAccess : undefined
+  const recoveryRequest = access && isDocumentRecoveryRequest(url, init.method)
+  const ensureDocumentAccess = () => {
+    if (!recoveryRequest && access?.isPaused()) {
+      throw new ApiError('文書の対応状況を確認してから操作してください。', 503, 'documents_unavailable')
+    }
+  }
   const sessionSignal = session?.controller.signal
   const signal = sessionSignal && init.signal ? AbortSignal.any([sessionSignal, init.signal]) : sessionSignal ?? init.signal
   const firebase = Boolean(session?.onUnauthorized)
@@ -92,6 +136,7 @@ const requestWithStatus = async <T>(
     if (!isTrustedApiUrl(url)) throw new Error('認証情報を送信できない API URL です。')
     if (!session) throw authRequired()
     signal?.throwIfAborted()
+    ensureDocumentAccess()
     token = await session.getToken()
     signal?.throwIfAborted()
     if (!token) {
@@ -101,6 +146,7 @@ const requestWithStatus = async <T>(
   }
 
   const send = async () => {
+    ensureDocumentAccess()
     if (token) headers.set('Authorization', `Bearer ${token}`)
     try {
       return await fetch(url.href, {
@@ -130,12 +176,18 @@ const requestWithStatus = async <T>(
       error = response.ok ? null : await responseError(response, firebase)
       signal?.throwIfAborted()
       if (error?.status === 401) requireRelogin(session)
-    } else if (token && error.status === 401) {
+    } else if (token && error.status === 401 && !(recoveryRequest && error.code === 'authentication_required')) {
       error = new ApiError('認証情報を更新しました。処理状況を確認してから、必要に応じて再度操作してください。', 401)
     }
   }
 
-  if (error) throw error
+  if (error) {
+    const blocked = getDocumentApiBlock(error.status, error.code)
+    if (blocked && !recoveryRequest && access && access === documentAccess) access.onBlocked(blocked)
+    if (session?.onUnauthorized && recoveryRequest && error.status === 401 &&
+        error.code === 'authentication_required') requireRelogin(session)
+    throw error
+  }
   const result = response.status === 204 ? null : await response.json() as T
   signal?.throwIfAborted()
   return { status: response.status, data: result as T }

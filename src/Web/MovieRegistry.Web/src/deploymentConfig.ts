@@ -14,6 +14,7 @@ declare global {
   interface Window {
     movieRegistryDeployment?: Readonly<DeploymentConfig>
     movieRegistryAnnouncementsBaseUrl?: string
+    movieRegistryDocumentChecksEnabled?: boolean
   }
 }
 
@@ -26,3 +27,6 @@ export const passwordLoginEnabled = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ==
   : import.meta.env.DEV && import.meta.env.VITE_ENABLE_PASSWORD_LOGIN === 'true'
 
 export const microsoftLoginEnabled = deploymentConfig?.googleOnly !== true
+
+export const documentChecksEnabled = typeof window !== 'undefined' &&
+  (window.movieRegistryDocumentChecksEnabled === true || import.meta.env.VITE_DOCUMENT_CHECKS_ENABLED === 'true')

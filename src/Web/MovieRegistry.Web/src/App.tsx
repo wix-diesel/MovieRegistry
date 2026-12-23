@@ -2,6 +2,8 @@ import { Navigate, Outlet, Route, Routes, ScrollRestoration } from 'react-router
 import { AnnouncementProvider } from './announcements/AnnouncementProvider'
 import { AnnouncementsPage, AnnouncementDetailPage } from './pages/AnnouncementsPage'
 import { useAuth } from './auth/AuthProvider'
+import { DocumentAccessProvider } from './auth/DocumentAccessProvider'
+import { useDocumentAccess } from './auth/documentAccess'
 import { UserProfileProvider } from './contexts/UserProfileContext'
 import { AuthCallbackHandler } from './components/auth/AuthCallbackHandler'
 import { invitationPath } from './auth/invitationToken'
@@ -11,6 +13,7 @@ import {
   RedirectIfAuth,
   RequireAdmin,
   RequireAuth,
+  RequireDocumentAccess,
   RequireReader,
   RequireWriter,
 } from './components/routing/RouteGuards'
@@ -53,22 +56,11 @@ const RootRedirect = () => {
 }
 
 function AppRoutes() {
-  const { isLoading, isAuthenticated, authError, reauthenticationRequired, logout } = useAuth()
-
-  if (isLoading) return <p role="status">認証状態を復元しています...</p>
-
-  if (reauthenticationRequired) {
-    return (
-      <main className="route-forbidden">
-        <div role="alert"><h1>再ログインが必要です</h1></div>
-        <button type="button" onClick={() => void logout()}>ログアウト</button>
-        <AuthStatusBanner loading={false} error={authError} />
-      </main>
-    )
-  }
+  const { isAuthenticated, authError, roles } = useAuth()
+  const { canLoadProfile } = useDocumentAccess()
 
   return (
-    <UserProfileProvider>
+    <UserProfileProvider enabled={canLoadProfile && roles.length > 0}>
       {isAuthenticated && <AuthStatusBanner loading={false} error={authError} />}
       <AuthCallbackHandler />
       <Routes>
@@ -87,9 +79,9 @@ function AppRoutes() {
         <Route path="/announcements/:id" element={
           <RequireAuth><RequireReader><AnnouncementDetailPage /></RequireReader></RequireAuth>
         } />
-        <Route path={documentVersionPath} element={<RequireAuth><DocumentVersionPage /></RequireAuth>} />
-        <Route path={invitationPath} element={<RequireAuth><RegistrationPage key="invitation" invitation /></RequireAuth>} />
-        <Route path="/registration-pending" element={<RequireAuth><RegistrationPage key="pending" /></RequireAuth>} />
+        <Route path={documentVersionPath} element={<RequireAuth documentExempt><DocumentVersionPage /></RequireAuth>} />
+        <Route path={invitationPath} element={<RequireAuth documentExempt><RegistrationPage key="invitation" invitation /></RequireAuth>} />
+        <Route path="/registration-pending" element={<RequireAuth documentExempt><RegistrationPage key="pending" /></RequireAuth>} />
         <Route
           path="/user-settings"
           element={
@@ -305,11 +297,8 @@ function AppRoutes() {
             </RequireAuth>
           }
         />
-        <Route element={<RequireAuth><RequireReader>
-          <ScrollRestoration />
-          <Outlet />
-        </RequireReader></RequireAuth>}>
-          <Route path="/settings" element={<SettingsPage />} />
+        <Route element={<RequireAuth documentExempt><ScrollRestoration /><Outlet /></RequireAuth>}>
+          <Route path="/settings" element={<RequireDocumentAccess><RequireReader><SettingsPage /></RequireReader></RequireDocumentAccess>} />
           <Route path={settingsDocumentPaths.Terms} element={<SettingsDocumentPage kind="Terms" />} />
           <Route path={settingsDocumentPaths.Privacy} element={<SettingsDocumentPage kind="Privacy" />} />
         </Route>
@@ -373,12 +362,33 @@ function AppRoutes() {
             </RequireAuth>
           }
         />
+        <Route path="*" element={
+          <RequireAuth><RequireReader><Navigate to="/dashboard" replace /></RequireReader></RequireAuth>
+        } />
       </Routes>
     </UserProfileProvider>
   )
 }
 
 export default function App() {
-  return <AnnouncementProvider><AppRoutes /></AnnouncementProvider>
+  const { isLoading, authError, reauthenticationRequired, logout } = useAuth()
+
+  if (isLoading) return <p role="status">認証状態を復元しています...</p>
+
+  if (reauthenticationRequired) {
+    return (
+      <main className="route-forbidden">
+        <div role="alert"><h1>再ログインが必要です</h1></div>
+        <button type="button" onClick={() => void logout()}>ログアウト</button>
+        <AuthStatusBanner loading={false} error={authError} />
+      </main>
+    )
+  }
+
+  return (
+    <DocumentAccessProvider>
+      <AnnouncementProvider><AppRoutes /></AnnouncementProvider>
+    </DocumentAccessProvider>
+  )
 }
 

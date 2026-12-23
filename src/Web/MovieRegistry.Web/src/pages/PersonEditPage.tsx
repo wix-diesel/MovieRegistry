@@ -3,6 +3,7 @@ import { ProcessingImage } from '../components/common/ProcessingImage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { useDocumentDraft } from '../auth/documentAccess'
 import { Footer } from '../components/main/Footer'
 import { MainMenuBar } from '../components/main/MainMenuBar'
 import { MAX_TAG_SUGGESTIONS, TagField, type TagChip } from '../components/common/TagField'
@@ -105,6 +106,8 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
 
   const hasUnsavedChanges =
     pendingImages.length > 0 || pendingExternalUrls.length > 0 || deletedImageIds.size > 0
+
+  useDocumentDraft(hasUnsavedChanges)
 
   // ブラウザバック・リロード時の未保存ガード
   useEffect(() => {

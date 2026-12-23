@@ -17,6 +17,8 @@ pnpm が未インストールの場合は `npm install --global pnpm@10.22.0` �
 - `VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_API_KEY`、`VITE_FIREBASE_APP_ID`、`VITE_FIREBASE_AUTH_DOMAIN`
 
 配布ビルドの認証ドメインは UI の HTTPS ホスト名を指定します。[OAuth helper の設定](../../../docs/authentication/FirebaseOAuthHelper.md) を参照してください。
+
+ログイン中の文書判定は既定で無効です。開発環境では `VITE_DOCUMENT_CHECKS_ENABLED=true`、配布コンテナーでは `MOVIE_REGISTRY_DOCUMENT_CHECKS_ENABLED=true` で有効にできます。本番切替は、初版投入と免除の検証を含む [#128](https://github.com/wix-diesel/MovieRegistry/issues/128) の完了後に行います。
 ## 開発起動
 
 ```bash

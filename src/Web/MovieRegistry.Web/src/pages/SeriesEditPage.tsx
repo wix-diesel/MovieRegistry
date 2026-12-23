@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { useDocumentDraft } from '../auth/documentAccess'
 import { Footer } from '../components/main/Footer'
 import { MainMenuBar } from '../components/main/MainMenuBar'
 import { CatalogEditorHeader } from '../components/catalog-edit/CatalogEditorHeader'
@@ -100,6 +101,7 @@ export const SeriesEditPage = ({ mode = 'edit' }: SeriesEditPageProps) => {
   const hasUnsavedChanges =
     name !== savedName || description !== savedDescription || hasPendingImages ||
     IMAGE_FIELDS.some(({ type }) => imageUrlEdits[type] !== '') || (isCreateMode && movies.length > 0)
+  useDocumentDraft(hasUnsavedChanges)
 
   // ブラウザバック・リロード時の未保存ガード
   useEffect(() => {

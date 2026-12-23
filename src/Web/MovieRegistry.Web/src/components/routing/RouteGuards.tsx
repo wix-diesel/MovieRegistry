@@ -1,12 +1,15 @@
 import { Navigate, useLocation } from 'react-router-dom'
+import { useRef, useState } from 'react'
 import type { PropsWithChildren } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
+import { useDocumentAccess } from '../../auth/documentAccess'
 import { ADMIN_ROLES, READER_ROLES, WRITER_ROLES, hasAnyRole } from '../../auth/roles'
 import { useUserProfile } from '../../contexts/UserProfileContext'
 import { ForbiddenPanel, ProfileAccessNotice } from './ProfileAccessNotice'
 import { safeReturnPath } from './returnPath'
+import { DocumentRecoveryDialog } from '../documents/DocumentRecoveryDialog'
 
-export const RequireAuth = ({ children }: PropsWithChildren) => {
+export const RequireAuth = ({ children, documentExempt = false }: PropsWithChildren<{ documentExempt?: boolean }>) => {
   const { isAuthenticated, isLoading } = useAuth()
   const location = useLocation()
 
@@ -18,7 +21,7 @@ export const RequireAuth = ({ children }: PropsWithChildren) => {
     return <Navigate to="/login" replace state={{ from: safeReturnPath(location.pathname) }} />
   }
 
-  return <>{children}</>
+  return documentExempt ? <>{children}</> : <RequireDocumentAccess>{children}</RequireDocumentAccess>
 }
 
 export const RedirectIfAuth = ({ children }: PropsWithChildren) => {
@@ -29,6 +32,34 @@ export const RedirectIfAuth = ({ children }: PropsWithChildren) => {
   }
 
   return isAuthenticated ? null : <>{children}</>
+}
+
+export const RequireDocumentAccess = ({ children }: PropsWithChildren) => {
+  const { roles } = useAuth()
+  const { pathname, search } = useLocation()
+  const { canEnterRoute, state } = useDocumentAccess()
+  const route = pathname + search
+  const [admitted, setAdmitted] = useState<string | null>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
+
+  if (canEnterRoute && admitted !== route) setAdmitted(route)
+
+  if (roles.length === 0) return <>{children}</>
+  if (state.kind === 'ready' && state.status.requiredActions.length === 0 &&
+      !canEnterRoute && admitted !== route) {
+    return <p role="status">文書の対応状況を確認しています…</p>
+  }
+
+  return (
+    <>
+      {(canEnterRoute || admitted === route) && (
+        <div onFocusCapture={event => {
+          if (event.target instanceof HTMLElement) returnFocus.current = event.target
+        }}>{children}</div>
+      )}
+      {!canEnterRoute && <DocumentRecoveryDialog returnFocus={returnFocus} />}
+    </>
+  )
 }
 
 /** 指定したロールのいずれかを保持する場合のみ children を表示するガード */
