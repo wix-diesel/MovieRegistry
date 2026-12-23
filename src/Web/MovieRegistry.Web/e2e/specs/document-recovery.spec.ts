@@ -41,6 +41,44 @@ async function mockChecks(page: Page, read: () => UserDocumentStatus) {
 
 const unavailable = (route: Route) => route.fulfill({ status: 503, json: { code: 'documents_unavailable' } })
 
+test('重要なお知らせの既読と配信停止にかかわらず施行済みの利用規約を提示する', async ({ page, signIn }) => {
+  await signIn()
+  let enacted = false
+  let announcementUnavailable = false
+  const configuredBase = process.env.VITE_ANNOUNCEMENTS_BASE_URL || '/announcement-content'
+  const base = new URL(configuredBase.replace(/\/+$/, '') + '/', 'http://127.0.0.1:5175')
+  const revisionLink = 'http://127.0.0.1:5175/documents/terms/2'
+  await mockChecks(page, () => status(enacted ? [terms] : []))
+  await page.route(base.href + 'index.json', route => route.fulfill(announcementUnavailable
+    ? { status: 503 }
+    : { json: [{
+      id: 'terms-v2', title: '利用規約第2版のご案内', publishedAt: '2025-12-23T12:00:00Z', category: 'general',
+      important: true, file: 'articles/terms-v2.md',
+    }] }))
+  await page.route(new URL('articles/terms-v2.md', base).href, route => route.fulfill({
+    body: `[利用規約第2版の全文](${revisionLink})\n\n施行後に同意をお願いします。`,
+    contentType: 'text/markdown',
+  }))
+
+  await page.goto('/announcements')
+  const news = page.getByRole('region', { name: '最新のお知らせ' })
+  await expect(news.getByText('重要', { exact: true })).toBeVisible()
+  await expect(news.getByText('未読', { exact: true })).toBeVisible()
+  await news.getByRole('link', { name: /利用規約第2版のご案内/ }).click()
+  await expect(page.getByRole('link', { name: '利用規約第2版の全文' })).toHaveAttribute('href', revisionLink)
+  await page.getByRole('link', { name: 'お知らせ一覧へ' }).click()
+  await expect(news.getByText('未読', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '文書の再確認が必要です' })).toHaveCount(0)
+
+  announcementUnavailable = true
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('お知らせを読み込めませんでした。')
+  enacted = true
+  await page.goto('/movies')
+  const dialog = page.getByRole('dialog', { name: '文書の再確認が必要です' })
+  await expect(dialog.getByRole('checkbox', { name: '利用規約に同意します' })).toBeVisible()
+})
+
 test('直リンクを文書確認まで保留し、設定の文書から戻って不足分だけを送信する', async ({ page, signIn }) => {
   await signIn()
   let actions: RequiredDocumentAction[] = [terms, privacy]
@@ -165,6 +203,67 @@ test('別タブでの完了通知を受けてサーバーを再確認し、無�
   await expect(other).toHaveURL(/\/dashboard$/)
   expect(reads).toBeGreaterThan(before)
   await expect(dialog).toHaveCount(0)
+})
+
+test('施行をまたいだ下書きを別端末での確認後に復元し、利用者が保存するまで再送しない', async ({
+  browser, page, scenario, signIn,
+}) => {
+  await signIn(scenario.users.writer)
+  const otherContext = await browser.newContext({ baseURL: 'http://127.0.0.1:5175' })
+  try {
+    await otherContext.route('https://**/*', route => route.abort())
+    await signIn(scenario.users.writer, otherContext)
+    const other = await otherContext.newPage()
+    const effectiveAt = '2026-12-23T12:01:00Z'
+    let enforced = false
+    let completed = false
+    let writes = 0
+    const statusAt = (): UserDocumentStatus => ({
+      ...status(enforced && !completed ? [terms] : []),
+      serverTime: enforced ? effectiveAt : baseTime,
+      nextEffectiveAt: enforced ? null : effectiveAt,
+    })
+    await mockChecks(page, statusAt)
+    await mockChecks(other, statusAt)
+    await page.route(`**/api/v1/movies/${scenario.movieId}`, route => {
+      if (route.request().method() !== 'PATCH') return route.continue()
+      writes += 1
+      if (enforced && !completed) return route.fulfill({ status: 403, json: { code: 'document_action_required' } })
+      return route.continue()
+    })
+    await other.route(actionUrl, route => {
+      expect(route.request().postDataJSON()).toEqual({ actions: [{ ...terms, confirmed: true }] })
+      completed = true
+      return route.fulfill({ json: { actions: [{ ...terms, actedAt: effectiveAt }] } })
+    })
+
+    await page.goto(`/movies/${scenario.movieId}/edit`)
+    const title = page.getByLabel('邦題', { exact: true })
+    await title.fill('施行前に入力した邦題')
+    enforced = true
+    await page.getByRole('button', { name: '変更を保存' }).click()
+    const dialog = page.getByRole('dialog', { name: '文書の再確認が必要です' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('checkbox', { name: '利用規約に同意します' })).toBeVisible()
+    await expect(dialog.getByRole('checkbox', { name: 'プライバシーポリシーを確認しました' })).toHaveCount(0)
+
+    await other.goto('/movies')
+    const otherDialog = other.getByRole('dialog', { name: '文書の再確認が必要です' })
+    await otherDialog.getByRole('checkbox', { name: '利用規約に同意します' }).check()
+    await otherDialog.getByRole('button', { name: '確認を完了' }).click()
+    await expect(otherDialog).toHaveCount(0)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(dialog).toHaveCount(0)
+    await expect(title).toHaveValue('施行前に入力した邦題')
+    expect(writes).toBe(1)
+
+    await page.getByRole('button', { name: '変更を保存' }).click()
+    await expect(page).toHaveURL(new RegExp(`/movies/${scenario.movieId}$`))
+    await expect(page.getByRole('heading', { name: '施行前に入力した邦題' })).toBeVisible()
+    expect(writes).toBe(2)
+  } finally {
+    await otherContext.close()
+  }
 })
 
 test('人物の基本情報だけを編集中に文書判定が失敗しても入力が残る', async ({ page, scenario, signIn }) => {

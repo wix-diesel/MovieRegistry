@@ -93,6 +93,7 @@ public class UsersController : ControllerBase
         if (result.IsSuccessful)
             return Ok(result.Value);
 
+        DocumentMonitoring.RecordSubmissionFailure("reconfirmation", result.Error);
         if (result.Error is FirebaseAdminUserError error)
             return this.MapAdminError(error);
 

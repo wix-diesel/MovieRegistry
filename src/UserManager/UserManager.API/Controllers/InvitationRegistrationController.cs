@@ -35,7 +35,10 @@ public sealed class InvitationRegistrationController(InvitationRegistrationServi
 
         var result = await service.AcceptAsync(User, ReadBearer(), input, key, ct);
         if (!result.IsSuccessful)
+        {
+            DocumentMonitoring.RecordSubmissionFailure("invitation", result.Error);
             return this.MapAdminError(result.Error!);
+        }
         return result.Value.Status == UserStatuses.PendingApproval ? Accepted(result.Value) : Ok(result.Value);
     }
 

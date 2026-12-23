@@ -23,6 +23,69 @@ const pendingRegistration = {
   mailboxVerified: false,
 }
 
+for (const screen of [
+  { name: 'スマホ', viewport: { width: 360, height: 700 } },
+  { name: 'PC', viewport: { width: 1280, height: 800 } },
+]) {
+  test(`${screen.name}で新規登録し、設定から両文書の履歴を開いて戻る`, async ({ page, scenario, signIn }) => {
+    await signIn(scenario.users.noRole)
+    await page.setViewportSize(screen.viewport)
+    const userName = '新規利用者'
+    const active = { ...pendingRegistration, status: 'Active' }
+    let accepts = 0
+    await page.route(previewUrl, route => route.fulfill({ json: { kind: 'New', requiredActions: [terms, privacy] } }))
+    await page.route(acceptUrl, route => {
+      expect(route.request().postDataJSON()).toEqual({
+        token: fakeToken, userName, actions: [{ ...terms, confirmed: true }, { ...privacy, confirmed: true }],
+      })
+      accepts += 1
+      return route.fulfill({ json: active })
+    })
+    await page.route(registrationUrl, route => route.fulfill({ json: active }))
+    await page.route(documentStatusUrl, route => route.fulfill({ json: {
+      ...emptyDocumentStatus,
+      documents: [terms, privacy].map(({ kind, version, action }) => ({
+        kind, currentVersion: version, status: 'NotRequired', initialExemptionVersion: null,
+        lastAction: { version, action, actedAt: emptyDocumentStatus.serverTime }, changes: [],
+      })),
+    } }))
+    const editions = [
+      { kind: 'Terms', title: '利用規約', history: '同意履歴', lastAction: '最終同意：第1版' },
+      { kind: 'Privacy', title: 'プライバシーポリシー', history: '確認履歴', lastAction: '最終確認：第1版' },
+    ] as const
+    for (const { kind, title } of editions) {
+      await page.route(`${documentsUrl}/${kind}/versions/1`, route =>
+        route.fulfill({ json: documentResponse(kind, 1, `## ${title}の本文`) }))
+    }
+    const writes: string[] = []
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === 'POST' && /\/(?:accept|document-actions)$/.test(path)) writes.push(path)
+    })
+
+    await page.goto(`${invitationUrl}#token=${fakeToken}`)
+    await page.getByRole('textbox', { name: 'ユーザー名' }).fill(userName)
+    await page.getByRole('checkbox', { name: combinedConfirmation }).check()
+    const identity: TestIdentity = { ...scenario.users.noRole, name: userName, role: 'User', scenarioId: scenario.scenarioId }
+    await page.evaluate(user => sessionStorage.setItem('movie-registry-e2e-refresh-user', JSON.stringify(user)), identity)
+    await page.getByRole('button', { name: '招待を受ける' }).click()
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page.getByRole('heading', { name: userName, exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '設定', exact: true }).press('Enter')
+    await expect(page).toHaveURL(/\/settings$/)
+    const documents = page.getByRole('region', { name: '規約とプライバシー' })
+    for (const { title, history, lastAction } of editions) {
+      await documents.getByRole('link', { name: title, exact: true }).click()
+      await expect(page.getByRole('heading', { name: `${title}の本文` })).toBeVisible()
+      await expect(page.getByRole('region', { name: history })).toContainText(lastAction)
+      await page.getByRole('link', { name: '設定に戻る' }).click()
+      await expect(documents).toBeInViewport()
+    }
+    expect(accepts).toBe(1)
+    expect(writes).toEqual(['/user-api/api/v1/invitations/accept'])
+  })
+}
+
 function documentResponse(kind: DocumentVersion['kind'], version: number, body: string): DocumentVersion {
   return {
     kind, version, body, changes: '本文を更新しました。',

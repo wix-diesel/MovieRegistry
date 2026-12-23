@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry.Metrics;
 using UserManager.API.Application.Interfaces;
 using UserManager.API.Application.Mappers;
 using UserManager.API.Application.Services;
@@ -27,9 +28,12 @@ public class Program
             return await RegisterDocumentCommand.RunAsync(args[1..]);
         if (args is [CancelDocumentCommand.Name, ..])
             return await CancelDocumentCommand.RunAsync(args[1..]);
+        if (args is [InitializeDocumentExemptionsCommand.Name, ..])
+            return await InitializeDocumentExemptionsCommand.RunAsync(args[1..]);
 
         var builder = WebApplication.CreateBuilder(args);
         builder.AddServiceDefaults();
+        builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter(DocumentMonitoring.MeterName));
 
         builder.Services.AddFirebaseUserAdmin(builder.Configuration, builder.Environment);
         var firebaseAdminEnabled = builder.Configuration.GetValue<bool>("FirebaseAdmin:Enabled");

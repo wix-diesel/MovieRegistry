@@ -218,6 +218,11 @@ public sealed partial class AdminUsersHttpTests
         Assert.Equal(new RequiredDocumentActionDto("Privacy", 1, "Acknowledge"), Assert.Single(status.RequiredActions));
         Assert.All(status.Documents, document => Assert.Null(document.LastAction));
         Assert.Empty(await db.DocumentActions.ToListAsync(Ct));
+
+        using var confirmed = await SendAsync(client, HttpMethod.Post, "/api/v1/users/me/document-actions",
+            host.SignInWithoutAppClaims(uid), body: new { actions = new[] { InitialInvitationActions[1] } });
+        Assert.Equal(HttpStatusCode.OK, confirmed.StatusCode);
+        await AssertDocumentReadbackAfterSignInAsync(host, client, db, uid, legacy.Id, "fixture-legacy", historyCount: 1);
     }
 
     /// <summary>申請後に同じ UID が失効済みを含む別の紐付けに登録された場合も、承認を拒否する。</summary>
