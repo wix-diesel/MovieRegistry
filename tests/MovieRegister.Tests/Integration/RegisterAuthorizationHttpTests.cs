@@ -26,6 +26,7 @@ using MovieRegistry.Import.API.Application.Services;
 using MovieRegistry.Import.API.Domain.Entities;
 using MovieRegistry.Import.API.Infrastructures;
 using MovieRegistry.Import.API.Infrastructures.Repository;
+using static MovieCollector.Shared.Authorization.AuthorizationCheckContract;
 
 namespace MovieRegister.Tests.Integration;
 
@@ -200,10 +201,80 @@ public sealed class RegisterAuthorizationHttpTests
     {
         await using var app = new RegisterFactory(decision: decision);
         using var client = await app.OpenAsync(app.Token(OwnerId, AppRoles.Writer));
-        Assert.Equal(status, (await SubmitAsync(client)).StatusCode);
-        Assert.Equal(status, (await client.GetAsync(Tasks)).StatusCode);
+        using var submission = await SubmitAsync(client);
+        using var list = await client.GetAsync(Tasks);
+        Assert.Equal(status, submission.StatusCode);
+        Assert.Equal(status, list.StatusCode);
+        if (status == HttpStatusCode.ServiceUnavailable)
+        {
+            var problem = await submission.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(Unavailable, problem.GetProperty("code").GetString());
+        }
+
         await using var db = await app.Database.CreateDbContextAsync();
         Assert.Empty(await db.ImportTasks.ToListAsync());
+    }
+
+    /// <summary>文書未対応や判定不能時は Writer と管理者の直接操作を拒否し、タスクの作成や取消を行わない。</summary>
+    [Theory]
+    [InlineData(AppRoles.Writer, DocumentActionRequired, HttpStatusCode.Forbidden)]
+    [InlineData(AppRoles.Admin, DocumentActionRequired, HttpStatusCode.Forbidden)]
+    [InlineData(AppRoles.Writer, DocumentsUnavailable, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(AppRoles.Admin, DocumentsUnavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task DocumentsBlockDirectSubmissionAndTaskOperations(string role, string code, HttpStatusCode status)
+    {
+        await using var app = new RegisterFactory(decision: code);
+        using var client = await app.OpenAsync(app.Token(OwnerId, role));
+        var own = await app.SeedAsync(ImportTaskActorKind.Human, appUserId: OwnerId);
+
+        using var movie = await SubmitAsync(client);
+        await AssertDocumentProblemAsync(movie, status, code);
+
+        const string broadcasts = "/api/v1/broadcast-imports";
+        var broadcast = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "TestData",
+            "BroadcastImports", "broadcast.json"));
+        foreach (var path in new[] { broadcasts, broadcasts + "/preview" })
+        {
+            using var content = new ByteArrayContent(broadcast) { Headers = { ContentType = new("application/json") } };
+            using var response = await client.PostAsync(path, content);
+            await AssertDocumentProblemAsync(response, status, code);
+        }
+
+        await AssertTaskOperationsBlockedAsync(Tasks, own);
+        var expectedChecks = 6;
+        if (role == AppRoles.Admin)
+        {
+            var legacy = await app.SeedAsync(ImportTaskActorKind.Unknown);
+            await AssertTaskOperationsBlockedAsync(AdminTasks, legacy);
+            expectedChecks += 3;
+        }
+
+        await using var db = await app.Database.CreateDbContextAsync();
+        var tasks = await db.ImportTasks.ToListAsync();
+        Assert.Equal(role == AppRoles.Admin ? 2 : 1, tasks.Count);
+        Assert.All(tasks, task => Assert.Equal(ImportTaskStatus.Ready, task.Status));
+        Assert.Equal(expectedChecks, app.AuthorizationRequests);
+
+        async Task AssertTaskOperationsBlockedAsync(string prefix, Guid id)
+        {
+            using var list = await client.GetAsync(prefix);
+            await AssertDocumentProblemAsync(list, status, code);
+            using var detail = await client.GetAsync(TaskPath(id, prefix));
+            await AssertDocumentProblemAsync(detail, status, code);
+            using var delete = await client.DeleteAsync(TaskPath(id, prefix));
+            await AssertDocumentProblemAsync(delete, status, code);
+        }
+    }
+
+    private static async Task AssertDocumentProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    {
+        Assert.Equal(status, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(status == HttpStatusCode.ServiceUnavailable ? TimeSpan.FromSeconds(60) : (TimeSpan?)null,
+            response.Headers.RetryAfter?.Delta);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(code, problem.GetProperty("code").GetString());
     }
 
     private static string TaskPath(Guid id, string prefix = Tasks) => $"{prefix}/{id}";
@@ -372,12 +443,18 @@ public sealed class RegisterAuthorizationHttpTests
             return decision switch
             {
                 "unavailable" => new(HttpStatusCode.ServiceUnavailable),
+                DocumentsUnavailable => new(HttpStatusCode.ServiceUnavailable)
+                {
+                    Content = JsonContent.Create(new { code = DocumentsUnavailable },
+                        mediaType: new MediaTypeHeaderValue("application/problem+json"))
+                },
                 "revoked" => new(HttpStatusCode.Unauthorized)
                 {
                     Content = JsonContent.Create(new { code = AuthorizationCheckContract.InvalidUserToken },
                         mediaType: new MediaTypeHeaderValue("application/problem+json"))
                 },
                 "denied" => JsonDecision(new(false, AuthorizationCheckContract.Denied, null, Guid.NewGuid())),
+                DocumentActionRequired => JsonDecision(new(false, DocumentActionRequired, null, Guid.NewGuid())),
                 _ => JsonDecision(new(true, AuthorizationCheckContract.Allowed,
                     decision == "different_version" ? Version + 1 : Version, Guid.NewGuid()))
             };
