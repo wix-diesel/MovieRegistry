@@ -32,7 +32,7 @@ public sealed partial class InternalCatalogTests
     private const string UserManagerResource = "8ab39e07-fdd8-4157-8aae-d8dd9282a6a1";
     private const string RegisterResource = "7bddc424-8f34-4e91-a1b1-265d1ab6eef0";
 
-    /// <summary>受付と再起動の間に剥奪や障害を発生させ、ペイロードを保持して書込み前に停止する。</summary>
+    /// <summary>再起動後は実行権がないタスクを停止し、文書未対応や文書判定障害があっても受付済みタスクを継続する。</summary>
     [Theory]
     [InlineData("demotion")]
     [InlineData("suspension")]
@@ -40,6 +40,8 @@ public sealed partial class InternalCatalogTests
     [InlineData("firebase-unavailable")]
     [InlineData("usermanager-unavailable")]
     [InlineData("allowed")]
+    [InlineData(DocumentActionRequired)]
+    [InlineData(DocumentsUnavailable)]
     public async Task RestoredHumanImportChecksCurrentAuthorization(string state)
     {
         using var fixture = new HumanImportFixture(this);
@@ -55,7 +57,7 @@ public sealed partial class InternalCatalogTests
         using var afterRestart = fixture.Register();
         using var after = Open(afterRestart);
         var task = await RunWorkerAsync(afterRestart, taskId);
-        var allowed = state == "allowed";
+        var allowed = state is "allowed" or DocumentActionRequired or DocumentsUnavailable;
         Assert.Equal(allowed ? ImportTaskStatus.Completed : ImportTaskStatus.Error, task.Status);
         Assert.Equal(allowed ? (1, 1) : (0, 0), await fixture.CatalogCountsAsync());
         Assert.Equal(allowed ? 5 : 1, fixture.TaskChecks);
@@ -374,7 +376,7 @@ public sealed partial class InternalCatalogTests
                     ApplicationPermissions.ImportTaskVerify, Caller, audience: RegisterResource));
                 services.AddHttpClient("ImportTaskAuthorization")
                     .ConfigurePrimaryHttpMessageHandler(() => _register!.Server.CreateHandler());
-            }, humanImport: true);
+            }, humanImport: true, enforceDocuments: true);
         }
 
         internal RegisterImportFactory Register()
@@ -453,7 +455,7 @@ public sealed partial class InternalCatalogTests
             {
                 Assert.True(request.Headers.Authorization?.Parameter == token, "Register 専用の照会資格情報が必要です。");
                 var isTask = request.RequestUri!.AbsolutePath == Route + "/check-task";
-                var allowed = true;
+                var reason = Allowed;
                 if (isTask)
                 {
                     Interlocked.Increment(ref fixture._taskChecks);
@@ -464,19 +466,27 @@ public sealed partial class InternalCatalogTests
                     Assert.Equal(ImportExecute, saved.Action);
                     if (fixture.State == "usermanager-unavailable") throw new HttpRequestException();
                     if (fixture.State == "firebase-unavailable") return new(HttpStatusCode.ServiceUnavailable);
-                    allowed = fixture.State == "allowed";
+                    if (fixture.State is not ("allowed" or DocumentActionRequired or DocumentsUnavailable))
+                        reason = Denied;
                 }
                 else
                 {
                     Assert.Equal(Route + "/check", request.RequestUri.AbsolutePath);
                     var submit = await request.Content!.ReadFromJsonAsync<AuthorizationCheckRequest>(cancellationToken);
                     Assert.Equal(ImportSubmit, submit!.Action);
+                    if (fixture.State == DocumentsUnavailable)
+                        return new(HttpStatusCode.ServiceUnavailable)
+                        {
+                            Content = JsonContent.Create(new { code = DocumentsUnavailable }, mediaType: new("application/problem+json"))
+                        };
+                    if (fixture.State == DocumentActionRequired)
+                        reason = DocumentActionRequired;
                 }
 
+                var allowed = reason == Allowed;
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new AuthorizationCheckDecision(allowed, allowed ? Allowed : Denied,
-                        allowed ? 1 : null, Guid.NewGuid()))
+                    Content = JsonContent.Create(new AuthorizationCheckDecision(allowed, reason, allowed ? 1 : null, Guid.NewGuid()))
                 };
             }
         }

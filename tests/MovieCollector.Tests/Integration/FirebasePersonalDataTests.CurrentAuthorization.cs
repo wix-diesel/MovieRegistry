@@ -155,14 +155,69 @@ public sealed partial class FirebasePersonalDataTests
         Assert.Equal(new[] { CatalogWrite, PersonalBulk }, authorization.Actions);
     }
 
-    private FirebaseCollectorFactory CurrentFactory(AuthorizationTransport transport) => new(keys.First, configure: services =>
+    /// <summary>施行後の文書未対応と判定障害を、各操作につき一度の最新権限照会で処理する。</summary>
+    [Theory]
+    [InlineData(AppRoles.Writer)]
+    [InlineData(AppRoles.Admin)]
+    public async Task CurrentChecksReuseDocumentDecisions(string role)
     {
-        services.AddKeyedSingleton<IEntraIdTokenProvider, FixedTokenProvider>("UserAuthorization");
-        services.AddHttpClient("UserAuthorization", client =>
+        var token = Token(Owner.AppUserId, role);
+        using var authorization = new AuthorizationTransport(token);
+        await using var factory = CurrentFactory(authorization, enforceDocuments: true);
+        using var client = CreateClient(factory);
+        var (first, second, _, _) = await SeedAsync(factory);
+        var movie = $"/api/v1/movies/{first}";
+        var management = movie + "/broadcasts/management";
+        object BulkItems(long movieId) => new { items = new[] { new { movieId } } };
+
+        using var update = await SendAsync(client, HttpMethod.Patch, movie, token, new { title = "施行前のタイトル" });
+        using var read = await SendAsync(client, HttpMethod.Get, management, token);
+        using var bulk = await SendAsync(client, HttpMethod.Post, Bulk, token, BulkItems(first));
+        Assert.All(new[] { update, read, bulk }, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+
+        authorization.Status = HttpStatusCode.Forbidden;
+        authorization.DocumentCode = DocumentActionRequired;
+        await AssertBlockedAsync(HttpStatusCode.Forbidden, DocumentActionRequired, retryAfter: null);
+
+        authorization.Status = HttpStatusCode.ServiceUnavailable;
+        authorization.DocumentCode = DocumentsUnavailable;
+        await AssertBlockedAsync(HttpStatusCode.ServiceUnavailable, DocumentsUnavailable, TimeSpan.FromSeconds(60));
+
+        Assert.Equal(Enumerable.Repeat(new[] { CatalogWrite, CatalogWrite, PersonalBulk }, 3).SelectMany(actions => actions),
+            authorization.Actions);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<MovieDbContext>();
+        Assert.Equal("施行前のタイトル", await db.Movies.Where(m => m.Id == first).Select(m => m.Title).SingleAsync(Ct));
+        Assert.Equal(Other.DataOwnerId, await db.UserMovieOwnerships.Where(o => o.MovieId == second)
+            .Select(o => o.UserId).SingleAsync(Ct));
+
+        async Task AssertBlockedAsync(HttpStatusCode status, string code, TimeSpan? retryAfter)
         {
-            if (transport.Timeout) client.Timeout = TimeSpan.FromMilliseconds(250);
-        }).ConfigurePrimaryHttpMessageHandler(() => transport);
-    });
+            foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+            {
+                (HttpMethod.Patch, movie, new { title = "拒否されるタイトル" }),
+                (HttpMethod.Get, management, null),
+                (HttpMethod.Post, Bulk, BulkItems(second)),
+            })
+            {
+                using var response = await SendAsync(client, method, path, token, body);
+                Assert.Equal(status, response.StatusCode);
+                Assert.True(response.Headers.CacheControl?.NoStore);
+                Assert.Equal(retryAfter, response.Headers.RetryAfter?.Delta);
+                Assert.Equal(code, (await ReadAsync<JsonElement>(response)).GetProperty("code").GetString());
+            }
+        }
+    }
+
+    private FirebaseCollectorFactory CurrentFactory(AuthorizationTransport transport, bool enforceDocuments = false) =>
+        new(keys.First, enforceDocuments: enforceDocuments, configure: services =>
+        {
+            services.AddKeyedSingleton<IEntraIdTokenProvider, FixedTokenProvider>("UserAuthorization");
+            services.AddHttpClient("UserAuthorization", client =>
+            {
+                if (transport.Timeout) client.Timeout = TimeSpan.FromMilliseconds(250);
+            }).ConfigurePrimaryHttpMessageHandler(() => transport);
+        });
 
     private sealed class FixedTokenProvider : IEntraIdTokenProvider
     {
@@ -174,6 +229,7 @@ public sealed partial class FirebasePersonalDataTests
     {
         internal HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         internal long Version { get; set; } = 1;
+        internal string? DocumentCode { get; set; }
         internal bool Timeout { get; init; }
         internal List<string> Actions { get; } = [];
         internal int Requests => Actions.Count;
@@ -199,7 +255,11 @@ public sealed partial class FirebasePersonalDataTests
                 },
                 HttpStatusCode.Forbidden => new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new AuthorizationCheckDecision(false, Denied, null, Guid.NewGuid()))
+                    Content = JsonContent.Create(new AuthorizationCheckDecision(false, DocumentCode ?? Denied, null, Guid.NewGuid()))
+                },
+                HttpStatusCode.ServiceUnavailable when DocumentCode is not null => new HttpResponseMessage(Status)
+                {
+                    Content = JsonContent.Create(new { code = DocumentCode }, mediaType: new("application/problem+json"))
                 },
                 HttpStatusCode.Unauthorized => new HttpResponseMessage(Status)
                 {

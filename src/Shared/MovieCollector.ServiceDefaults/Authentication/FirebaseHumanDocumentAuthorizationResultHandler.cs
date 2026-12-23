@@ -28,7 +28,12 @@ public sealed class FirebaseHumanDocumentAuthorizationResultHandler : IAuthoriza
             failure.FailedRequirements.Any(requirement => requirement is not FirebaseHumanDocumentRequirement))
             return false;
 
-        var status = FirebaseHumanDocumentHandler.GetDecision(http);
+        return await TryHandleStatusAsync(http, FirebaseHumanDocumentHandler.GetDecision(http));
+    }
+
+    /// <summary>既存の権限照会で確定した文書判定を HTTP 応答に反映する。</summary>
+    public static async Task<bool> TryHandleStatusAsync(HttpContext http, DocumentAuthorizationStatus? status)
+    {
         if (status == DocumentAuthorizationStatus.InvalidUserToken)
         {
             await http.ChallengeAsync(FirebaseHumanDefaults.AuthenticationScheme);
