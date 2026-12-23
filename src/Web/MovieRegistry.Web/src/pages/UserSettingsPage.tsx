@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useLocation } from 'react-router-dom'
+import { useDocumentDraft } from '../auth/documentAccess'
 import { ProfileAccessNotice } from '../components/routing/ProfileAccessNotice'
 import { safeReturnPath } from '../components/routing/returnPath'
 import { useUserProfile } from '../contexts/UserProfileContext'
@@ -26,6 +27,7 @@ function UserSettingsForm({ user, returnPath, updateUser, uploadThumbnail }: Use
   const [uploading, setUploading] = useState(false)
   const [uploadSuccess, setUploadSuccess] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  useDocumentDraft(userName !== (user.userName ?? '') || email !== (user.email ?? '') || selectedFile !== null)
 
   useEffect(() => {
     if (!previewUrl) return

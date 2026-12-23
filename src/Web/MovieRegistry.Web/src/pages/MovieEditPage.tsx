@@ -3,6 +3,7 @@ import { ProcessingImage } from '../components/common/ProcessingImage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { useDocumentDraft } from '../auth/documentAccess'
 import { Footer } from '../components/main/Footer'
 import { MainMenuBar } from '../components/main/MainMenuBar'
 import { buildPageTitle } from '../config/appConfig'
@@ -218,6 +219,10 @@ export const MovieEditPage = ({ mode = 'edit' }: MovieEditPageProps) => {
     hasPendingImages ||
     (initialSnapshot !== null &&
       JSON.stringify(currentSnapshot) !== JSON.stringify(initialSnapshot))
+
+  const hasDraft = isDirty || Boolean(countryInput || languageInput || genreInput || seriesInput || tagInput ||
+    externalIdInput || imageUrlInput || creditDialog)
+  useDocumentDraft(hasDraft)
 
   // ブラウザバック・リロード時の未保存ガード
   useEffect(() => {
@@ -1576,6 +1581,7 @@ export const MovieEditPage = ({ mode = 'edit' }: MovieEditPageProps) => {
             ) : null}
 
             <div className="catalog-editor-actions">
+              {hasDraft && <span className="catalog-editor-help" role="status">未保存の変更があります</span>}
               <button
                 type="button"
                 className="theater-button"

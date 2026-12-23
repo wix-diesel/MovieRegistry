@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { PropsWithChildren } from 'react'
 import type { CurrentUser, UserSettingsInput } from '../models/user'
 import { getCurrentUser, updateUser as updateUserApi, uploadThumbnail as uploadThumbnailApi } from '../services/userService'
-import { ApiError } from '../services/httpClient'
+import { ApiError, getDocumentApiBlock } from '../services/httpClient'
 import { useAuth } from '../auth/AuthProvider'
 
 type ProfileState =
@@ -24,7 +24,7 @@ const UserProfileContext = createContext<UserProfileContextValue>({
   uploadThumbnail: async () => {},
 })
 
-export const UserProfileProvider = ({ children }: PropsWithChildren) => {
+export const UserProfileProvider = ({ children, enabled = true }: PropsWithChildren<{ enabled?: boolean }>) => {
   const { isAuthenticated, claimsVersion } = useAuth()
   const [profile, setProfile] = useState<ProfileState>({ status: 'loading', user: null })
   const readVersion = useRef(0)
@@ -37,16 +37,17 @@ export const UserProfileProvider = ({ children }: PropsWithChildren) => {
       }
     }, error => {
       if (version !== readVersion.current) return
+      if (error instanceof ApiError && getDocumentApiBlock(error.status, error.code)) return
       const status = error instanceof ApiError ? error.status : 0
       setProfile({ status: status === 403 ? 'forbidden' : status === 503 ? 'unavailable' : 'error', user: null })
     })
   }, [])
 
   useEffect(() => {
-    if (!isAuthenticated) return
+    if (!isAuthenticated || !enabled) return
     void refetch()
     return () => { readVersion.current += 1 }
-  }, [isAuthenticated, claimsVersion, refetch])
+  }, [isAuthenticated, claimsVersion, enabled, refetch])
 
   const updateUser = async (input: UserSettingsInput) => {
     const result = await updateUserApi(input)

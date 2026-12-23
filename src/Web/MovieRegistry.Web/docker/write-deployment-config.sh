@@ -16,15 +16,18 @@ case "$announcements" in
         ;;
 esac
 
-write_announcements_config() {
+write_optional_config() {
     if [ -n "$announcements" ]; then
         printf 'window.movieRegistryAnnouncementsBaseUrl = "%s";\n' "$announcements"
+    fi
+    if [ "${MOVIE_REGISTRY_DOCUMENT_CHECKS_ENABLED:-}" = true ]; then
+        printf 'window.movieRegistryDocumentChecksEnabled = true;\n'
     fi
 }
 
 if [ "${MOVIE_REGISTRY_AUTH_BUILD_DOMAIN:-}" != runtime ]; then
-    if [ -n "$announcements" ]; then
-        write_announcements_config > /usr/share/nginx/html/deployment-config.js
+    if [ -n "$announcements" ] || [ "${MOVIE_REGISTRY_DOCUMENT_CHECKS_ENABLED:-}" = true ]; then
+        write_optional_config > /usr/share/nginx/html/deployment-config.js
     fi
     exit 0
 fi
@@ -109,5 +112,5 @@ fi
     fi
     printf ',passwordLoginEnabled:%s,googleOnly:%s' "$password_login" "$google_only"
     printf '});\n'
-    write_announcements_config
+    write_optional_config
 } > /usr/share/nginx/html/deployment-config.js

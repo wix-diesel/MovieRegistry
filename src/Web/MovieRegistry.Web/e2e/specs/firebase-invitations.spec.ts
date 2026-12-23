@@ -306,14 +306,14 @@ test('応答を失った新規登録は再送せず、権限と文書の確認�
 
   documentStatus = 200
   await page.getByRole('button', { name: '利用状況を確認' }).click()
-  await expect(page.getByRole('heading', { name: '文書の再確認が必要です' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '文書の初回確認が必要です' })).toBeVisible()
   await expect(page.getByRole('button', { name: '利用規約（第1版）' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'ログアウト' })).toBeEnabled()
-  await expect(page).toHaveURL(/\/registration-pending$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
 
   requiredActions = []
-  await page.getByRole('button', { name: '利用状況を確認' }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await page.getByRole('button', { name: '対応状況を再確認' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(accepts).toBe(1)
 })
 

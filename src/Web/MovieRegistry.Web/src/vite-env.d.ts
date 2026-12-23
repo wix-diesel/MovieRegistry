@@ -10,6 +10,7 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_PROJECT_ID?: string
   readonly VITE_FIREBASE_SIGN_IN_METHOD?: string
   readonly VITE_ENABLE_PASSWORD_LOGIN?: string
+  readonly VITE_DOCUMENT_CHECKS_ENABLED?: string
 }
 
 interface ImportMeta {

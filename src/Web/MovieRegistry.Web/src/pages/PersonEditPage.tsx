@@ -3,6 +3,7 @@ import { ProcessingImage } from '../components/common/ProcessingImage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { useDocumentDraft } from '../auth/documentAccess'
 import { Footer } from '../components/main/Footer'
 import { MainMenuBar } from '../components/main/MainMenuBar'
 import { MAX_TAG_SUGGESTIONS, TagField, type TagChip } from '../components/common/TagField'
@@ -103,12 +104,20 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
   const [externalUrlInputError, setExternalUrlInputError] = useState<string | null>(null)
 
 
-  const hasUnsavedChanges =
+  const hasUnsavedImages =
     pendingImages.length > 0 || pendingExternalUrls.length > 0 || deletedImageIds.size > 0
+  const savedTagIds = new Set(person?.tags.map(tag => tag.id))
+  const hasDraft = hasUnsavedImages || Boolean(tagInput || externalUrlInput) ||
+    name !== (person?.name ?? '') || englishName !== (person?.englishName ?? '') ||
+    birthday !== (person?.birthday ?? '') || gender !== backendToFrontendGender(person?.gender ?? null) ||
+    biography !== (person?.biography ?? '') ||
+    tagItems.length !== savedTagIds.size || tagItems.some(tag => !savedTagIds.has(tag.id))
+
+  useDocumentDraft(hasDraft)
 
   // ブラウザバック・リロード時の未保存ガード
   useEffect(() => {
-    if (!hasUnsavedChanges) return
+    if (!hasUnsavedImages) return
 
     const handler = (e: BeforeUnloadEvent) => {
       e.preventDefault()
@@ -116,10 +125,10 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
     }
     window.addEventListener('beforeunload', handler)
     return () => window.removeEventListener('beforeunload', handler)
-  }, [hasUnsavedChanges])
+  }, [hasUnsavedImages])
 
   // React Router のナビゲーションガード
-  const blocker = useBlocker(() => hasUnsavedChanges && !bypassGuardRef.current)
+  const blocker = useBlocker(() => hasUnsavedImages && !bypassGuardRef.current)
 
   useEffect(() => {
     if (blocker.state === 'blocked') {
@@ -440,7 +449,7 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
     const newImageUrls = uploadedImages.map((img) => ({ id: img.id, path: img.url }))
 
     try {
-      await updatePerson(targetPersonId, {
+      const saved = await updatePerson(targetPersonId, {
         id: targetPersonId,
         ...basicInfo,
         imageUrls: [...existingImageUrls, ...newImageUrls],
@@ -449,6 +458,7 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
 
       // 作成モードで画像登録に失敗したものが残る場合は、再試行できるようページに留まる
       if (isCreateMode && failedImageCount > 0) {
+        setPerson(saved)
         setSaveError(
           `人物を登録しましたが、一部の画像を登録できませんでした。${IMAGE_RETRY_HINT}`,
         )
@@ -824,6 +834,7 @@ export const PersonEditPage = ({ mode = 'edit' }: PersonEditPageProps) => {
             ) : null}
 
             <div className="catalog-editor-actions">
+              {hasDraft && <span className="catalog-editor-help" role="status">未保存の変更があります</span>}
               <button
                 type="button"
                 className="theater-button"
