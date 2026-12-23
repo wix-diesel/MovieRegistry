@@ -1,5 +1,9 @@
+import type { RequiredDocumentAction } from '../models/document'
+import { getDocumentVersion } from './documentService'
 import { ApiError } from './httpClient'
 import { userManagerClient } from './userManagerClient'
+
+export type { RequiredDocumentAction } from '../models/document'
 
 export interface Registration {
   status: 'NotRegistered' | 'Invited' | 'PendingApproval' | 'PendingActivation' | 'Active' |
@@ -7,10 +11,6 @@ export interface Registration {
   invitationId: string | null
   mailboxVerified: boolean
 }
-
-export type RequiredDocumentAction =
-  | { kind: 'Terms'; version: number; action: 'Agree' }
-  | { kind: 'Privacy'; version: number; action: 'Acknowledge' }
 
 interface InvitationPreview {
   kind: 'New' | 'Migration'
@@ -37,7 +37,7 @@ export const previewInvitation = (token: string, signal: AbortSignal) =>
   userManagerClient.post<InvitationPreview>('invitations/preview', { token }, { signal: requestSignal(signal) })
 
 export const getInvitationDocument = ({ kind, version }: RequiredDocumentAction, signal: AbortSignal) =>
-  userManagerClient.get<{ body: string }>(`documents/${kind}/versions/${version}`, requestSignal(signal))
+  getDocumentVersion(kind, version, requestSignal(signal))
 
 export const acceptInvitation = (input: InvitationAcceptance, key: string, signal: AbortSignal) =>
   userManagerClient.post<Registration>('invitations/accept', input, writeOptions(key, signal))
