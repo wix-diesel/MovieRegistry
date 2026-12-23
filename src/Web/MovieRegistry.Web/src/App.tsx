@@ -14,7 +14,9 @@ import {
   RequireReader,
   RequireWriter,
 } from './components/routing/RouteGuards'
+import { documentVersionPath } from './components/routing/returnPath'
 import { DashboardPage } from './pages/DashboardPage'
+import { DocumentVersionPage } from './pages/DocumentVersionPage'
 import { LoginPage } from './pages/LoginPage'
 import { MainPage } from './pages/MainPage'
 import { MovieBatchRegisterPage } from './pages/MovieBatchRegisterPage'
@@ -84,6 +86,7 @@ function AppRoutes() {
         <Route path="/announcements/:id" element={
           <RequireAuth><RequireReader><AnnouncementDetailPage /></RequireReader></RequireAuth>
         } />
+        <Route path={documentVersionPath} element={<RequireAuth><DocumentVersionPage /></RequireAuth>} />
         <Route path={invitationPath} element={<RequireAuth><RegistrationPage key="invitation" invitation /></RequireAuth>} />
         <Route path="/registration-pending" element={<RequireAuth><RegistrationPage key="pending" /></RequireAuth>} />
         <Route

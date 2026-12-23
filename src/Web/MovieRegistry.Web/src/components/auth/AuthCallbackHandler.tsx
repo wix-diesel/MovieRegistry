@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
 import { clearInvitationToken, getInvitationToken, invitationPath } from '../../auth/invitationToken'
 import { completeLoginFlowMetric } from '../../services/analyticsService'
-import { safeReturnPath, takeLoginReturn } from '../routing/returnPath'
+import { documentVersionPath, safeReturnPath, takeLoginReturn } from '../routing/returnPath'
 
 export const AuthCallbackHandler = () => {
   const { isAuthenticated, isLoading, roles } = useAuth()
@@ -27,7 +27,7 @@ export const AuthCallbackHandler = () => {
       const path = safeReturnPath(getInvitationToken()
         ? invitationPath
         : location.state?.from ?? remembered)
-      const target = !canRead && path !== invitationPath
+      const target = !canRead && path !== invitationPath && !matchPath(documentVersionPath, path)
         ? '/registration-pending'
         : path
       void navigate(target, { replace: true })

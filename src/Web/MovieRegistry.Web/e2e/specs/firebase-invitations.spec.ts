@@ -1,4 +1,5 @@
 import { devices } from '@playwright/test'
+import type { DocumentVersion } from '../../src/models/document'
 import { test, expect } from '../support/fixtures'
 import type { TestIdentity } from '../support/types'
 
@@ -17,8 +18,19 @@ const pendingRegistration = {
   mailboxVerified: false,
 }
 
+function documentResponse(kind: DocumentVersion['kind'], version: number, body: string): DocumentVersion {
+  return {
+    kind, version, body, changes: '本文を更新しました。',
+    publishedAt: '2026-12-19T16:00:00Z',
+    effectiveAt: '2026-12-20T15:00:00Z',
+    cancelledAt: null,
+    requiresAction: true,
+  }
+}
+
 test('移行に必要な文書だけを確認し、通信障害時は同じ受付で再試行する', async ({ page, scenario, signIn }) => {
   await signIn(scenario.users.noRole)
+  await page.setViewportSize({ width: 360, height: 700 })
   const identity: TestIdentity = { ...scenario.users.noRole, role: 'User', scenarioId: scenario.scenarioId }
   const operations: (string | undefined)[] = []
   const privacy = { kind: 'Privacy', version: 2, action: 'Acknowledge' }
@@ -28,7 +40,8 @@ test('移行に必要な文書だけを確認し、通信障害時は同じ受�
     expect(request.postDataJSON()).toEqual({ token: fakeToken })
     return route.fulfill({ json: { kind: 'Migration', requiredActions: [privacy] } })
   })
-  await page.route(`${documentsUrl}/Privacy/versions/2`, route => route.fulfill({ json: { body: '第2版の本文' } }))
+  const document = documentResponse('Privacy', 2, '## 第2版の本文' + '\n\n本文の段落。'.repeat(30))
+  await page.route(`${documentsUrl}/Privacy/versions/2`, route => route.fulfill({ json: document }))
   await page.route(acceptUrl, route => {
     const request = route.request()
     expect(request.method()).toBe('POST')
@@ -49,9 +62,32 @@ test('移行に必要な文書だけを確認し、通信障害時は同じ受�
   const accept = page.getByRole('button', { name: '招待を受ける' })
   await expect(accept).toBeDisabled()
   expect(operations).toHaveLength(0)
-  await page.getByText('プライバシーポリシー（第2版）', { exact: true }).click()
-  await expect(page.getByText('第2版の本文')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'プライバシーポリシーを確認した' }).check()
+  const title = 'プライバシーポリシー（第2版）'
+  const openDocument = page.getByRole('button', { name: title })
+  const dialog = page.getByRole('dialog', { name: title })
+  const close = dialog.getByRole('button', { name: '閉じる' })
+  const confirmation = page.getByRole('checkbox', { name: 'プライバシーポリシーを確認した' })
+  await openDocument.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('heading', { name: '第2版の本文' })).toBeVisible()
+  await expect(dialog.getByText('取消なし')).toBeVisible()
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Tab')
+  const content = dialog.getByRole('region', { name: '文書の内容' })
+  await expect(content).toBeFocused()
+  expect(await content.evaluate(element => element.scrollWidth)).toBe(await content.evaluate(element => element.clientWidth))
+  expect(await content.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(openDocument).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(openDocument).toBeFocused()
+  await expect(confirmation).not.toBeChecked()
+  expect(operations).toHaveLength(0)
+  await confirmation.check()
   await accept.click()
   await expect(page.getByRole('alert')).toContainText('時間をおいて再試行')
   await page.evaluate(user => sessionStorage.setItem('movie-registry-e2e-refresh-user', JSON.stringify(user)), identity)
@@ -72,7 +108,10 @@ test('新規招待で文書の版が変わったら名前を保持して再確�
   await page.route(previewUrl, route => route.fulfill({
     json: { kind: 'New', requiredActions: [{ kind: 'Terms', version: termsVersion, action: 'Agree' }, privacy] },
   }))
-  await page.route(`${documentsUrl}/**`, route => route.fulfill({ json: { body: '文書の本文' } }))
+  await page.route(`${documentsUrl}/Terms/versions/*`, route =>
+    route.fulfill({ json: documentResponse('Terms', termsVersion, '利用規約の本文') }))
+  await page.route(`${documentsUrl}/Privacy/versions/1`, route =>
+    route.fulfill({ json: documentResponse('Privacy', 1, 'プライバシーポリシーの本文') }))
   await page.route(acceptUrl, route => {
     const request = route.request()
     operations.push(request.headers()['idempotency-key'])

@@ -1,13 +1,21 @@
 export type DocumentKind = 'Terms' | 'Privacy'
 
+export const documentKindLabels: Record<DocumentKind, string> = {
+  Terms: '利用規約',
+  Privacy: 'プライバシーポリシー',
+}
+
+export interface DocumentReference {
+  kind: DocumentKind
+  version: number
+}
+
 export type RequiredDocumentAction =
   | { kind: 'Terms'; version: number; action: 'Agree' }
   | { kind: 'Privacy'; version: number; action: 'Acknowledge' }
 
 /** 公開済みの指定版。日時は UTC。 */
-export interface DocumentVersion {
-  kind: DocumentKind
-  version: number
+export interface DocumentVersion extends DocumentReference {
   body: string
   changes: string
   publishedAt: string

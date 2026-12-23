@@ -1,5 +1,7 @@
 import { matchPath } from 'react-router-dom'
 
+export const documentVersionPath = '/documents/:kind/:version'
+
 const allowedPaths = [
   '/top', '/dashboard', '/movies', '/movies/new', '/movies/:id', '/movies/:id/edit',
   '/series', '/series/new', '/series/:id', '/series/:id/edit',
@@ -8,7 +10,7 @@ const allowedPaths = [
   '/settings', '/settings/oss-licenses', '/settings/tags', '/settings/movie-broadcasts', '/settings/movie-broadcasts/:taskId',
   '/settings/movie-registration', '/settings/movie-registration/:taskId', '/settings/user-management',
   '/announcements', '/announcements/:id',
-  '/invite/accept', '/registration-pending',
+  '/invite/accept', '/registration-pending', documentVersionPath,
 ]
 
 export const safeReturnPath = (value: unknown): string => {
