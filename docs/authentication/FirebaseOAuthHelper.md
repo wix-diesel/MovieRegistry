@@ -5,7 +5,7 @@
 1. ステージング UI の HTTPS ホスト名を `VITE_FIREBASE_AUTH_DOMAIN` に指定する。例は `ui.staging.example.invalid`。Firebase Authentication の **Authorized domains** に同じホスト名を追加する。
 2. Firebase の Web 構成から `VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_API_KEY`、`VITE_FIREBASE_APP_ID` を設定する。nginx が HTTPS 接続する上流はその project の `<PROJECT_ID>.firebaseapp.com` 固定。三 API の検証用 project ID も照合する。
 3. Google の Web OAuth client と、Microsoft の個人＋組織アカウントに対応する Firebase 専用 Web 登録に、`https://<UI_HOST>/__/auth/handler` を redirect URI として登録する。実際に送信された `redirect_uri` と完全一致することを確認する。既定の `https://<PROJECT_ID>.firebaseapp.com/__/auth/handler` を併用するときは用途を台帳に記録する。
-4. Google・Microsoft の OAuth Secret は Firebase 側で管理する。サービスアカウント JSON と M2M Secret は各サーバーの Secret 保管先から運用時に注入する。これらを `VITE_*`、Docker build args、UI build context、GitHub Actions の公開変数へ渡さない。
+4. Google の OAuth Secret は Firebase 側で管理する。サービスアカウント JSON と M2M Secret は各サーバーの Secret 保管先から運用時に注入する。これらを `VITE_*`、Docker build args、UI build context、GitHub Actions の公開変数へ渡さない。
 
 GitHub Actions の `vars.VITE_FIREBASE_*` に登録できるのは手順 1 と 2 の四つのブラウザー向け設定だけ。配布イメージはこの公開設定でビルドし、helper の転送先を固定する。PR 検証ではテスト用の公開値を渡す。
 
@@ -45,8 +45,6 @@ python3 src/Web/MovieRegistry.Web/tests/deployment/test_firebase_proxy.py -v
 | 確認 | iPhone Safari | デスクトップ Chrome |
 |---|---|---|
 | Google の redirect 復帰 | 未実施 | 未実施 |
-| Microsoft 個人アカウントの redirect 復帰 | 未実施 | 未実施 |
-| Microsoft 組織アカウントの redirect 復帰 | 未実施 | 未実施 |
 | popup を途中で閉じた際の中止 | 未実施 | 未実施 |
 | 別タブに認証・ログアウトが反映 | 未実施 | 未実施 |
 

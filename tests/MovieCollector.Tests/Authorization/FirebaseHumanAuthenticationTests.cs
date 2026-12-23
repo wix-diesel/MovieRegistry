@@ -57,7 +57,7 @@ public sealed partial class FirebaseHumanAuthenticationTests(FirebaseTestKeys ke
     /// <summary>許可プロバイダーの署名を検証し、一つの本人 identity と未変換のロールを生成する。</summary>
     [Theory]
     [InlineData("google.com", "User")]
-    [InlineData("microsoft.com", "Writer")]
+    [InlineData("google.com", "Writer")]
     [InlineData("google.com", "Admin")]
     [InlineData("password", "User")]
     [InlineData("password", "Writer")]
@@ -440,11 +440,11 @@ public sealed partial class FirebaseHumanAuthenticationTests(FirebaseTestKeys ke
         Assert.Equal(2, host.Transport.RequestCount);
     }
 
-    /// <summary>設定した許可プロバイダーで既定値を置き換え、許可範囲を広げない。</summary>
+    /// <summary>既定設定で Microsoft のトークンを拒否し、Google のトークンを受け入れる。</summary>
     [Fact]
-    public async Task ConfiguredProvidersReplaceDefaults()
+    public async Task DefaultProvidersRejectMicrosoft()
     {
-        await using var host = await CreateHostAsync(new() { ["Firebase:AllowedProviders:0"] = "google.com" });
+        await using var host = await CreateHostAsync();
         var payload = Payload(host.Clock);
         payload["firebase"]!["sign_in_provider"] = "microsoft.com";
         using var rejected = await SendAsync(host, Sign(payload));
@@ -525,6 +525,7 @@ public sealed partial class FirebaseHumanAuthenticationTests(FirebaseTestKeys ke
     [Theory]
     [InlineData("Firebase:ProjectId", "")]
     [InlineData("Firebase:ProjectId", "https://attacker.invalid")]
+    [InlineData("Firebase:AllowedProviders:0", "microsoft.com")]
     [InlineData("Firebase:AllowedProviders:0", "password")]
     [InlineData("Firebase:ClockSkewSeconds", "300")]
     public void InvalidConfigurationIsRejected(string key, string value)

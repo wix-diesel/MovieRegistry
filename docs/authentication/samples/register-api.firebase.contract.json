@@ -5,8 +5,7 @@
   "Firebase": {
     "ProjectId": "<FIREBASE_PROJECT_ID>",
     "AllowedProviders": [
-      "google.com",
-      "microsoft.com"
+      "google.com"
     ],
     "ClockSkewSeconds": 30
   },

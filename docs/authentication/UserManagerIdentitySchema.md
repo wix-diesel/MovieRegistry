@@ -35,7 +35,7 @@ DB やアプリ実行環境の既定カルチャーに依存させず、検索�
 ## Identity と監査
 
 UserIdentities は Issuer＋ExternalUserId を大文字小文字を区別して一意にする。
-IdentityProvider は Firebase のみ（Google/Microsoft は OAuth provider であり、この列には入れない）。
+IdentityProvider は Firebase のみ（Google は OAuth provider であり、この列には入れない）。
 検索結果は末尾スペースを含めて序数比較し、SQL が同値扱いする UID/issuer の取り違えも拒否する。
 有効行は RevokedAt が null。UserId＋IdentityProvider のフィルター付き一意インデックスにより、
 異なる issuer/UID の同時紐付けも一件だけ成功する。失効行は履歴として保持し、UID の他ユーザーへの再割当も拒否する。

@@ -7,7 +7,6 @@ interface DeploymentConfig {
   firebaseApiKey?: string
   firebaseAppId?: string
   passwordLoginEnabled?: boolean
-  googleOnly?: boolean
 }
 
 declare global {
@@ -24,5 +23,3 @@ export const deploymentConfig = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN === 'r
 export const passwordLoginEnabled = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN === 'runtime'
   ? deploymentConfig?.passwordLoginEnabled === true
   : import.meta.env.DEV && import.meta.env.VITE_ENABLE_PASSWORD_LOGIN === 'true'
-
-export const microsoftLoginEnabled = deploymentConfig?.googleOnly !== true

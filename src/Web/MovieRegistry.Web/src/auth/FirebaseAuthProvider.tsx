@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import type { PropsWithChildren } from 'react'
 import {
   GoogleAuthProvider,
-  OAuthProvider,
   onIdTokenChanged,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -11,7 +10,7 @@ import {
 } from 'firebase/auth'
 import type { Auth, ParsedToken, User } from 'firebase/auth'
 import type { AuthSession, FirebaseLogin } from '../models/auth'
-import { microsoftLoginEnabled, passwordLoginEnabled } from '../deploymentConfig'
+import { passwordLoginEnabled } from '../deploymentConfig'
 import { AuthProvider } from './AuthProvider'
 import { firebaseSignInError, firebaseUsesPopup, startFirebaseAuth } from './firebaseAuth'
 import { clearInvitationToken } from './invitationToken'
@@ -56,6 +55,11 @@ export default function FirebaseAuthProvider({ children }: PropsWithChildren) {
         try {
           const result = await user.getIdTokenResult()
           if (active && version === eventVersion && client.currentUser === user) {
+            if (result.signInProvider === 'microsoft.com') {
+              setSession({ user: null, claims: readClaims() })
+              setAuthError('Microsoft ログインは終了しました。別の方法でログインしてください。')
+              return
+            }
             setSession({ user, claims: readClaims(result.claims) })
             setAuthError(null)
           }
@@ -104,11 +108,7 @@ export default function FirebaseAuthProvider({ children }: PropsWithChildren) {
       return
     }
 
-    if (method === 'microsoft' && !microsoftLoginEnabled)
-      throw new Error('このサインイン方法は利用できません。')
-    const identityProvider = method === 'google'
-      ? new GoogleAuthProvider()
-      : new OAuthProvider('microsoft.com')
+    const identityProvider = new GoogleAuthProvider()
     try {
       if (firebaseUsesPopup) {
         await signInWithPopup(auth, identityProvider)

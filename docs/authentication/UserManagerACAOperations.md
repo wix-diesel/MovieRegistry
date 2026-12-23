@@ -54,11 +54,11 @@ Collector/Register の最新権限クライアントの HTTP timeout は現行 8
 
 ## Secretローテーション（先にステージング演習）
 
-1. Microsoft OAuth Web、各Entra CCF、Firebase専用SA JSON、SQL、Blob、GHCRを別の用途/所有者で管理する。対象project/ClientId、Secretのkey ID/期限/参照revisionのみ台帳に記録する。
-2. 新key/Secretを作り、Key Vaultなら新しい**バージョン固定URI**、ACA secretなら新しい名前で登録する。SAはUserManager専用read-only volume、最小IAM。新Secretの値をGit、CLI引数、CIへ渡さない。Microsoft OAuthはFirebase provider側も更新する。
+1. 各Entra CCF、Firebase専用SA JSON、SQL、Blob、GHCRを別の用途/所有者で管理する。対象project/ClientId、Secretのkey ID/期限/参照revisionのみ台帳に記録する。
+2. 新key/Secretを作り、Key Vaultなら新しい**バージョン固定URI**、ACA secretなら新しい名前で登録する。SAはUserManager専用read-only volume、最小IAM。新Secretの値をGit、CLI引数、CIへ渡さない。
 3. 新revisionを作成または対象revisionを再起動し、singletonを新credentialでロードさせる。同じ Secret 名を更新した場合の再起動は `az containerapp revision restart -g "$resource_group" -n "$app_name" --revision "$revision"`。Testing の API へ [Firebase Admin の設定](FirebaseAdmin.md) と [Claims Job の配置例](samples/usermanager-claims-sync-job.aca.yaml) と同じ読み取り専用 volume を追加する。Job の Secret 参照も切り替え、旧実行の終了を確認してから新しく起動する。OAuth Secret を provider 側だけが消費する構成では、provider 更新後の新規セッションで反映を確認する。
-4. HTTP /aliveに加えて、Google/Microsoft新規ログイン、各CCFの**新規token取得と内部API呼出し**、専用test UIDのFirebase get/Claims update/read-back/disable/revokeを検証。既存token cacheの成功を新credentialの証拠としない。
-5. 新資格情報で実操作に成功してから旧 revision/Job の参照を停止する。SA は旧キーを無効化し、API と Job を新規プロセスで再確認してから旧キーを削除する。Microsoft OAuth は新規ログインを確認して旧 Secret を削除し、再度ログインを確認する。失敗時は旧キーが有効なうちに旧設定へ戻して再起動する。漏洩時は無効化を優先し、DB 正本から同期を回復する。
+4. HTTP /aliveに加えて、Google新規ログイン、各CCFの**新規token取得と内部API呼出し**、専用test UIDのFirebase get/Claims update/read-back/disable/revokeを検証。既存token cacheの成功を新credentialの証拠としない。
+5. 新資格情報で実操作に成功してから旧 revision/Job の参照を停止する。SA は旧キーを無効化し、API と Job を新規プロセスで再確認してから旧キーを削除する。失敗時は旧キーが有効なうちに旧設定へ戻して再起動する。漏洩時は無効化を優先し、DB 正本から同期を回復する。
 
 管理者の**読取り専用**確認例（出力にSecret値を含めない）:
 

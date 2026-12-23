@@ -18,7 +18,7 @@
 | UI | [ui.firebase.env.example](samples/ui.firebase.env.example) | #589/#594。Viteの公開設定と同一オリジンhelper |
 | Entraのresource側定義断片 | [entra-roles.contract.json](samples/entra-roles.contract.json) | #572。Application限定rolesと`idtyp`の要件。直接適用するmanifestではない |
 
-## Firebase / UI / Microsoft OAuth
+## Firebase / UI / Google OAuth
 
 Spark を維持する。開発検証用の Firebase メール・パスワード認証は明示的に有効にする。設定と運用は [開発環境のメール・パスワード認証](PasswordLoginDev.md) を参照する。
 Firebase projectへのCloud Billing紐付けはBlazeへの移行を伴うため、この作業の前提にしない。[F1]
@@ -26,31 +26,27 @@ Firebase projectへのCloud Billing紐付けはBlazeへの移行を伴うため�
 | 設定キー・管理項目 | 値・合格条件 | 設定する場所 |
 |---|---|---|
 | API共通`Firebase:ProjectId` / `VITE_FIREBASE_PROJECT_ID` | 同じproject ID。project number、Web App ID、Microsoft ClientIdと取り違えない | 三API、UIビルド |
-| `Firebase:AllowedProviders` | `google.com`、`microsoft.com` から選択。Azure PROD と有効化した Azure DEV は `google.com` | 三 API |
+| `Firebase:AllowedProviders` | 既定値は `["google.com"]`。他の値は起動時に拒否する | 三 API |
 | `Firebase:EnablePasswordLogin` / `Firebase:PasswordLoginProjectId` | フラグが厳密に `true` かつ許可するプロジェクト ID が `Firebase:ProjectId` と一致した場合に、確認済みメールの `password` を許可 | 三 API |
 | `Firebase:ClockSkewSeconds` | 初期値30。Firebase issuer/audienceはProjectIdから固定し、未検証tokenから生成しない | 三API |
 | `VITE_FIREBASE_API_KEY` / `VITE_FIREBASE_APP_ID` | FirebaseコンソールのWeb構成。API keyは公開ブラウザー構成であり、サーバーSecretではない | UIビルド |
 | `VITE_FIREBASE_AUTH_DOMAIN` | UIのhelperホスト名。scheme/pathを付けない | UIビルド、Firebase Authorized domains |
 | UIの三API URL / APIの`Cors:AllowedOrigins` | ステージング専用HTTPS origin。意図するUI originだけを許可 | UIビルド、API配置構成 |
 | Google provider | Firebaseコンソールで有効。対象Web OAuth client、同意画面・テスト利用者制限・認可済みURIを確認 | Firebase/Google管理面 |
-| Microsoft provider ID | `microsoft.com`。SDKのend-to-end OAuthを利用 | Firebase、UI。Microsoft access tokenを自APIへ送らない |
-| Microsoft OAuth Web登録 | Firebase専用の別登録。組織＋個人Microsoftアカウント、`AzureADandPersonalMicrosoftAccount`、tenantは`common`相当 | Entra管理面。既存SPA/M2M登録を流用しない |
-| Microsoft OAuth ClientId / Client Secret | FirebaseのMicrosoft providerへ登録。SecretはUI/APIの公開設定へ渡さない | Firebase管理面、運用者の安全な保管先 |
-| callback | 最終的に`https://<UI_HOST>/__/auth/handler`をWeb redirect URIへ登録。コンソール表示URI・実際のOAuth要求と照合 | Microsoft Web登録、Google OAuth設定、Firebase |
+| callback | 最終的に`https://<UI_HOST>/__/auth/handler`をWeb redirect URIへ登録。コンソール表示URI・実際のOAuth要求と照合 | Google OAuth設定、Firebase |
 
 既定の`https://<PROJECT_ID>.firebaseapp.com/__/auth/handler`と、同一オリジン化後のURIを混同しない。
 必要な移行期間のURIを明示し、不要な旧URIの削除は動作確認後の別作業とする。
-MicrosoftはGraphの追加データ権限を要求せず、signinの基本情報だけを利用する。[F2]
+切替前に三 API の許可リストから `microsoft.com` を除き、Microsoft のみでログインしていた利用者は[本人確認手順](UserManagerIdentityMaintenance.md)に従って Google での利用を準備する。Firebase 側の Microsoft プロバイダーも無効にする。サービス間認証の Entra 登録は維持する。
 
 配布用 nginx イメージは、`/__/auth/`と`/__/firebase/init.json`のGET/POSTをビルド時に確定した`https://<PROJECT_ID>.firebaseapp.com`へ転送する。
 同一オリジンの設定手順と実機確認は [OAuth helper の運用手順](FirebaseOAuthHelper.md) を参照。[F3]
-組織の同意制限/Conditional AccessでMicrosoftログインできない場合は管理者確認を要し、認可の迂回で解消しない。
 同じメールの別UIDを統合しない。Email/verifiedだけでは招待済み・Activeにしない。
 
 ### UI の開発時確認
 
-1. `src/Web/MovieRegistry.Web/.env.development.local` に、検証用 Firebase プロジェクトの Web 構成をサンプルのキーで設定しを指定する。開発サーバーのホストを Firebase の Authorized domains に追加し、Google と Microsoft の両プロバイダーを有効にする。開発環境で Firebase の既定の helper を使う場合、`VITE_FIREBASE_AUTH_DOMAIN` は検証プロジェクトの `<PROJECT_ID>.firebaseapp.com` を指定する。
-2. `src/Web/MovieRegistry.Web` で `pnpm install --frozen-lockfile` と `pnpm dev` を実行し、同じブラウザープロファイルの二つのタブで `/login` を開く。Google と Microsoft を順番に選び、リダイレクトから戻ったときにログイン状態が復元され、ログアウトが両タブに反映されることを確認する。招待前のテスト利用者には利用権限が未割当と表示される。
+1. `src/Web/MovieRegistry.Web/.env.development.local` に、検証用 Firebase プロジェクトの Web 構成をサンプルのキーで設定する。開発サーバーのホストを Firebase の Authorized domains に追加し、Google プロバイダーを有効にする。開発環境で Firebase の既定の helper を使う場合、`VITE_FIREBASE_AUTH_DOMAIN` は検証プロジェクトの `<PROJECT_ID>.firebaseapp.com` を指定する。
+2. `src/Web/MovieRegistry.Web` で `pnpm install --frozen-lockfile` と `pnpm dev` を実行し、同じブラウザープロファイルの二つのタブで `/login` を開く。Google を選び、リダイレクトから戻ったときにログイン状態が復元され、ログアウトが両タブに反映されることを確認する。招待前のテスト利用者には利用権限が未割当と表示される。
 3. SDK をテスト用の応答に差し替えた確認は `pnpm exec vitest run tests/auth/FirebaseAuthProvider.test.tsx` で再現できる。
 
 Firebase の初期化・ログインに失敗した場合は画面にエラーを表示する。配布ビルドの公開設定は起動時に同一 HTTPS オリジンと照合する。
@@ -123,7 +119,6 @@ Register は `MovieRegisterApi:UseInternalCatalog=true` の場合に内部照会
 
 | 資格情報 | 後続契約・注入先 | 保存先・所有範囲 |
 |---|---|---|
-| Microsoft OAuth Web Secret | FirebaseのMicrosoft provider設定。VITEやAPIのM2M節には入れない | 運用者の保管先＋Firebase。key ID/期限/更新日だけを台帳へ |
 | 各callerのEntra CCF Secret | APIは`M2MClients__Catalog__ClientSecret` / `M2MClients__UserAuthorization__ClientSecret` / `M2MClients__ImportTaskAuthorization__ClientSecret`。CLIは`MOVIEREGISTER_M2MClients__Catalog__ClientSecret` | 各サービスだけが読むACA secretまたは既存Key Vault参照。CLIはローカル秘密ストア/保護された環境変数 |
 | Firebase Admin SAキー | UserManagerだけ。`FirebaseAdmin:Enabled=true` を明示する。`CredentialSource=ServiceAccountFile`、`CredentialFile`にread-only secret volumeの絶対パス | 既存Key VaultがあればACAの参照を利用、なければ限定ACA secret。アプリはvolumeのファイルだけを読む。新しい固定費を前提にしない |
 
@@ -133,7 +128,7 @@ SAはUserManager専用、対象Firebase projectへの`firebaseauth.users.get`と
 キーの`project_id`とFirebase:ProjectId、SA identity、対象projectのIAM bindingを運用者が照合する。private_keyは表示・記録しない。
 キーの実値はGit、通常appsettings、VITE、build args、Docker layer、Issue/PR/CIログへ入れない。
 
-更新手順は[ステージング確認手順](StagingChecklist.md)のR1/R2。OAuth Secretは期限30日前/7日前、SAキーは90日を初期の運用目安とし、製品の強制期限とは区別する。
+更新手順は[ステージング確認手順](StagingChecklist.md)のR1/R2。CCF Secretは期限30日前/7日前、SAキーは90日を初期の運用目安とし、製品の強制期限とは区別する。
 WIFはACA→Google→Firebaseの実動作と課金分離が未検証。Spark維持の別project PoCが成立するまで初期のSAキー方式を置き換えない。
 
 ## 一次資料
@@ -141,7 +136,6 @@ WIFはACA→Google→Firebaseの実動作と課金分離が未検証。Spark維�
 以下は仕様の根拠であり、実プロジェクトを確認した証拠ではない。参照日: 2026-11-17（日本時間）。
 
 - [F1 Firebase pricing plans](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans)
-- [F2 Microsoft provider](https://firebase.google.com/docs/auth/web/microsoft-oauth)
 - [F3 redirectの同一オリジンproxy](https://firebase.google.com/docs/auth/web/redirect-best-practices)
 - [M1 Entra client credentials](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow)
 - [M2 access token claims](https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference)

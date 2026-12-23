@@ -48,7 +48,7 @@ public static class FirebaseHumanAuthenticationExtensions
         ArgumentNullException.ThrowIfNull(configuration);
         var settings = configuration.GetSection("Firebase").Get<FirebaseHumanSettings>() ?? new();
         settings.AllowedProviders = configuration.GetSection("Firebase:AllowedProviders").Get<string[]>()
-            ?? ["google.com", "microsoft.com"];
+            ?? ["google.com"];
         settings.Validate();
         settings.PasswordLoginEnabled = configuration["Firebase:EnablePasswordLogin"] == "true" &&
             configuration["Firebase:PasswordLoginProjectId"] == settings.ProjectId;
@@ -169,7 +169,7 @@ internal sealed class FirebaseHumanSettings
     {
         if (string.IsNullOrWhiteSpace(ProjectId) || ProjectId.Length > 128 ||
             ProjectId.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') || ClockSkewSeconds != 30 ||
-            AllowedProviders is not { Length: > 0 } || AllowedProviders.Any(p => p is not ("google.com" or "microsoft.com")))
+            AllowedProviders is not { Length: > 0 } || AllowedProviders.Any(p => p != "google.com"))
         {
             throw new InvalidOperationException("Firebase の ProjectId、AllowedProviders、ClockSkewSeconds を確認してください。");
         }

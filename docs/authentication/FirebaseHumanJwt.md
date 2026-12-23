@@ -20,7 +20,7 @@ app.MapGet("/signed-in", () => Results.Ok())
 | 設定 | 登録時の条件 |
 |---|---|
 | `Firebase:ProjectId` | 必須。英数字とハイフンのみ。issuer と audience を固定し、トークンから取得先を作らない |
-| `Firebase:AllowedProviders` | Google / Microsoft だけからなる非空配列。未指定時は両者、指定時は配列を置換 |
+| `Firebase:AllowedProviders` | `google.com` のみ。未指定時も同じ |
 | `Firebase:EnablePasswordLogin` / `Firebase:PasswordLoginProjectId` | 開発検証用。フラグが `true` でプロジェクト ID が一致した場合に、`email_verified` が JSON の `true` である `password` トークンを許可 |
 | `Firebase:ClockSkewSeconds` | 未指定時も 30。30 以外は拒否 |
 
@@ -36,7 +36,7 @@ RS256、非空 kid、固定 issuer、project audience 一値、署名、exp、�
 
 - sub: 非空文字列、128 文字以内。
 - exp / iat / auth_time: 非負の整数秒。exp は期限内、iat / auth_time は未来 30 秒以内。iat は exp より前、auth_time は iat + 30 秒以内。
-- firebase.sign_in_provider: 設定で許可した Google / Microsoft。
+- firebase.sign_in_provider: Google（パスワード認証は別途有効化した場合のみ）。
 - role: 存在すれば User / Writer / Admin の一値。
 - app_user_id: 存在すれば空でない GUID。
 - claims_version: 存在すれば JSON number の正整数、最大 9,007,199,254,740,991。

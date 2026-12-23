@@ -36,7 +36,6 @@ vi.mock('firebase/auth', () => ({
   signInWithRedirect: sdk.signInWithRedirect,
   signOut: sdk.signOut,
   GoogleAuthProvider: class { providerId = 'google.com' },
-  OAuthProvider: class { constructor(readonly providerId: string) {} },
 }))
 
 
@@ -117,7 +116,7 @@ describe('Firebase 認証', () => {
     vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', 'runtime')
     vi.stubEnv('VITE_ENABLE_PASSWORD_LOGIN', 'true')
     vi.stubGlobal('movieRegistryDeployment', {
-      firebaseAuthDomain: 'ui.staging.example.invalid', passwordLoginEnabled: flag, googleOnly: true,
+      firebaseAuthDomain: 'ui.staging.example.invalid', passwordLoginEnabled: flag,
     })
     await mountProvider({ withApp: true })
     expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeEnabled()
@@ -130,7 +129,7 @@ describe('Firebase 認証', () => {
   it('uses the shared Firebase session and prevents overlapping submissions', async () => {
     vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', 'runtime')
     vi.stubGlobal('movieRegistryDeployment', {
-      firebaseAuthDomain: 'ui.staging.example.invalid', passwordLoginEnabled: true, googleOnly: true,
+      firebaseAuthDomain: 'ui.staging.example.invalid', passwordLoginEnabled: true,
     })
     const pending = Promise.withResolvers<void>()
     const user = createUser('password-uid')
@@ -190,7 +189,7 @@ describe('Firebase 認証', () => {
 
     await act(async () => redirect.resolve(null))
     await waitFor(() => expect(authState.isLoading).toBe(false))
-    expect(screen.getByRole('button', { name: 'Microsoft でログイン' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument()
     expect(sdk.initializeApp).toHaveBeenCalledExactlyOnceWith({
       apiKey: 'development-fixture', appId: 'development-fixture',
       projectId: 'development-fixture', authDomain: 'development-fixture.firebaseapp.com',
@@ -224,10 +223,9 @@ describe('Firebase 認証', () => {
     expect(sdk.signInWithRedirect).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['Sign in with Google', 'google.com'],
-    ['Microsoft でログイン', 'microsoft.com'],
-  ])('%s のログイン開始とリダイレクト後の認証状態を反映する', async (name, providerId) => {
+  it('Google のログイン開始とリダイレクト後の認証状態を反映する', async () => {
+    const name = 'Sign in with Google'
+    const providerId = 'google.com'
     const { unmount } = await mountProvider({ withApp: true })
     fireEvent.click(await screen.findByRole('button', { name }))
     await waitFor(() => expect(sdk.signInWithRedirect).toHaveBeenCalledWith(
@@ -279,7 +277,7 @@ describe('Firebase 認証', () => {
     })
     expect(await authState.getIdToken?.()).toBe('test-id-token')
     fireEvent.click(screen.getByRole('button', { name: 'ログアウト' }))
-    expect(await screen.findByRole('button', { name: 'Microsoft でログイン' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument()
     expect(sdk.signOut).toHaveBeenCalledExactlyOnceWith(sdk.client)
     expect(await authState.getIdToken?.()).toBeNull()
     expect(authState.firebaseUid).toBeNull()
@@ -298,6 +296,16 @@ describe('Firebase 認証', () => {
     expect(await authState.getIdToken?.(true)).toBe('refreshed-test-token')
     expect(user.getIdToken).toHaveBeenLastCalledWith(true)
     expect(await authState.getIdToken()).toBe('refreshed-test-token')
+  })
+
+  it('保存済みの Microsoft セッションから権限やトークンを復元しない', async () => {
+    const user = createUser('old-uid')
+    user.getIdTokenResult.mockResolvedValue({ ...tokenResult(approved), signInProvider: 'microsoft.com' })
+    sdk.client.currentUser = user
+    await mountProvider()
+    await waitFor(() => expect(authState.authError).toContain('Microsoft'))
+    expect(authState).toMatchObject({ isAuthenticated: false, firebaseUid: null, roles: [] })
+    expect(await authState.getIdToken()).toBeNull()
   })
 
   it('別タブからアカウントが変わると、処理中の旧 Claims と旧トークンを破棄する', async () => {

@@ -1,5 +1,7 @@
 # MovieRegistry 認証・ユーザー管理基盤 再設計書
 
+> 更新後のユーザー認証では Microsoft ログインを廃止した。以下の Microsoft OAuth に関する記述は設計当時のものであり、現行の設定は [Configuration.md](Configuration.md) を参照する。
+
 切替後の現行設定と Graph 廃止手順は [#601 の運用手順](PostCutoverCleanup.md) を参照する。以下の現況調査と段階移行の記載は採用時点の設計記録。
 
 作成日：2026-11-15（日本時間）  
