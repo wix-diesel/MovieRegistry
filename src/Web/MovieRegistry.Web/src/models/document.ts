@@ -14,6 +14,8 @@ export type RequiredDocumentAction =
   | { kind: 'Terms'; version: number; action: 'Agree' }
   | { kind: 'Privacy'; version: number; action: 'Acknowledge' }
 
+export type ConfirmedDocumentAction = RequiredDocumentAction & { confirmed: true }
+
 /** 公開済みの指定版。日時は UTC。 */
 export interface DocumentVersion extends DocumentReference {
   body: string

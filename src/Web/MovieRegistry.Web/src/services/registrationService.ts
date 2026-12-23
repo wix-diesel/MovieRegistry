@@ -1,9 +1,6 @@
-import type { RequiredDocumentAction } from '../models/document'
-import { getDocumentVersion } from './documentService'
+import type { ConfirmedDocumentAction, RequiredDocumentAction } from '../models/document'
 import { ApiError } from './httpClient'
 import { userManagerClient } from './userManagerClient'
-
-export type { RequiredDocumentAction } from '../models/document'
 
 export interface Registration {
   status: 'NotRegistered' | 'Invited' | 'PendingApproval' | 'PendingActivation' | 'Active' |
@@ -12,15 +9,17 @@ export interface Registration {
   mailboxVerified: boolean
 }
 
-interface InvitationPreview {
-  kind: 'New' | 'Migration'
+export type InvitationKind = 'New' | 'Migration'
+
+export interface InvitationPreview {
+  kind: InvitationKind
   requiredActions: RequiredDocumentAction[]
 }
 
-interface InvitationAcceptance {
+export interface InvitationAcceptance {
   token: string
   userName?: string
-  actions: (RequiredDocumentAction & { confirmed: true })[]
+  actions: ConfirmedDocumentAction[]
 }
 
 const requestSignal = (page: AbortSignal) => AbortSignal.any([page, AbortSignal.timeout(10_000)])
@@ -35,9 +34,6 @@ const writeOptions = (key: string, signal: AbortSignal) => ({
 
 export const previewInvitation = (token: string, signal: AbortSignal) =>
   userManagerClient.post<InvitationPreview>('invitations/preview', { token }, { signal: requestSignal(signal) })
-
-export const getInvitationDocument = ({ kind, version }: RequiredDocumentAction, signal: AbortSignal) =>
-  getDocumentVersion(kind, version, requestSignal(signal))
 
 export const acceptInvitation = (input: InvitationAcceptance, key: string, signal: AbortSignal) =>
   userManagerClient.post<Registration>('invitations/accept', input, writeOptions(key, signal))

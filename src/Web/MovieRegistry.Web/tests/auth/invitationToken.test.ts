@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  captureInvitationToken, claimInvitationToken, clearInvitationToken, getInvitationToken, rememberInvitationRedirect,
+  captureInvitationToken, claimInvitationToken, clearInvitationToken, getInvitationToken, getInvitationTokenIssue,
+  rememberInvitationRedirect,
 } from '../../src/auth/invitationToken'
 
 const fakeToken = 'A'.repeat(43)
@@ -41,6 +42,7 @@ describe('invitationToken', () => {
     captureInvitationToken()
     expect(window.location.search + window.location.hash).toBe('')
     expect(getInvitationToken()).toBeNull()
+    expect(getInvitationTokenIssue('first')).toContain('招待リンクが無効です')
   })
 
   it('discards an expired token on return and clears a pending token on unrelated loads', () => {
@@ -68,7 +70,9 @@ describe('invitationToken', () => {
     captureInvitationToken()
     expect(claimInvitationToken('first')).toBe(fakeToken)
     expect(getInvitationToken('first')).toBe(fakeToken)
+    expect(getInvitationTokenIssue('first')).toBeNull()
     expect(claimInvitationToken('other')).toBeNull()
+    expect(getInvitationTokenIssue('other')).toContain('この招待を開いたアカウントで')
     rememberInvitationRedirect()
     expect(sessionStorage.getItem(redirectKey)).toBeNull()
   })

@@ -5,6 +5,7 @@ const tokenPattern = /^[a-zA-Z0-9_-]{43}$/
 
 let token: string | null = null
 let owner: string | null = null
+let invalidLink = false
 
 export const clearInvitationRedirect = () => {
   try {
@@ -17,6 +18,7 @@ export const clearInvitationRedirect = () => {
 export const clearInvitationToken = () => {
   token = null
   owner = null
+  invalidLink = false
   clearInvitationRedirect()
 }
 
@@ -37,6 +39,7 @@ export const captureInvitationToken = () => {
     window.history.replaceState(window.history.state, '', invitationPath)
     const values = new URLSearchParams(hash.slice(1)).getAll('token')
     if (values.length === 1 && tokenPattern.test(values[0])) token = values[0]
+    else invalidLink = Boolean(hash || search)
   } else if (restored && typeof restored === 'object' &&
       'token' in restored && typeof restored.token === 'string' && tokenPattern.test(restored.token) &&
       'expiresAt' in restored && typeof restored.expiresAt === 'number' &&
@@ -46,6 +49,12 @@ export const captureInvitationToken = () => {
 }
 
 export const getInvitationToken = (uid?: string | null) => owner === null || owner === uid ? token : null
+
+export const getInvitationTokenIssue = (uid: string | null) => {
+  if (invalidLink) return '招待リンクが無効です。管理者から届いたリンクを確認してください。'
+  if (owner !== null && owner !== uid) return 'この招待を開いたアカウントでログインし直してください。'
+  return null
+}
 
 export const claimInvitationToken = (uid: string) => {
   const current = getInvitationToken(uid)

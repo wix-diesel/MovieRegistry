@@ -82,7 +82,7 @@ export const LoginPage = () => {
       ) : (
         <>
           <p className="auth-help">{getInvitationToken()
-            ? '招待先と一致する確認済みメールアドレスでログインすると、登録が完了します。'
+            ? '招待先と一致する確認済みメールアドレスでログインし、登録手続きに進んでください。'
             : 'ログイン方法を選択してください。'}</p>
           <div className="auth-provider-actions">
             <button
