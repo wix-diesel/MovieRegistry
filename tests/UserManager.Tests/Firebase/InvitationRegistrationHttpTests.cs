@@ -104,6 +104,7 @@ public sealed partial class AdminUsersHttpTests
             row.Action == UserAuditActions.InvitationAccept && row.IsOperationReceipt, Ct);
         Assert.Equal("VerifiedProviderEmail", receipt.VerificationMethod);
         Assert.DoesNotContain(logs.Messages, message => message.Contains(token) || message.Contains(email));
+        await AssertDocumentReadbackAfterSignInAsync(host, client, db, uid, user.UserId, uid, historyCount: 2);
     }
 
     /// <summary>初回応答を失っても旧版の要求を再送でき、変更した招待や文書操作は同じキーで受け付けない。</summary>

@@ -13,7 +13,7 @@ namespace UserManager.API.Infrastructures.Migrations
     [DbContext(typeof(UserDbContext))]
     partial class UserDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261220063104_AddDocumentActions";
+        public override string LastMigrationId => "20261223135502_AddInitialDocumentExemptionRuns";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -225,6 +225,31 @@ namespace UserManager.API.Infrastructures.Migrations
                     b.ToTable("InitialDocumentExemptions", t =>
                         {
                             t.HasCheckConstraint("CK_InitialDocumentExemptions_Version", "[Version] = 1");
+                        });
+                });
+
+            modelBuilder.Entity("UserManager.API.Domain.Entities.InitialDocumentExemptionRun", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PrivacyCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TermsCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InitialDocumentExemptionRuns", t =>
+                        {
+                            t.HasCheckConstraint("CK_InitialDocumentExemptionRuns_Counts", "[Id] = 1 AND [UserCount] >= 0 AND [TermsCount] = [UserCount] AND [PrivacyCount] = [UserCount]");
                         });
                 });
 

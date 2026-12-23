@@ -61,6 +61,7 @@ public sealed partial class AdminUsersHttpTests
             (history.UserId, history.Kind, history.Version, history.Action, history.ActedAt, history.Source));
         Assert.Single(await db.InitialDocumentExemptions.ToListAsync(Ct));
         Assert.Single(host.Writes);
+        await AssertDocumentReadbackAfterSignInAsync(host, client, db, uid, legacy.Id, "既存の名前", historyCount: 1);
     }
 
     /// <summary>片方だけ対応が必要な移行招待で、履歴の保存が失敗した場合は紐付けと招待消費も取り消す。</summary>

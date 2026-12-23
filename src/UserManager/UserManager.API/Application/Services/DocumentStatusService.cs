@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Diagnostics;
 using DotNext;
 using Microsoft.EntityFrameworkCore;
 using MovieCollector.Shared.Authorization;
@@ -31,6 +32,8 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
 {
     internal async Task<DocumentAuthorizationStatus> CheckAuthorizationAsync(Guid userId, CancellationToken ct)
     {
+        var started = Stopwatch.GetTimestamp();
+        var outcome = DocumentAuthorizationStatus.Unavailable;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(5));
         try
@@ -42,13 +45,19 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
                 status.Value.Privacy.Status == DocumentActionStatus.Unavailable)
                 return DocumentAuthorizationStatus.Unavailable;
 
-            return status.Value.Terms.Status == DocumentActionStatus.Required ||
+            outcome = status.Value.Terms.Status == DocumentActionStatus.Required ||
                 status.Value.Privacy.Status == DocumentActionStatus.Required
                 ? DocumentAuthorizationStatus.ActionRequired : DocumentAuthorizationStatus.Allowed;
+            return outcome;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return DocumentAuthorizationStatus.Unavailable;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+                DocumentMonitoring.RecordAuthorization(started, outcome);
         }
     }
 

@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using UserManager.API.Application.DTOs;
+using UserManager.API.Application.Services;
+using UserManager.API.Cli;
 using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructures.Repository;
 using ApiHost = UserManager.Tests.Firebase.AdminUsersHttpTests.ApiHost;
@@ -162,6 +164,75 @@ public sealed class UserDocumentActionsHttpTests
         using var remaining = await SendAsync(client, [currentPrivacy]);
         var acknowledged = Assert.Single(await ReadSuccessAsync(remaining));
         Assert.Equal(("Privacy", 2, "Acknowledge"), (acknowledged.Kind, acknowledged.Version, acknowledged.Action));
+    }
+
+    /// <summary>同時改定と通知版の判定、別セッションでの操作、公開済みでも施行前の拒否と取消を検証する。</summary>
+    [SqlServerFact]
+    public async Task SqlServerRevisionScheduleAppliesIndependentlyOfAnnouncements()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var db = database.Open();
+        await using var host = new ApiHost(db.Database.GetConnectionString());
+        var actor = await host.SeedAsync(db, "document-publication", AppRoles.User);
+        using var original = CreateClient(host, actor.Token);
+        using var other = CreateClient(host, host.SignInWithoutAppClaims(actor.Uid));
+        var now = await db.Database.SqlQuery<DateTime>($"SELECT SYSUTCDATETIME() AS [Value]").SingleAsync(Ct);
+        now = DateTime.SpecifyKind(now, DateTimeKind.Utc);
+        await PublishAsync(Revision("Terms", 1, -8), Revision("Privacy", 1, -8));
+        db.InitialDocumentExemptions.AddRange(
+            new InitialDocumentExemption { UserId = actor.Id, Kind = "Terms" },
+            new InitialDocumentExemption { UserId = actor.Id, Kind = "Privacy" });
+        await db.SaveChangesAsync(Ct);
+
+        await PublishAsync(Revision("Privacy", 2, -7, requiresAction: false));
+        await AssertRequiredAsync();
+        await PublishAsync(Revision("Terms", 2, -6));
+        await AssertRequiredAsync(new RequiredDocumentActionDto("Terms", 2, "Agree"));
+        await PublishAsync(Revision("Terms", 3, -5), Revision("Privacy", 3, -5));
+        await AssertRequiredAsync(new("Terms", 3, "Agree"), new("Privacy", 3, "Acknowledge"));
+        await PublishAsync(Revision("Privacy", 4, -4, requiresAction: false));
+        await AssertRequiredAsync(new("Terms", 3, "Agree"), new("Privacy", 4, "Acknowledge"));
+        await AssertOutcomeAsync(original, [Terms with { Version = 3 }, Privacy with { Version = 3 }], HttpStatusCode.Conflict);
+        Assert.Empty(await db.DocumentActions.ToListAsync(Ct));
+
+        using var confirmed = await SendAsync(other, [Terms with { Version = 3 }, Privacy with { Version = 4 }]);
+        Assert.Equal(2, (await ReadSuccessAsync(confirmed)).Length);
+        await AssertRequiredAsync();
+
+        await PublishAsync(Revision("Terms", 4, 1));
+        using var published = await original.GetAsync("/api/v1/documents/Terms/versions/4", Ct);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        Assert.Equal(now.AddDays(1), (await AssertRequiredAsync()).NextEffectiveAt);
+        await AssertOutcomeAsync(original, [Terms with { Version = 4 }], HttpStatusCode.Conflict);
+        Assert.True(await CancelDocumentCommand.CancelAsync(db, "Terms", 4, Ct));
+        using var cancelled = await original.GetAsync("/api/v1/documents/Terms/versions/4", Ct);
+        var cancelledVersion = Assert.IsType<DocumentVersionDto>(
+            await cancelled.Content.ReadFromJsonAsync<DocumentVersionDto>(Ct));
+        Assert.NotNull(cancelledVersion.CancelledAt);
+        Assert.Null((await AssertRequiredAsync()).NextEffectiveAt);
+        Assert.Equal(2, await db.DocumentActions.CountAsync(Ct));
+
+        DocumentVersion Revision(string kind, int version, int effectiveOffset, bool requiresAction = true) => new()
+        {
+            Kind = kind, Version = version, Body = "検証用本文", Changes = "変更点",
+            PublishedAt = now.AddDays(-9), EffectiveAt = now.AddDays(effectiveOffset), RequiresAction = requiresAction
+        };
+
+        async Task PublishAsync(params DocumentVersion[] editions)
+        {
+            foreach (var edition in editions)
+                await RegisterDocumentCommand.InsertAsync(db, edition, Ct);
+        }
+
+        async Task<UserDocumentStatusDto> AssertRequiredAsync(params RequiredDocumentActionDto[] expected)
+        {
+            using var response = await original.GetAsync("/api/v1/users/me/documents", Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var status = Assert.IsType<UserDocumentStatusDto>(
+                await response.Content.ReadFromJsonAsync<UserDocumentStatusDto>(Ct));
+            Assert.Equal(expected, status.RequiredActions.ToArray());
+            return status;
+        }
     }
 
     /// <summary>現行版の欠落や片方の保存失敗時に 503 を返し、履歴を残さない。</summary>

@@ -41,6 +41,8 @@ public class UserDbContext : DbContext
     /// <summary>文書の初版免除。</summary>
     public DbSet<InitialDocumentExemption> InitialDocumentExemptions => Set<InitialDocumentExemption>();
 
+    internal DbSet<InitialDocumentExemptionRun> InitialDocumentExemptionRuns => Set<InitialDocumentExemptionRun>();
+
     /// <summary>指定された接続構成でコンテキストを生成する。</summary>
     public UserDbContext(DbContextOptions<UserDbContext> options) : base(options)
     {
@@ -97,6 +99,14 @@ public class UserDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
         exemption.ToTable("InitialDocumentExemptions", table =>
             table.HasCheckConstraint("CK_InitialDocumentExemptions_Version", "[Version] = 1"));
+
+        modelBuilder.Entity<InitialDocumentExemptionRun>(run =>
+        {
+            run.Property(r => r.Id).ValueGeneratedNever();
+            run.ToTable("InitialDocumentExemptionRuns", table =>
+                table.HasCheckConstraint("CK_InitialDocumentExemptionRuns_Counts",
+                    "[Id] = 1 AND [UserCount] >= 0 AND [TermsCount] = [UserCount] AND [PrivacyCount] = [UserCount]"));
+        });
 
         modelBuilder.Entity<User>().HasKey(u => u.UserId);
 
