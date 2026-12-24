@@ -61,6 +61,7 @@ public class UserDbContext : DbContext
         {
             document.HasKey(d => new { d.Kind, d.Version });
             document.Property(d => d.Kind).HasMaxLength(16).UseCollation("Latin1_General_100_BIN2");
+            document.Property(d => d.MarkdownSha256).HasMaxLength(64).IsUnicode(false);
             document.HasIndex(d => new { d.Kind, d.EffectiveAt }).IsUnique();
             document.ToTable("DocumentVersions", table =>
             {
@@ -71,6 +72,8 @@ public class UserDbContext : DbContext
                 table.HasCheckConstraint("CK_DocumentVersions_PublishedAt", "[PublishedAt] <= [EffectiveAt]");
                 table.HasCheckConstraint("CK_DocumentVersions_CancelledAt",
                     "[CancelledAt] IS NULL OR [CancelledAt] < [EffectiveAt]");
+                table.HasCheckConstraint("CK_DocumentVersions_BodySource",
+                    "([Body] IS NOT NULL AND [MarkdownSha256] IS NULL) OR ([Body] IS NULL AND [MarkdownSha256] IS NOT NULL)");
             });
         });
 

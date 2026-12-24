@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using UserManager.API.Domain.Entities;
+using UserManager.API.Infrastructure.Storage;
 using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Cli;
@@ -11,7 +12,7 @@ internal static class RegisterDocumentCommand
 {
     internal const string Name = "register-document";
 
-    private sealed record Manuscript(string Kind, int Version, string Body, string Changes,
+    private sealed record Manuscript(string Kind, int Version, string Changes,
         DateTime PublishedAt, DateTime EffectiveAt, bool RequiresAction);
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
@@ -23,12 +24,12 @@ internal static class RegisterDocumentCommand
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
-    /// <summary>HTTP ホストを起動せず、入力の検証後に DB へ接続する。</summary>
+    /// <summary>HTTP ホストを起動せず、配信済み本文を確認してから DB に登録する。</summary>
     internal static async Task<int> RunAsync(string[] args)
     {
         if (args.Length != 1 || args[0] == "--help")
         {
-            Console.WriteLine("使い方: dotnet UserManager.API.dll register-document <原稿.json>");
+            Console.WriteLine("使い方: dotnet UserManager.API.dll register-document <文書情報.json>");
             return args is ["--help"] ? 0 : 1;
         }
 
@@ -38,7 +39,8 @@ internal static class RegisterDocumentCommand
             using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
-            await InsertAsync(db, document, CancellationToken.None);
+            var storage = scope.ServiceProvider.GetRequiredService<DocumentMarkdownStorage>();
+            await RegisterAsync(db, storage, document, CancellationToken.None);
             Console.WriteLine($"{document.Kind} 第 {document.Version} 版を登録しました。");
             return 0;
         }
@@ -48,11 +50,11 @@ internal static class RegisterDocumentCommand
         }
         catch (JsonException)
         {
-            Console.Error.WriteLine("原稿の JSON 形式、必須項目、値の型を確認してください。");
+            Console.Error.WriteLine("文書情報の JSON 形式、必須項目、値の型を確認してください。");
         }
         catch (Exception)
         {
-            Console.Error.WriteLine("登録に失敗しました。原稿のパス、DB 接続と登録状況を確認してください。");
+            Console.Error.WriteLine("登録に失敗しました。文書情報、Markdown の配置とアクセス権、DB 接続と登録状況を確認してください。");
         }
         return 1;
     }
@@ -64,8 +66,8 @@ internal static class RegisterDocumentCommand
             ?? throw new InvalidDataException("原稿がありません。");
         if (input.Kind is not ("Terms" or "Privacy") || input.Version < 1)
             throw new InvalidDataException("文書種別は Terms または Privacy、版番号は正の整数で指定してください。");
-        if (string.IsNullOrWhiteSpace(input.Body) || string.IsNullOrWhiteSpace(input.Changes))
-            throw new InvalidDataException("本文と変更点は空欄にできません。");
+        if (string.IsNullOrWhiteSpace(input.Changes))
+            throw new InvalidDataException("変更点は空欄にできません。");
         if (!input.RequiresAction && (input.Kind == "Terms" || input.Version == 1))
             throw new InvalidDataException("利用規約と初版は同意または確認を必須にしてください。");
         if (input.PublishedAt.Kind != DateTimeKind.Utc || input.EffectiveAt.Kind != DateTimeKind.Utc ||
@@ -74,9 +76,18 @@ internal static class RegisterDocumentCommand
 
         return new DocumentVersion
         {
-            Kind = input.Kind, Version = input.Version, Body = input.Body, Changes = input.Changes,
+            Kind = input.Kind, Version = input.Version, Changes = input.Changes,
             PublishedAt = input.PublishedAt, EffectiveAt = input.EffectiveAt, RequiresAction = input.RequiresAction
         };
+    }
+
+    /// <summary>配信済みの本文が読めることを確認し、照合値を DB に登録する。</summary>
+    internal static async Task RegisterAsync(UserDbContext db, DocumentMarkdownStorage storage, DocumentVersion document,
+        CancellationToken ct)
+    {
+        var markdown = await storage.ReadAsync(document.Kind, document.Version, ct);
+        document.MarkdownSha256 = markdown.Sha256;
+        await InsertAsync(db, document, ct);
     }
 
     /// <summary>初版の競合も防ぐため文書単位で排他し、取消済みを含む全版と比較する。</summary>

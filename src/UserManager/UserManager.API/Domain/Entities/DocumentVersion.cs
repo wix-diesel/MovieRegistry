@@ -9,8 +9,11 @@ public sealed class DocumentVersion
     /// <summary>文書ごとに 1 から始まる版番号。</summary>
     public int Version { get; set; }
 
-    /// <summary>本文。</summary>
-    public required string Body { get; set; }
+    /// <summary>Markdown 配信への切替前に登録した版の本文。</summary>
+    public string? Body { get; set; }
+
+    /// <summary>版別 Markdown の登録時の SHA-256。従来の DB 保存版では null。</summary>
+    public string? MarkdownSha256 { get; set; }
 
     /// <summary>変更点。</summary>
     public required string Changes { get; set; }

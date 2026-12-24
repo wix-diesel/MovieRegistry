@@ -9,13 +9,12 @@ namespace UserManager.Tests;
 public sealed class RegisterDocumentCommandTests
 {
     private const string Input = """
-        {"kind":"Privacy","version":1,"body":"本文","changes":"変更点","requiresAction":true,
+        {"kind":"Privacy","version":1,"changes":"変更点","requiresAction":true,
          "publishedAt":"2027-01-01T00:00:00Z","effectiveAt":"2027-01-02T00:00:00Z"}
         """;
 
     /// <summary>空欄、不正な日時、初版と規約の通知のみ指定を拒否する。</summary>
     [Theory]
-    [InlineData("本文", "　")]
     [InlineData("変更点", " ")]
     [InlineData("Privacy", "Other")]
     [InlineData("true", "false")]
@@ -39,6 +38,14 @@ public sealed class RegisterDocumentCommandTests
         Assert.False(RegisterDocumentCommand.Parse(revision.Replace("true", "false")).RequiresAction);
     }
 
+    /// <summary>本文を埋め込んだ従来の JSON は新版登録に使用できない。</summary>
+    [Fact]
+    public void InlineBodyIsRejected()
+    {
+        var json = Input.Replace("\"changes\":", "\"body\":\"本文\",\"changes\":");
+        Assert.Throws<JsonException>(() => RegisterDocumentCommand.Parse(json));
+    }
+
     /// <summary>版と施行日の順序が逆の同時投入は片方だけ成功し、保存済みの原稿を保持する。</summary>
     [SqlServerFact]
     public async Task ConflictingRevisionsAreSerialized()
@@ -46,8 +53,12 @@ public sealed class RegisterDocumentCommandTests
         var ct = TestContext.Current.CancellationToken;
         await using var database = await TestDatabase.CreateAsync();
         await using var db = database.Open();
-        await RegisterDocumentCommand.InsertAsync(db, RegisterDocumentCommand.Parse(Input), ct);
-        await RegisterDocumentCommand.InsertAsync(db, RegisterDocumentCommand.Parse(Input.Replace("Privacy", "Terms")), ct);
+        var privacy = RegisterDocumentCommand.Parse(Input);
+        privacy.MarkdownSha256 = new string('A', 64);
+        await RegisterDocumentCommand.InsertAsync(db, privacy, ct);
+        var terms = RegisterDocumentCommand.Parse(Input.Replace("Privacy", "Terms"));
+        terms.MarkdownSha256 = new string('B', 64);
+        await RegisterDocumentCommand.InsertAsync(db, terms, ct);
 
         var results = await Task.WhenAll(TryInsert(3, 4), TryInsert(4, 3));
         Assert.Single(results, success => success);
@@ -57,8 +68,9 @@ public sealed class RegisterDocumentCommandTests
         Assert.False(await TryInsert(5, saved.EffectiveAt.Day));
         Assert.False(await TryInsert(6, 1));
         Assert.Equal(3, await db.DocumentVersions.CountAsync(ct));
-        Assert.Equal("本文", (await db.DocumentVersions.AsNoTracking()
-            .SingleAsync(d => d.Kind == "Privacy" && d.Version == 1, ct)).Body);
+        var first = await db.DocumentVersions.AsNoTracking().SingleAsync(d => d.Kind == "Privacy" && d.Version == 1, ct);
+        Assert.Null(first.Body);
+        Assert.Equal(new string('A', 64), first.MarkdownSha256);
 
         async Task<bool> TryInsert(int version, int day)
         {
@@ -66,7 +78,7 @@ public sealed class RegisterDocumentCommandTests
             var document = RegisterDocumentCommand.Parse(Input);
             document.Version = version;
             document.EffectiveAt = document.PublishedAt.AddDays(day - 1);
-            document.Body = $"改定 {version}";
+            document.MarkdownSha256 = new string('C', 64);
             try
             {
                 await RegisterDocumentCommand.InsertAsync(context, document, ct);

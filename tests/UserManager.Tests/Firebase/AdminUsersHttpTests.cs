@@ -331,6 +331,7 @@ public sealed partial class AdminUsersHttpTests
         internal ConcurrentDictionary<string, (string Email, bool Verified)> ApplicantEmails { get; } = new();
         internal ILoggerProvider? CapturedLogs { get; init; }
         internal IThumbnailStorageService ThumbnailStorage { get; init; } = Mock.Of<IThumbnailStorageService>(MockBehavior.Strict);
+        internal UserManager.API.Infrastructure.Storage.DocumentMarkdownStorage? MarkdownStorage { get; init; }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -349,6 +350,8 @@ public sealed partial class AdminUsersHttpTests
                 if (Clock is not null)
                     services.AddSingleton<TimeProvider>(Clock);
                 services.AddSingleton(ThumbnailStorage);
+                if (MarkdownStorage is not null)
+                    services.AddSingleton(MarkdownStorage);
                 services.AddHttpClient("FirebaseSigningKeys").ConfigurePrimaryHttpMessageHandler(_signing.CreateTransport);
             });
         }
