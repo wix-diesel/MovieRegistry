@@ -1,18 +1,22 @@
 # 規約とポリシーの新版登録
 
-DocumentVersions のマイグレーションを適用し、環境変数 `ConnectionStrings__DefaultConnection` に対象の UserManager DB を設定する。接続先を確認し、UTF-8 の JSON ファイルを一件ずつ指定する。
+`StoreDocumentMarkdownReference` マイグレーションを適用する。UserManager API と登録コマンドの両方で、`ConnectionStrings__DefaultConnection` を対象の UserManager DB、`BlobStorage__ConnectionString` を対象環境のストレージアカウント、`Documents__MarkdownContainer` を規約・ポリシー用の非公開コンテナ名（例 `legal-documents`）に設定する。
+
+## Markdown の配置と版の登録
+
+1. プライベートの `MovieRegistry.Content` で承認した Markdown を非公開 Blob に配置する。たとえば原稿 `legal/privacy/v2.md` はコンテナ内の `privacy/v2.md` に置く。規約は `terms/v<版番号>.md`、ポリシーは `privacy/v<版番号>.md` とし、承認済みの版を上書き・削除しない。取消済みの版も保持する。
+2. 対象の DB とコンテナを確認し、承認済みの版情報を UTF-8 の JSON で一件ずつ登録する。
 
 ```sh
 dotnet UserManager.API.dll register-document privacy-v2.json
 ```
 
-次はプライバシーポリシー第 2 版を通知のみにする入力例。本文と変更点を承認済み原稿に差し替える。
+次はプライバシーポリシー第 2 版を通知のみにする入力例。本文は先に `privacy/v2.md` に配置する。
 
 ```json
 {
   "kind": "Privacy",
   "version": 2,
-  "body": "改定後の本文全文",
   "changes": "前版からの変更点",
   "publishedAt": "2027-01-01T00:00:00Z",
   "effectiveAt": "2027-02-01T00:00:00Z",
@@ -20,10 +24,13 @@ dotnet UserManager.API.dll register-document privacy-v2.json
 }
 ```
 
-- 全項目が必須。本文と変更点は空白のみも不可。日時は UTC（末尾 Z）で、公開日時は施行日時以前とする。
+- 全項目が必須。変更点は空白のみも不可。日時は UTC（末尾 Z）で、公開日時は施行日時以前とする。
+- コマンドは版番号に対応する Blob を読み、本文が空白のみでない UTF-8（256 KiB 以下）であることを確認してから、版情報と本文の SHA-256 を DB に登録する。Blob を読めない場合は登録しない。
 - 利用規約（`Terms`）の全版とプライバシーポリシー（`Privacy`）の初版は `requiresAction` を `true` にする。
 - 各文書の初版は 1。以降は取消済み・施行前を含め、版番号と施行日時をそれぞれ登録済みの最大値より大きくする。既存版は上書きできない。
 - 登録成功時は終了コード 0、失敗時は 1 を返す。接続障害時は再実行の前に対象の文書種別と版番号で登録状況を確認する。
+
+API は公開日時以降、取得した Markdown を登録時の値と照合して本文を返す。Blob が見つからない場合や内容が異なる場合は 503 を返す。復旧時は同じパスに登録時と同じバイト列を戻す。切替前に本文を DB へ登録した版は従来の本文で閲覧できる。旧スキーマへ戻す場合は、Markdown 版を登録する前に行う。
 
 ## 施行前の取消と訂正告知
 

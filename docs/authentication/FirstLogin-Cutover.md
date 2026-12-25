@@ -5,7 +5,7 @@
 ## 準備と先行配備
 
 1. ステージング専用の UserManager・Collector・Register・Web、SQL Server、Firebase、重要なお知らせ配信先を確認する。既存登録者、新規の招待、移行招待、旧承認、未消費の招待・申請、未対応の登録者、対話中のインポートを検証用アカウントで再現できるよう準備する。
-2. 対応版と復旧用の対応版のイメージ digest、DB マイグレーション、現在の各アクティブ revision とトラフィック配分を記録する。DB のバックアップを作り、別 DB への復元を試す。初版免除の実行記録テーブルまで [DB の保守工程](UserManagerACAOperations.md) で先に適用する。
+2. 対応版と復旧用の対応版のイメージ digest、DB マイグレーション、現在の各アクティブ revision とトラフィック配分を記録する。DB のバックアップを作り、別 DB への復元を試す。[DB の保守工程](UserManagerACAOperations.md) で文書用のマイグレーションを適用し、[新版登録手順](UserManagerDocumentRegistration.md) に従って非公開の Markdown 配信先を設定する。
 3. 新しい revision を先に配備する。UserManager と Collector の `Documents__EnforcementEnabled`、Web の `MOVIE_REGISTRY_DOCUMENT_CHECKS_ENABLED` は切替までは無効。Register の人間向け最新権限照会は UserManager の判定に従うため、対応 revision と内部疎通を確認する。
 4. 旧 revision、直接到達できる revision のラベル URL、旧 Web の配信先、管理・保守経路を台帳に載せる。通常トラフィックと権限照会のベースラインを測る。招待受諾は新コード側で初版を必要とするため、初版が施行されるまでメンテナンス経路に置く。
 
@@ -37,6 +37,6 @@
 ## 障害復旧
 
 - DB 照合不能、移行の件数不一致、旧 revision の到達、想定外の許可があれば書込み停止を続ける。施行後の判定不能は 503 で止め、判定フラグを有効にしたまま対応版の revision に戻す。判定を持たない旧 revision にはトラフィックを戻さない。
-- 既存の SQL Server の文書本文、操作履歴、免除、実行記録を保持する。DB 障害では確定済みの履歴を含む時点へ別 DB に復元し、整合を検証する。書込み再開前に、対象件数と対応済み・未対応の両方の応答を確認する。
-- 文書配信だけの障害ではお知らせの配信経路を復旧する。文書や施行日時自体の誤りは [取消・訂正手順](FirstLogin-Publication.md#取消と訂正) に従う。
+- SQL Server 内の既存本文、版情報、操作履歴、免除、実行記録と、配信用の版別 Markdown を保持する。DB 障害では確定済みの履歴を含む時点へ別 DB に復元し、整合を検証する。書込み再開前に、対象件数と対応済み・未対応の両方の応答を確認する。
+- Markdown の取得障害では対象版の Blob と読み取り経路を復旧する。お知らせの配信障害ではお知らせの配信経路を復旧する。文書や施行日時自体の誤りは [取消・訂正手順](FirstLogin-Publication.md#取消と訂正) に従う。
 - 再開後は、同じアカウントから拒否→確認→手動再送の順序を再確認する。旧 revision への到達結果、件数、応答の集計、停止・復旧・再開の UTC 時刻、残課題を [検証記録](FirstLogin-Verification.md) の形式で残す。

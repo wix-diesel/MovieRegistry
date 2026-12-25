@@ -5,7 +5,7 @@
 ## 事前告知
 
 1. 本文・変更点・版番号・公開日時・施行日時をレビューする。利用規約は毎回同意必須。プライバシーポリシーは [レビュー基準](FirstLogin-ManuscriptReview.md#プライバシーの再確認区分と個別同意) に従い、再確認必須か通知のみかを決める。
-2. `register-document` で承認済み JSON を登録する。お知らせの `publishedAt` は文書の公開日時以降、施行日時より前に設定する。公開から施行までの周知期間と、配信反映に要する時間を確保する。 [文書登録手順](UserManagerDocumentRegistration.md)
+2. 承認済みの Markdown を非公開 Blob に配置し、`register-document` で版情報を登録する。お知らせの `publishedAt` は文書の公開日時以降、施行日時より前に設定する。公開から施行までの周知期間と、配信反映に要する時間を確保する。 [文書登録手順](UserManagerDocumentRegistration.md)
 3. 下記を参考に、`announcements/index.json` と本文を配信 PR に含める。 `important: true`、`category: "general"` を指定し、Node.js 26 で `node .github/scripts/validate-announcements.mjs` を実行する。版指定リンクは Web アプリの絶対 URL とする。相対 URL は配信用 Blob を基準に解決される。
 4. DEV／ステージングで、重要なお知らせ、リンク先の版と全文、施行日時の日本時間表示、必要操作を照合する。指定版にはログインしてアクセスできる。承認後に配信先として本番を指定し、配信後も索引と本文の表示を確認する。
 

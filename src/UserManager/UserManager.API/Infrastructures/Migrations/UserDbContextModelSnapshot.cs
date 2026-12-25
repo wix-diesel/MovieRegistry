@@ -13,7 +13,7 @@ namespace UserManager.API.Infrastructures.Migrations
     [DbContext(typeof(UserDbContext))]
     partial class UserDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261223135502_AddInitialDocumentExemptionRuns";
+        public override string LastMigrationId => "20261224134146_StoreDocumentMarkdownReference";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -133,7 +133,6 @@ namespace UserManager.API.Infrastructures.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Body")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("CancelledAt")
@@ -145,6 +144,11 @@ namespace UserManager.API.Infrastructures.Migrations
 
                     b.Property<DateTime>("EffectiveAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("MarkdownSha256")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<DateTime>("PublishedAt")
                         .HasColumnType("datetime2");
@@ -159,6 +163,8 @@ namespace UserManager.API.Infrastructures.Migrations
 
                     b.ToTable("DocumentVersions", t =>
                         {
+                            t.HasCheckConstraint("CK_DocumentVersions_BodySource", "([Body] IS NOT NULL AND [MarkdownSha256] IS NULL) OR ([Body] IS NULL AND [MarkdownSha256] IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_DocumentVersions_CancelledAt", "[CancelledAt] IS NULL OR [CancelledAt] < [EffectiveAt]");
 
                             t.HasCheckConstraint("CK_DocumentVersions_Kind", "[Kind] IN ('Terms', 'Privacy')");

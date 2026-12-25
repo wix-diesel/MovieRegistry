@@ -189,6 +189,7 @@ public class Program
         }
 
         AddDatabase(builder.Services, builder.Configuration);
+        AddDocumentMarkdownStorage(builder.Services, builder.Configuration);
 
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();
@@ -204,14 +205,23 @@ public class Program
         builder.Services.AddScoped<IUserAuditLogRepository, UserAuditLogRepository>();
         builder.Services.AddScoped<AdminUserMapper>();
 
-        var blobConnStr = builder.Configuration["BlobStorage:ConnectionString"];
         var containerName = builder.Configuration["BlobStorage:ContainerName"] ?? "thumbnails";
-        // Azurite との互換性のため、サポート済みの最新安定バージョンを明示指定する
-        var blobOptions = new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04);
-        builder.Services.AddSingleton(new BlobServiceClient(blobConnStr, blobOptions));
+        builder.Services.AddSingleton(CreateBlobServiceClient(builder.Configuration));
         builder.Services.AddScoped<IThumbnailStorageService>(sp =>
             new AzureThumbnailStorageService(sp.GetRequiredService<BlobServiceClient>(), containerName));
     }
+
+    internal static void AddDocumentMarkdownStorage(IServiceCollection services, IConfiguration configuration)
+    {
+        var containerName = configuration["Documents:MarkdownContainer"];
+        services.AddSingleton(sp => new DocumentMarkdownStorage(string.IsNullOrWhiteSpace(containerName)
+            ? null : sp.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(containerName)));
+    }
+
+    internal static BlobServiceClient CreateBlobServiceClient(IConfiguration configuration) =>
+        // Azurite と互換性のあるサービスバージョンを指定する。
+        new(configuration["BlobStorage:ConnectionString"],
+            new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04));
 
     internal static void AddDatabase(IServiceCollection services, IConfiguration configuration)
     {
