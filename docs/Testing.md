@@ -1,7 +1,22 @@
 # 認証と権限のテスト
 
 公開 UI は `ApplicationAuthProvider` から `FirebaseAuthProvider` を読み込み、公開 API は `FirebaseHuman` で Firebase ID トークンを検証します。
-内部 API と登録 CLI のサービス間通信には Vitest では外部の認証情報や起動済み API は不要です。
+内部 API と登録 CLI のサービス間通信には Entra のクライアント資格情報を使います。
+[認可仕様](Authorization.md) と [配置設定](authentication/Configuration.md) も参照してください。
+
+## UI
+
+Node.js 26 系と pnpm 10.22.0 を使用します。
+
+```bash
+cd src/Web/MovieRegistry.Web
+pnpm install --frozen-lockfile
+pnpm exec vitest run
+pnpm run lint
+pnpm run build
+```
+
+Vitest では外部の認証情報や起動済み API は不要です。
 [AuthProvider のテスト](../src/Web/MovieRegistry.Web/tests/auth/AuthProvider.test.tsx) のように
 `signedOutAuthFields` を展開してユーザー情報と `getIdToken` を設定し、`AuthProvider` の `value` に渡します。
 Firebase のセッション復元と切替は [FirebaseAuthProvider のテスト](../src/Web/MovieRegistry.Web/tests/auth/FirebaseAuthProvider.test.tsx) で確認できます。
