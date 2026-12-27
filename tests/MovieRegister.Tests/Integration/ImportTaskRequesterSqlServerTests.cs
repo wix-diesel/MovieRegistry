@@ -318,14 +318,14 @@ public sealed class ImportTaskRequesterSqlServerTests
             var apply = script.Replace("DECLARE @Apply bit = 0;", "DECLARE @Apply bit = 1;")
                 .Replace("DECLARE @Cutoff", """
                     INSERT INTO @Approved VALUES (@first, @completed);
-                    INSERT INTO @Held VALUES (@held);
+                    INSERT INTO @Held VALUES (@heldTaskId);
                     IF @other IS NOT NULL INSERT INTO @Approved VALUES (@other, @otherCompleted);
                     DECLARE @Cutoff
                     """);
             Task<int> RunAsync(ImportTask? other) => db.Database.ExecuteSqlRawAsync(apply,
                 new SqlParameter("@first", tasks[0].TaskId),
                 new SqlParameter("@completed", System.Data.SqlDbType.DateTime2) { Value = tasks[0].CompletedAt },
-                new SqlParameter("@held", tasks[1].TaskId),
+                new SqlParameter("@heldTaskId", tasks[1].TaskId),
                 new SqlParameter("@other", System.Data.SqlDbType.UniqueIdentifier) { Value = (object?)other?.TaskId ?? DBNull.Value },
                 new SqlParameter("@otherCompleted", System.Data.SqlDbType.DateTime2) { Value = (object?)other?.CompletedAt ?? DBNull.Value });
 
