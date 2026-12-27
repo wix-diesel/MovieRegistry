@@ -1,0 +1,50 @@
+name: 依存関係の監査
+
+on:
+  pull_request:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nuget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+      - name: 高以上の検出と監査データの取得失敗をエラーにする
+        run: dotnet restore MovieCollector.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1903,NU1904,NU1905
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 監査結果の判定をテストする
+        run: python3 .github/scripts/test_check_osv.py
+      - name: OSV の検査ツールと npm の公開データを取得する
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 -o osv
+          echo '57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  osv' | sha256sum -c -
+          chmod +x osv
+          mkdir -p osv-scalibr/npm
+          curl -fsSL --retry 3 https://osv-vulnerabilities.storage.googleapis.com/npm/all.zip -o osv-scalibr/npm/all.zip
+      - name: 開発用を含むロックファイルの依存関係を照合する
+        run: |
+          set -euo pipefail
+          status=0
+          XDG_CACHE_HOME="$RUNNER_TEMP" "$RUNNER_TEMP/osv" scan source --offline --offline-vulnerabilities \
+            --format json -L src/Web/MovieRegistry.Web/pnpm-lock.yaml > "$RUNNER_TEMP/result.json" || status=$?
+          python3 .github/scripts/check_osv.py "$status" "$RUNNER_TEMP/result.json"
