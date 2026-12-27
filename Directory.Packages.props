@@ -40,6 +40,8 @@
     <PackageVersion Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
     <!-- NSwag -->
     <PackageVersion Include="NSwag.AspNetCore" Version="14.8.0" />
+    <!-- NSwag と Aspire の推移依存が修正済みの版を下回らないようにする。 -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <!-- OpenTelemetry packages -->
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
