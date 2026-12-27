@@ -288,6 +288,66 @@ public sealed class ImportTaskRequesterSqlServerTests
         }
     }
 
+    /// <summary>保全中・未期限・再開対象の混在時は全件を保護し、承認済みの期限切れ入力だけを削除する。</summary>
+    [RegisterSqlServerFact]
+    public async Task RetentionDeletesOnlyApprovedExpiredErrorPayloads()
+    {
+        await using var db = CreatePayloadContexts(new CommandCapture()).CreateDbContext();
+        try
+        {
+            await db.Database.MigrateAsync();
+            var requester = new ImportTaskRequester(ImportTaskActorKind.Human, AppUserId: Guid.NewGuid(), ClaimsVersion: 1);
+            var tasks = Enumerable.Range(0, 7).Select(_ => NewTask(requester, ImportTaskStatus.Error)).ToArray();
+            foreach (var task in tasks)
+            {
+                task.CompletedAt = DateTime.UtcNow.AddDays(-31);
+                db.ImportPayloads.Add(new ImportPayload { TaskId = task.TaskId, Json = [123, 125] });
+            }
+            tasks[2].CompletedAt = DateTime.UtcNow.AddDays(-29);
+            tasks[3].Status = ImportTaskStatus.Ready;
+            tasks[4].Status = ImportTaskStatus.InProgress;
+            tasks[5].ProcessingLeaseId = Guid.NewGuid();
+            tasks[6].PayloadFilePath = "legacy.json";
+            db.ImportTasks.AddRange(tasks);
+            await db.SaveChangesAsync();
+
+            var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "expire-import-payloads.sql"));
+            await db.Database.ExecuteSqlRawAsync(script);
+            Assert.Equal(tasks.Length, await db.ImportPayloads.CountAsync());
+
+            var apply = script.Replace("DECLARE @Apply bit = 0;", "DECLARE @Apply bit = 1;")
+                .Replace("DECLARE @Cutoff", """
+                    INSERT INTO @Approved VALUES (@first, @completed);
+                    INSERT INTO @Held VALUES (@held);
+                    IF @other IS NOT NULL INSERT INTO @Approved VALUES (@other, @otherCompleted);
+                    DECLARE @Cutoff
+                    """);
+            Task<int> RunAsync(ImportTask? other) => db.Database.ExecuteSqlRawAsync(apply,
+                new SqlParameter("@first", tasks[0].TaskId),
+                new SqlParameter("@completed", System.Data.SqlDbType.DateTime2) { Value = tasks[0].CompletedAt },
+                new SqlParameter("@held", tasks[1].TaskId),
+                new SqlParameter("@other", System.Data.SqlDbType.UniqueIdentifier) { Value = (object?)other?.TaskId ?? DBNull.Value },
+                new SqlParameter("@otherCompleted", System.Data.SqlDbType.DateTime2) { Value = (object?)other?.CompletedAt ?? DBNull.Value });
+
+            foreach (var excluded in tasks.Skip(1))
+            {
+                var error = await Assert.ThrowsAsync<SqlException>(() => RunAsync(excluded));
+                Assert.Equal(51011, error.Number);
+                Assert.Equal(tasks.Length, await db.ImportPayloads.CountAsync());
+            }
+
+            await RunAsync(null);
+            Assert.Equal(51011, (await Assert.ThrowsAsync<SqlException>(() => RunAsync(null))).Number);
+            Assert.Equal(tasks.Length, await db.ImportTasks.CountAsync());
+            Assert.Equal(tasks.Skip(1).Select(t => t.TaskId).Order(),
+                (await db.ImportPayloads.Select(p => p.TaskId).ToListAsync()).Order());
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
     private static ImportTask NewTask(ImportTaskRequester requester, ImportTaskStatus status) => new()
     {
         TaskId = Guid.NewGuid(),
