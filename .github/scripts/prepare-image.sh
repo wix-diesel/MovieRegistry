@@ -17,8 +17,8 @@ runtime_base=$(sed -n 's/^ARG RUNTIME_IMAGE=//p' "$DOCKERFILE")
 if [[ -z "$build_base" || -z "$runtime_base" ]] ||
   ! build_image=$(resolve_base "$build_base") ||
   ! runtime_image=$(resolve_base "$runtime_base"); then
-  echo "::notice::ベースイメージのダイジェストを取得できなかったため、通常のビルドを実行します。"
-  exit 0
+  echo "::error::ベースイメージのダイジェストを確定できないため、配布を停止します。" >&2
+  exit 1
 fi
 
 effective_vite_args=""
@@ -27,8 +27,10 @@ if [[ "$SERVICE" == web ]]; then
 fi
 # 検証スクリプトが変わった場合や導入前のイメージは、新しい検証を通してから公開する。
 validation=$(sha256sum .github/scripts/check-auth-artifact.sh | cut -d ' ' -f 1)
-fingerprint=$(printf '%s\0' "$build_image" "$runtime_image" "$effective_vite_args" "$validation" | sha256sum | cut -d ' ' -f 1)
+# SBOM 導入前のイメージを再利用しない。
+fingerprint=$(printf '%s\0' "$build_image" "$runtime_image" "$effective_vite_args" "$validation" "sbom-spdx-v1" | sha256sum | cut -d ' ' -f 1)
 {
+  printf 'build-base=%s\nruntime-base=%s\n' "$build_image" "$runtime_image"
   printf 'base-args<<END_BASE_ARGS\nBUILD_IMAGE=%s\nRUNTIME_IMAGE=%s\nEND_BASE_ARGS\n' "$build_image" "$runtime_image"
   printf 'fingerprint=%s\n' "$fingerprint"
 } >> "$GITHUB_OUTPUT"

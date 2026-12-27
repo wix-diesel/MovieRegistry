@@ -64,12 +64,24 @@ ImageJobs__LocalEvents=true
    ImageEvents__credential=managedidentity
    ```
 
-5. Functions Core Tools v4 で配備する。
+5. Functions Core Tools v4、Syft、GNU coreutils を用意する。Worker は Functions の発行ファイルを配備するので、コンテナの digest の代わりに配備元の各ファイルの SHA-256 を記録する。リポジトリ直下のクリーンなチェックアウトで次を実行する。
 
-   ```sh
-   cd src/ImageProcessing/MovieRegistry.ImageConversion.Worker
-   func azure functionapp publish "<FUNCTION_APP>" --dotnet-isolated
+   ```bash
+   set -euo pipefail
+   release=$(mktemp -d)
+   git rev-parse HEAD > "$release/commit"
+   dotnet --version > "$release/sdk-version"
+   dotnet publish src/ImageProcessing/MovieRegistry.ImageConversion.Worker -c Release -o "$release/app"
+   cd "$release/app"
+   test -f host.json
+   test ! -e local.settings.json
+   syft dir:. -o spdx-json=../sbom.spdx.json
+   find . -type f -print0 | sort -z | xargs -0 sha256sum > ../files.sha256
+   sha256sum --check ../files.sha256 > ../verification.log
+   func azure functionapp publish "<FUNCTION_APP>" --dotnet-isolated --no-build
    ```
+
+   配備前に対象アプリと生成物を確認する。検査失敗時は配備しない。配備後は下記の動作検証を実施し、配備 ID、検証日時・結果とともに `$release` の直下の記録ファイルを非公開の配布記録に保管する。発行ファイル本体や接続設定は記録に含めない。
 
 6. API の EF Core マイグレーションを適用してから新版 API を配備する。
 7. 画像用ストレージのライフサイクル管理を設定する。原本は 1 日、処理状態・削除記録・配信失敗は 8 日を超えたものを削除し、Queue の既定の保持期間 7 日を超えて削除記録を残す。`images` と Function 管理用コンテナは自動削除の対象にしない。原本が既に削除されている遅延通知は無視する。
