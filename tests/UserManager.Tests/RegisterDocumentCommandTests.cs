@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Azure;
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using UserManager.API.Cli;
 using TestDatabase = UserManager.Tests.FirebaseIdentitySqlServerTests.TestDatabase;
@@ -44,6 +46,30 @@ public sealed class RegisterDocumentCommandTests
     {
         var json = Input.Replace("\"changes\":", "\"body\":\"本文\",\"changes\":");
         Assert.Throws<JsonException>(() => RegisterDocumentCommand.Parse(json));
+    }
+
+    /// <summary>Blob の失敗は状態コードだけを示し、例外メッセージを漏らさない。</summary>
+    [Fact]
+    public void BlobFailureDiagnosticDoesNotExposeResponseMessage()
+    {
+        const string secret = "AccountKey=secret-value";
+        var error = new InvalidOperationException(secret, new RequestFailedException(403, secret));
+
+        var diagnostic = RegisterDocumentCommand.DescribeFailure(error);
+
+        diagnostic.Should().Be("Blob HTTP 403").And.NotContain(secret);
+    }
+
+    /// <summary>未分類の失敗も例外型だけを示し、詳細メッセージを漏らさない。</summary>
+    [Fact]
+    public void UnknownFailureDiagnosticDoesNotExposeExceptionMessage()
+    {
+        const string secret = "Password=secret-value";
+        var error = new InvalidOperationException(secret);
+
+        var diagnostic = RegisterDocumentCommand.DescribeFailure(error);
+
+        diagnostic.Should().Be("InvalidOperationException").And.NotContain(secret);
     }
 
     /// <summary>版と施行日の順序が逆の同時投入は片方だけ成功し、保存済みの原稿を保持する。</summary>

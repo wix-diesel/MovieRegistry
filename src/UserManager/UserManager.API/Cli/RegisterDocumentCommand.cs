@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Azure;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructure.Storage;
@@ -33,14 +35,19 @@ internal static class RegisterDocumentCommand
             return args is ["--help"] ? 0 : 1;
         }
 
+        var stage = "原稿の検証";
         try
         {
             var document = Parse(await File.ReadAllTextAsync(args[0]));
+            stage = "サービスの初期化";
             using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
             var storage = scope.ServiceProvider.GetRequiredService<DocumentMarkdownStorage>();
-            await RegisterAsync(db, storage, document, CancellationToken.None);
+            stage = "DB マイグレーションの確認";
+            if ((await db.Database.GetPendingMigrationsAsync(CancellationToken.None)).Any())
+                throw new InvalidDataException("UserManager DB に未適用のマイグレーションがあります。Prepare MovieRegistry databases の Apply を実行してください。");
+            await RegisterAsync(db, storage, document, CancellationToken.None, current => stage = current);
             Console.WriteLine($"{document.Kind} 第 {document.Version} 版を登録しました。");
             return 0;
         }
@@ -52,11 +59,22 @@ internal static class RegisterDocumentCommand
         {
             Console.Error.WriteLine("文書情報の JSON 形式、必須項目、値の型を確認してください。");
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            Console.Error.WriteLine("登録に失敗しました。文書情報、Markdown の配置とアクセス権、DB 接続と登録状況を確認してください。");
+            Console.Error.WriteLine($"文書登録の{stage}で失敗しました（{DescribeFailure(error)}）。");
         }
         return 1;
+    }
+
+    /// <summary>接続文字列やサーバーの応答本文を出さずに、失敗元の識別子だけを返す。</summary>
+    internal static string DescribeFailure(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sql) return $"SQL {sql.Number}";
+            if (current is RequestFailedException blob) return $"Blob HTTP {blob.Status}";
+        }
+        return error.GetBaseException().GetType().Name;
     }
 
     /// <summary>必須項目と文書種別に応じた同意・再確認区分を検証する。</summary>
@@ -81,12 +99,14 @@ internal static class RegisterDocumentCommand
         };
     }
 
-    /// <summary>配信済みの本文が読めることを確認し、照合値を DB に登録する。</summary>
+    /// <summary>配信済みの本文を確認し、照合値と版情報を DB に登録する。</summary>
     internal static async Task RegisterAsync(UserDbContext db, DocumentMarkdownStorage storage, DocumentVersion document,
-        CancellationToken ct)
+        CancellationToken ct, Action<string>? setStage = null)
     {
+        setStage?.Invoke("Markdown の取得");
         var markdown = await storage.ReadAsync(document.Kind, document.Version, ct);
         document.MarkdownSha256 = markdown.Sha256;
+        setStage?.Invoke("DB 登録");
         await InsertAsync(db, document, ct);
     }
 
