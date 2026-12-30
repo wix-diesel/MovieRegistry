@@ -34,14 +34,10 @@ export const OssLicensesPage = () => {
         <div className="settings-panel-heading"><h2 id="license-credits-heading">外部サービスのクレジット</h2></div>
         <div className="license-tmdb-credit">
           <a className="license-tmdb-mark" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">
-            <img src={tmdbMark} alt="TMDB" width={512} height={369} />
+            <img src={tmdbMark} alt="TMDB" width={185.04} height={133.4} />
           </a>
           <div>
             <p lang="en">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-            <p>
-              ロゴ: Travis Bell。<a href="https://commons.wikimedia.org/wiki/File:Tmdb.new.logo.svg">素材の出典</a>・
-              <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>
-            </p>
           </div>
         </div>
         <p>
