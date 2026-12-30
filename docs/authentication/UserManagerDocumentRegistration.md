@@ -4,7 +4,7 @@
 
 ## Markdown の配置と版の登録
 
-1. プライベートの `MovieRegistry.Content` で承認した Markdown を非公開 Blob に配置する。たとえば原稿 `legal/privacy/v2.md` はコンテナ内の `privacy/v2.md` に置く。規約は `terms/v<版番号>.md`、ポリシーは `privacy/v<版番号>.md` とし、承認済みの版を上書き・削除しない。取消済みの版も保持する。
+1. 承認した Markdown を非公開 Blob に配置する。規約は `terms/v<版番号>.md`、ポリシーは `privacy/v<版番号>.md` とし、承認済みの版を上書き・削除しない。取消済みの版も保持する。
 2. 対象の DB とコンテナを確認し、承認済みの版情報を UTF-8 の JSON で一件ずつ登録する。
 
 ```sh
