@@ -66,8 +66,8 @@ const renderGuard = (
 )
 
 describe('Firebase のルートガード', () => {
-  /** 通常の画面遷移中は文書確認の進行表示を出さない。 */
-  it('does not show document checking status during normal navigation', () => {
+  /** 権限情報の更新後に再確認する間は進行表示を出さない。 */
+  it('does not show document checking status while claims are rechecked', () => {
     render(
       <AuthProvider value={session()}>
         <DocumentAccessContext.Provider value={{
