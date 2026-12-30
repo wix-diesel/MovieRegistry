@@ -31,7 +31,7 @@ React は Azure Blob Storage の公開 `announcements/index.json` を直接読�
 
 ## Azure と UI の配信先をセットアップする
 
-DEV・PROD の専用ストレージ、CORS、コンテナ単位の RBAC、OIDC の信頼設定、Web の起動時設定はデプロイ先で準備します。配信先の URL は Web コンテナの起動時に渡します。実際の配信 URL とストレージアカウントは環境ごとに分けてください。
+TST・prod では、リーガル通知と同じストレージアカウント内の専用 `announcements` コンテナを使います。CORS、コンテナ単位の RBAC、OIDC の信頼設定は [IaC の手順](https://github.com/wix-diesel/MovieRegistry.IaC/blob/main/docs/announcements.md)で準備します。配信先の URL は Web コンテナの起動時に自動設定されます。TST と prod のストレージアカウントは環境ごとに分けます。
 
 ## GitHub Actions を設定する
 
@@ -42,7 +42,7 @@ GitHub Environments に `announcements-dev` と `announcements-prod` を作り�
 | `ANNOUNCEMENTS_AZURE_CLIENT_ID` | Azure 公開専用 Entra アプリのクライアント ID |
 | `ANNOUNCEMENTS_AZURE_TENANT_ID` | Entra テナント ID |
 | `ANNOUNCEMENTS_AZURE_SUBSCRIPTION_ID` | 配信先の Azure サブスクリプション ID |
-| `ANNOUNCEMENTS_STORAGE_ACCOUNT` | 環境専用のストレージアカウント名 |
+| `ANNOUNCEMENTS_STORAGE_ACCOUNT` | リーガル通知と共用する、環境専用のストレージアカウント名 |
 
 両 Environment の配信ブランチを `main` に限定します。PROD は利用できる場合に必須レビューも設定します。[Announcements ワークフロー](../.github/workflows/announcements.yml)は、PR では検証のみを実行し、`main` の原稿変更を DEV に配信します。PROD は Actions の **Run workflow** で `main` と `prod` を選び、必要な承認を通して配信します。DEV も手動実行できます。空の配信用インデックスを初回公開すれば、UI には空状態が表示されます。
 

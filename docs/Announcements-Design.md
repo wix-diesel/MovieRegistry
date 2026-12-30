@@ -10,7 +10,7 @@ Movie Registry の新機能、メンテナンス、不具合修正、その他�
 | [AuthProvider.tsx](../src/Web/MovieRegistry.Web/src/auth/AuthProvider.tsx)、[auth.ts](../src/Web/MovieRegistry.Web/src/models/auth.ts) | 安定したアプリ内ユーザー ID `appUserId` を既読キーに使用する。Firebase のトークン取得、セッション、プロフィール更新のフローは現行のまま使う。 |
 | [MainMenuBar.tsx](../src/Web/MovieRegistry.Web/src/components/main/MainMenuBar.tsx)、[テーマ](../src/Web/MovieRegistry.Web/src/styles/theme.css)、[承認済みデザイン](../design/announcements.html) | 共通ヘッダー、フッター、パネル、既存のダークテーマを再利用する。ヘッダーの通知アイコンをお知らせの入口にし、小画面にも同じ導線を設ける。 |
 | [package.json](../src/Web/MovieRegistry.Web/package.json)、[設定の読み込み](../src/Web/MovieRegistry.Web/src/deploymentConfig.ts)、[コンテナの配布手順](./ContainerPackaging.md) | データ取得・実行時検証用の専用ライブラリは直接依存にないため、標準 `fetch` と小さな TypeScript 検証関数を使う。配信先は Vite の設定と、配置先によっては既存の起動時設定方式に載せる。 |
-| [CI](../.github/workflows/ci.yml)、[E2E](../.github/workflows/e2e.yml) | 既存の `main` への PR 検証、イメージ配布、E2E と独立したコンテンツ配信を用意する。専用ストレージと Web コンテナの配置設定はデプロイ先で管理する。 |
+| [CI](../.github/workflows/ci.yml)、[E2E](../.github/workflows/e2e.yml) | 既存の `main` への PR 検証、イメージ配布、E2E と独立したコンテンツ配信を用意する。お知らせ用コンテナと Web コンテナの配置設定はデプロイ先で管理する。 |
 
 ## 配信とコンテンツの契約
 
@@ -93,14 +93,14 @@ Markdown は UTF-8 の本文を記述し、メタデータは JSON で管理す�
 | 環境 | 配信先と設定 |
 | --- | --- |
 | ローカル・自動テスト | `VITE_ANNOUNCEMENTS_BASE_URL=/announcement-content`。Vite の `public/announcement-content/` にテスト用の JSON と Markdown を置く。`/announcements` 以下は SPA に割り当てる。コンテナで静的ファイルを試す場合は、専用パスに `try_files ... =404` を適用する。 |
-| DEV | 開発用の専用アカウントへ接続する。配置する Web コンテナへ、`deployment-config.js` 経由で公開 URL を渡す。ローカル Vite 開発時は環境変数でも取得先を指定できる。 |
-| PROD | 本番用の専用アカウントへ接続する。設定漏れはお知らせ機能の未設定として扱う。ローカルサンプルや DEV へのフォールバックは行わない。 |
+| DEV | TST の共有アカウント内の `announcements` コンテナへ接続する。配置する Web コンテナへ、`deployment-config.js` 経由で公開 URL を渡す。ローカル Vite 開発時は環境変数でも取得先を指定できる。 |
+| PROD | prod の共有アカウント内の `announcements` コンテナへ接続する。ローカルサンプルや DEV へのフォールバックは行わない。 |
 
-DEV は開発用の配信環境名とする。既存の TST は別途デプロイされているため、DEV ストレージを参照させるかは配置時に決める。
+DEV は TST 向けの配信環境名とする。
 
-画像・非公開データ用ストレージと独立した Standard GPv2 / LRS / Hot のアカウントを、DEV・PROD にそれぞれ Bicep で定義する。HTTPS を必須にし、Shared Key を無効にする。匿名公開は `announcements` の `Blob` レベルに限定し、一覧と書き込みは認めない。CORS の Allowed Origins は該当環境の UI オリジンに限定し、Allowed Methods は GET と HEAD とする。JSON は `application/json`、Markdown は `text/markdown; charset=utf-8` としてアップロードする。
+リーガル通知と同じアカウントに `announcements` コンテナを作る。`legal-documents` は非公開を維持し、お知らせの匿名公開は `Blob` レベルに限定する。CORS の Allowed Origins は該当環境の UI オリジンに限定し、Allowed Methods は GET と HEAD とする。JSON は `application/json`、Markdown は `text/markdown; charset=utf-8` としてアップロードする。
 
-アカウントと RBAC の定義は配置先のインフラ設定に置き、環境別のアカウント名、UI オリジン、公開用 ID をパラメーターとして受け取る。Container Apps への配信 URL も同じ環境設定で管理する。Azure リソースの適用は、環境と実行権限が確定してから別作業として行う。
+コンテナと CORS はアプリの IaC に定義し、公開用 ID の RBAC はコンテナ単位で付与する。Container Apps への配信 URL は同じアカウントから生成する。
 
 ## コンテンツの公開
 

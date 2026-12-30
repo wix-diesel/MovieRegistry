@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "id": "2026-12-30-001",
+    "title": "MovieRegistry をリリースしました",
+    "publishedAt": "2026-12-30T00:00:00+09:00",
+    "category": "general",
+    "important": true,
+    "summary": "映画を探し、コレクションを管理できる MovieRegistry を公開しました。",
+    "file": "articles/2026-12-30-001.md"
+  }
+]
