@@ -106,7 +106,7 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
     }
   }, [appUserId, isAuthenticated, recheck])
 
-  const tracking = state.kind !== 'idle'
+  const tracking = enabled
   useEffect(() => {
     if (tracking && requestedScope.current !== latestScope.current) void recheck()
   }, [tracking, route, claimsVersion, recheck])
@@ -158,7 +158,7 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
     }
   }, [tracking, state, recheck])
 
-  const canLoadProfile = state.kind === 'idle' || (state.kind === 'ready' && state.status.requiredActions.length === 0 &&
+  const canLoadProfile = !enabled || (state.kind === 'ready' && state.status.requiredActions.length === 0 &&
     checkedScope?.claimsVersion === claimsVersion)
   return (
     <DocumentAccessContext.Provider value={{

@@ -28,12 +28,12 @@ function View() {
   return <p role="status">{access.canEnterRoute ? '閲覧可能' : '確認が必要'}</p>
 }
 
-function session(user: string) {
+function session(user: string | null) {
   return (
     <MemoryRouter initialEntries={['/movies']}>
       <AuthProvider value={{
-        ...signedOutAuthFields, isLoading: false, isAuthenticated: true, accessToken: null, accountName: null,
-        userId: user, firebaseUid: user, appUserId: user, claimsVersion: 1, roles: ['User'],
+        ...signedOutAuthFields, isLoading: false, isAuthenticated: user !== null, accessToken: null, accountName: null,
+        userId: user, firebaseUid: user, appUserId: user, claimsVersion: user ? 1 : null, roles: user ? ['User'] : [],
         login: vi.fn(), logout: vi.fn(),
       }}>
         <DocumentAccessProvider><View /></DocumentAccessProvider>
@@ -56,6 +56,19 @@ afterEach(() => {
 })
 
 describe('ログイン中の文書判定', () => {
+  it('checks document actions after signing in on an already open page', async () => {
+    load.mockResolvedValue(required)
+    const view = render(session(null))
+    await advance(0)
+    expect(load).not.toHaveBeenCalled()
+
+    view.rerender(session('first'))
+    expect(screen.getByRole('status')).toHaveTextContent('確認が必要')
+    await advance(0)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status')).toHaveTextContent('確認が必要')
+  })
+
   it('rechecks at the effective boundary using server time and at most every five minutes', async () => {
     load.mockResolvedValueOnce({ ...ready, nextEffectiveAt: '2030-01-01T00:00:02.000Z' })
       .mockResolvedValueOnce(required)

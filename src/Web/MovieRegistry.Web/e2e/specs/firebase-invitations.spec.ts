@@ -319,6 +319,7 @@ test('新規招待の名前を検証し、両文書の確認を一度だけ送�
 })
 
 test('応答を失った新規登録は再送せず、権限と文書の確認が済んでからダッシュボードに進む', async ({ page, scenario, signIn }) => {
+  await page.addInitScript(() => { window.movieRegistryDocumentChecksEnabled = true })
   await signIn(scenario.users.noRole)
   const identity: TestIdentity = { ...scenario.users.noRole, role: 'User', scenarioId: scenario.scenarioId }
   let reads = 0
