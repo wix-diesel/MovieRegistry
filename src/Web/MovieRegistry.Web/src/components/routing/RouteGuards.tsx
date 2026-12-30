@@ -47,7 +47,7 @@ export const RequireDocumentAccess = ({ children }: PropsWithChildren) => {
   if (roles.length === 0) return <>{children}</>
   if (state.kind === 'ready' && state.status.requiredActions.length === 0 &&
       !canEnterRoute && admitted !== route) {
-    return <p role="status">文書の対応状況を確認しています…</p>
+    return null
   }
 
   return (
