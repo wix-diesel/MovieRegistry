@@ -10,19 +10,19 @@ Movie Registry の新機能、メンテナンス、不具合修正、その他�
 | [AuthProvider.tsx](../src/Web/MovieRegistry.Web/src/auth/AuthProvider.tsx)、[auth.ts](../src/Web/MovieRegistry.Web/src/models/auth.ts) | 安定したアプリ内ユーザー ID `appUserId` を既読キーに使用する。Firebase のトークン取得、セッション、プロフィール更新のフローは現行のまま使う。 |
 | [MainMenuBar.tsx](../src/Web/MovieRegistry.Web/src/components/main/MainMenuBar.tsx)、[テーマ](../src/Web/MovieRegistry.Web/src/styles/theme.css)、[承認済みデザイン](../design/announcements.html) | 共通ヘッダー、フッター、パネル、既存のダークテーマを再利用する。ヘッダーの通知アイコンをお知らせの入口にし、小画面にも同じ導線を設ける。 |
 | [package.json](../src/Web/MovieRegistry.Web/package.json)、[設定の読み込み](../src/Web/MovieRegistry.Web/src/deploymentConfig.ts)、[コンテナの配布手順](./ContainerPackaging.md) | データ取得・実行時検証用の専用ライブラリは直接依存にないため、標準 `fetch` と小さな TypeScript 検証関数を使う。配信先は Vite の設定と、配置先によっては既存の起動時設定方式に載せる。 |
-| [CI](../.github/workflows/ci.yml)、[E2E](../.github/workflows/e2e.yml) | 既存の `main` への PR 検証、イメージ配布、E2E と独立したコンテンツ配信を用意する。専用ストレージと Web コンテナの配置設定はデプロイ先で管理する。 |
+| [CI](../.github/workflows/ci.yml)、[E2E](../.github/workflows/e2e.yml) | 既存の `main` への PR 検証、イメージ配布、E2E と独立したコンテンツ配信を用意する。お知らせ用コンテナと Web コンテナの配置設定はデプロイ先で管理する。 |
 
 ## 配信とコンテンツの契約
 
 ```text
-GitHub の announcements/ → 検証 → Azure Blob Storage（環境別）
+配信用原稿 → 検証 → Azure Blob Storage（環境別）
                                       ↑ HTTPS GET
                   Movie Registry のナビゲーション・一覧・詳細
                                       ↓ 本文取得成功
                                localStorage（ユーザー別）
 ```
 
-リポジトリの `announcements/` を配信原稿の正本とする。Azure では `announcements` コンテナ直下に `index.json`、`articles/<ファイル名>.md` を置く。通常の Blob エンドポイントを利用する。たとえばインデックスは `https://<account>.blob.core.windows.net/announcements/index.json` で取得する。
+配信用原稿を正本とする。Azure では `announcements` コンテナ直下に `index.json`、`articles/<ファイル名>.md` を置く。通常の Blob エンドポイントを利用する。たとえばインデックスは `https://<account>.blob.core.windows.net/announcements/index.json` で取得する。
 
 ```json
 [
@@ -93,23 +93,23 @@ Markdown は UTF-8 の本文を記述し、メタデータは JSON で管理す�
 | 環境 | 配信先と設定 |
 | --- | --- |
 | ローカル・自動テスト | `VITE_ANNOUNCEMENTS_BASE_URL=/announcement-content`。Vite の `public/announcement-content/` にテスト用の JSON と Markdown を置く。`/announcements` 以下は SPA に割り当てる。コンテナで静的ファイルを試す場合は、専用パスに `try_files ... =404` を適用する。 |
-| DEV | 開発用の専用アカウントへ接続する。配置する Web コンテナへ、`deployment-config.js` 経由で公開 URL を渡す。ローカル Vite 開発時は環境変数でも取得先を指定できる。 |
-| PROD | 本番用の専用アカウントへ接続する。設定漏れはお知らせ機能の未設定として扱う。ローカルサンプルや DEV へのフォールバックは行わない。 |
+| DEV | TST の共有アカウント内の `announcements` コンテナへ接続する。配置する Web コンテナへ、`deployment-config.js` 経由で公開 URL を渡す。ローカル Vite 開発時は環境変数でも取得先を指定できる。 |
+| PROD | prod の共有アカウント内の `announcements` コンテナへ接続する。ローカルサンプルや DEV へのフォールバックは行わない。 |
 
-DEV は開発用の配信環境名とする。既存の TST は別途デプロイされているため、DEV ストレージを参照させるかは配置時に決める。
+DEV は TST 向けの配信環境名とする。
 
-画像・非公開データ用ストレージと独立した Standard GPv2 / LRS / Hot のアカウントを、DEV・PROD にそれぞれ Bicep で定義する。HTTPS を必須にし、Shared Key を無効にする。匿名公開は `announcements` の `Blob` レベルに限定し、一覧と書き込みは認めない。CORS の Allowed Origins は該当環境の UI オリジンに限定し、Allowed Methods は GET と HEAD とする。JSON は `application/json`、Markdown は `text/markdown; charset=utf-8` としてアップロードする。
+リーガル通知と同じアカウントに `announcements` コンテナを作る。`legal-documents` は非公開を維持し、お知らせの匿名公開は `Blob` レベルに限定する。CORS の Allowed Origins は該当環境の UI オリジンに限定し、Allowed Methods は GET と HEAD とする。JSON は `application/json`、Markdown は `text/markdown; charset=utf-8` としてアップロードする。
 
-アカウントと RBAC の定義は配置先のインフラ設定に置き、環境別のアカウント名、UI オリジン、公開用 ID をパラメーターとして受け取る。Container Apps への配信 URL も同じ環境設定で管理する。Azure リソースの適用は、環境と実行権限が確定してから別作業として行う。
+コンテナと CORS はアプリの IaC に定義し、公開用 ID の RBAC はコンテナ単位で付与する。Container Apps への配信 URL は同じアカウントから生成する。
 
 ## コンテンツの公開
 
-1. GitHub の `announcements/` で原稿とインデックスを編集し、PR でレビューする。PR では構文・項目・ID・日時・パス・ファイル実在を検証し、クラウドの資格情報を使わない。
+1. 原稿とインデックスを編集し、配信前にレビューする。構文・項目・ID・日時・パス・ファイル実在を検証し、検証にはクラウドの資格情報を使わない。
 2. `main` へのコンテンツ変更で DEV に公開する。手動実行でも DEV を選べるようにする。PROD は `main` からの環境指定付き手動実行に限定し、GitHub Environment のブランチ制限と利用可能な承認ルールを設定する。
 3. 公開ジョブは環境ごとに直列化し、実行中のアップロードを途中で打ち切らない。検証成功後、環境専用の OIDC ID で Azure にログインし、Markdown と任意の画像を先にアップロードする。結果を確認して最後に `index.json` を更新する。
 4. 削除はインデックスから対象項目を外す。古いインデックスが HTTP キャッシュに残るため、参照されていた Markdown は即時削除しない。ロールバックは原稿変更の revert を `main` にマージして再配信する。同一 ID の本文差し替えではキャッシュ期間内の新旧表示を許容する。公開 Blob を撤去しても、すでに取得されたコピーの回収はできない。
 
-GitHub Environments の候補は `announcements-dev` と `announcements-prod`。それぞれ独立したフェデレーション資格情報を作り、対象リポジトリと Environment に信頼を限定する。Azure の権限は該当コンテナのみとし、書き込み・必要な読み取りに絞る。標準の `Storage Blob Data Contributor` を使う場合もコンテナに限定し、削除権限を許容できない場合は最小権限のカスタムロールを検討する。環境ごとのクライアント ID、テナント ID、サブスクリプション ID、ストレージ名は GitHub Environment の変数に登録する。環境用 OIDC 権限は公開ジョブのみに付ける。アプリ CI ではルートの `announcements/` をアプリのビルド入力に含めない。
+配信環境ごとに独立したフェデレーション資格情報を作り、Azure の権限を該当コンテナの書き込み・必要な読み取りに絞る。環境用 OIDC 権限は公開ジョブのみに付ける。アプリ CI では配信用原稿をアプリのビルド入力に含めない。
 
 ## 実装時の検証と運用資料
 
