@@ -1,5 +1,5 @@
-import { act, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { Link, MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from '../../src/auth/AuthProvider'
 import { DocumentAccessProvider } from '../../src/auth/DocumentAccessProvider'
@@ -25,15 +25,20 @@ const required: UserDocumentStatus = {
 
 function View() {
   const access = useDocumentAccess()
-  return <p role="status">{access.canEnterRoute ? '閲覧可能' : '確認が必要'}</p>
+  return (
+    <>
+      <p role="status">{access.canEnterRoute ? '閲覧可能' : '確認が必要'}</p>
+      <Link to="/settings">設定へ</Link>
+    </>
+  )
 }
 
-function session(user: string | null) {
+function session(user: string | null, claimsVersion = 1) {
   return (
     <MemoryRouter initialEntries={['/movies']}>
       <AuthProvider value={{
         ...signedOutAuthFields, isLoading: false, isAuthenticated: user !== null, accessToken: null, accountName: null,
-        userId: user, firebaseUid: user, appUserId: user, claimsVersion: user ? 1 : null, roles: user ? ['User'] : [],
+        userId: user, firebaseUid: user, appUserId: user, claimsVersion: user ? claimsVersion : null, roles: user ? ['User'] : [],
         login: vi.fn(), logout: vi.fn(),
       }}>
         <DocumentAccessProvider><View /></DocumentAccessProvider>
@@ -56,6 +61,47 @@ afterEach(() => {
 })
 
 describe('ログイン中の文書判定', () => {
+  /** 通常の画面遷移では文書を再照会せず、閲覧を続けられる。 */
+  it('keeps document access across navigation without another request', async () => {
+    render(session('first'))
+    await advance(0)
+    expect(load).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('link', { name: '設定へ' }))
+    await advance(0)
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status')).toHaveTextContent('閲覧可能')
+  })
+
+  /** 同じ利用者の権限情報が更新された場合は文書を再照会する。 */
+  it('rechecks documents when claims version changes', async () => {
+    const view = render(session('first'))
+    await advance(0)
+    expect(load).toHaveBeenCalledTimes(1)
+
+    view.rerender(session('first', 2))
+    expect(screen.getByRole('status')).toHaveTextContent('確認が必要')
+    await advance(0)
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole('status')).toHaveTextContent('閲覧可能')
+  })
+
+  /** 権限情報の更新中は古い文書判定を破棄する。 */
+  it('discards an in-flight check when claims version changes', async () => {
+    const oldResponse = Promise.withResolvers<UserDocumentStatus>()
+    load.mockReturnValueOnce(oldResponse.promise).mockResolvedValue(ready)
+    const view = render(session('first'))
+    await advance(0)
+    const oldSignal = load.mock.calls[0][0]
+
+    view.rerender(session('first', 2))
+    await advance(0)
+    expect(oldSignal?.aborted).toBe(true)
+    expect(load).toHaveBeenCalledTimes(2)
+    await act(async () => oldResponse.resolve(required))
+    expect(screen.getByRole('status')).toHaveTextContent('閲覧可能')
+  })
+
   it('checks document actions after signing in on an already open page', async () => {
     load.mockResolvedValue(required)
     const view = render(session(null))

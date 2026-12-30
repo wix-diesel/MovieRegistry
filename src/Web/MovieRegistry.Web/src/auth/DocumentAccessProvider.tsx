@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PropsWithChildren } from 'react'
-import { useLocation } from 'react-router-dom'
 import { documentChecksEnabled } from '../deploymentConfig'
 import { getCurrentUserDocumentStatus } from '../services/documentService'
 import { bindDocumentAccess } from '../services/httpClient'
@@ -20,13 +19,11 @@ type StatusCheck = {
 
 export function DocumentAccessProvider({ children }: PropsWithChildren) {
   const { isAuthenticated, appUserId, claimsVersion } = useAuth()
-  const { pathname, search } = useLocation()
-  const route = pathname + search
   const enabled = documentChecksEnabled && isAuthenticated && Boolean(appUserId)
   const [state, setState] = useState<DocumentAccessState>({ kind: enabled ? 'checking' : 'idle' })
-  const [checkedScope, setCheckedScope] = useState<{ route: string; claimsVersion: number | null } | null>(null)
+  const [checkedScope, setCheckedScope] = useState<{ claimsVersion: number | null } | null>(null)
   const [drafts, setDrafts] = useState(0)
-  const latestScope = useRef({ route, claimsVersion })
+  const latestScope = useRef({ claimsVersion })
   const requestedScope = useRef<typeof latestScope.current | null>(null)
   const paused = useRef(enabled)
   const pending = useRef<StatusCheck | null>(null)
@@ -44,8 +41,9 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
 
   const recheck = useCallback((afterWrite = false): Promise<DocumentAccessState> => {
     if (!appUserId) return Promise.resolve(unavailable)
-    if (pending.current && !afterWrite) return pending.current.result
-    requestedScope.current = latestScope.current
+    if (pending.current && !afterWrite && requestedScope.current === latestScope.current) return pending.current.result
+    const scope = latestScope.current
+    requestedScope.current = scope
     pending.current?.controller.abort()
     window.clearTimeout(timer.current)
     nextPollAt.current = performance.now() + maxInterval
@@ -71,7 +69,7 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
       if (!signal.aborted) {
         paused.current = next.kind !== 'ready' || next.status.requiredActions.length > 0
         if (next.kind !== 'ready') effectiveAt.current = null
-        setCheckedScope(latestScope.current)
+        setCheckedScope(scope)
         setState(next)
       }
       return signal.aborted ? unavailable : next
@@ -83,8 +81,8 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
   }, [appUserId])
 
   useLayoutEffect(() => {
-    latestScope.current = { route, claimsVersion }
-  }, [route, claimsVersion])
+    latestScope.current = { claimsVersion }
+  }, [claimsVersion])
 
   useLayoutEffect(() => {
     if (!isAuthenticated || !appUserId) return
@@ -109,7 +107,7 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
   const tracking = enabled
   useEffect(() => {
     if (tracking && requestedScope.current !== latestScope.current) void recheck()
-  }, [tracking, route, claimsVersion, recheck])
+  }, [tracking, claimsVersion, recheck])
 
   useEffect(() => {
     if (!appUserId || typeof BroadcastChannel === 'undefined') return
@@ -164,7 +162,7 @@ export function DocumentAccessProvider({ children }: PropsWithChildren) {
     <DocumentAccessContext.Provider value={{
       state,
       canLoadProfile,
-      canEnterRoute: canLoadProfile && (!tracking || checkedScope?.route === route),
+      canEnterRoute: canLoadProfile,
       hasDraft: drafts > 0,
       registerDraft,
       recheck,

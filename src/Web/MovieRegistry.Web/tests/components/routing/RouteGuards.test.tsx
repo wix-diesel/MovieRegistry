@@ -5,10 +5,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthCallbackHandler } from '../../../src/components/auth/AuthCallbackHandler'
 import { AuthProvider } from '../../../src/auth/AuthProvider'
+import { DocumentAccessContext } from '../../../src/auth/documentAccess'
 import {
   RedirectIfAuth,
   RequireAdmin,
   RequireAuth,
+  RequireDocumentAccess,
   RequireReader,
   RequireWriter,
 } from '../../../src/components/routing/RouteGuards'
@@ -64,6 +66,33 @@ const renderGuard = (
 )
 
 describe('Firebase のルートガード', () => {
+  /** 権限情報の更新後に再確認する間は進行表示を出さない。 */
+  it('does not show document checking status while claims are rechecked', () => {
+    render(
+      <AuthProvider value={session()}>
+        <DocumentAccessContext.Provider value={{
+          state: {
+            kind: 'ready',
+            status: { serverTime: '2026-12-30T00:00:00Z', nextEffectiveAt: null, requiredActions: [], documents: [] },
+          },
+          canLoadProfile: true,
+          canEnterRoute: false,
+          hasDraft: false,
+          registerDraft: () => () => {},
+          recheck: async () => ({ kind: 'idle' }),
+          notifyOtherTabs: () => {},
+        }}>
+          <MemoryRouter initialEntries={['/protected']}>
+            <RequireDocumentAccess>保護されたページ</RequireDocumentAccess>
+          </MemoryRouter>
+        </DocumentAccessContext.Provider>
+      </AuthProvider>,
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText('保護されたページ')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('未認証の場合はログインへ移動する', () => {
     renderGuard(RequireAuth, session({ isAuthenticated: false, roles: [] }))
     expect(screen.getByText('ログインページ')).toBeInTheDocument()
