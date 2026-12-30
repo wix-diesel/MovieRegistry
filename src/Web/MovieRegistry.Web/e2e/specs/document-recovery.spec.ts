@@ -17,7 +17,7 @@ function status(requiredActions: RequiredDocumentAction[]): UserDocumentStatus {
       return {
         kind, currentVersion: required?.version ?? version, initialExemptionVersion: required ? null : 1, lastAction: null,
         status: required ? 'Required' : 'NotRequired',
-        changes: required ? [{ version, changes: '第2版の変更内容です。' }] : [],
+        changes: required ? [{ version: required.version, changes: `第${required.version}版の変更内容です。` }] : [],
       }
     }),
   }
@@ -40,6 +40,42 @@ async function mockChecks(page: Page, read: () => UserDocumentStatus) {
 }
 
 const unavailable = (route: Route) => route.fulfill({ status: 503, json: { code: 'documents_unavailable' } })
+
+test('ログイン後に未対応版の確認画面へ進み、更新版は次のログインで再確認する', async ({ browser, page, signIn }) => {
+  await signIn()
+  const initialTerms = { ...terms, version: 1 }
+  const initialPrivacy = { ...privacy, version: 1 }
+  let actions: RequiredDocumentAction[] = [initialTerms, initialPrivacy]
+  await mockChecks(page, () => status(actions))
+  const submissions: unknown[] = []
+  await page.route(actionUrl, route => {
+    submissions.push(route.request().postDataJSON())
+    actions = []
+    return route.fulfill({ json: { actions: [] } })
+  })
+
+  await page.goto('/login')
+  await expect(page).toHaveURL(/\/document-actions$/)
+  await expect(page.getByRole('heading', { name: '文書の初回確認が必要です' })).toBeVisible()
+  await page.getByRole('checkbox', { name: '利用規約に同意し、プライバシーポリシーを確認しました' }).check()
+  await page.getByRole('button', { name: '確認を完了' }).click()
+  await expect(page).toHaveURL(/\/top$/)
+
+  actions = [terms]
+  const nextContext = await browser.newContext()
+  await signIn(undefined, nextContext)
+  const nextPage = await nextContext.newPage()
+  await mockChecks(nextPage, () => status(actions))
+  await nextPage.goto('/login')
+  await expect(nextPage).toHaveURL(/\/document-actions$/)
+  await expect(nextPage.getByRole('heading', { name: '文書の再確認が必要です' })).toBeVisible()
+  await expect(nextPage.getByRole('button', { name: '利用規約（第2版）' })).toBeVisible()
+  await expect(nextPage.getByRole('checkbox', { name: '利用規約に同意します' })).toBeVisible()
+  expect(submissions).toEqual([{
+    actions: [{ ...initialTerms, confirmed: true }, { ...initialPrivacy, confirmed: true }],
+  }])
+  await nextContext.close()
+})
 
 test('重要なお知らせの既読と配信停止にかかわらず施行済みの利用規約を提示する', async ({ page, signIn }) => {
   await signIn()

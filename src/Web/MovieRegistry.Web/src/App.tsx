@@ -20,6 +20,7 @@ import {
 import { documentVersionPath, settingsDocumentPaths } from './components/routing/returnPath'
 import { DashboardPage } from './pages/DashboardPage'
 import { DocumentVersionPage } from './pages/DocumentVersionPage'
+import { DocumentActionPage } from './pages/DocumentActionPage'
 import { LoginPage } from './pages/LoginPage'
 import { MainPage } from './pages/MainPage'
 import { MovieBatchRegisterPage } from './pages/MovieBatchRegisterPage'
@@ -80,6 +81,7 @@ function AppRoutes() {
           <RequireAuth><RequireReader><AnnouncementDetailPage /></RequireReader></RequireAuth>
         } />
         <Route path={documentVersionPath} element={<RequireAuth documentExempt><DocumentVersionPage /></RequireAuth>} />
+        <Route path="/document-actions" element={<RequireAuth documentExempt><DocumentActionPage /></RequireAuth>} />
         <Route path={invitationPath} element={<RequireAuth documentExempt><RegistrationPage key="invitation" invitation /></RequireAuth>} />
         <Route path="/registration-pending" element={<RequireAuth documentExempt><RegistrationPage key="pending" /></RequireAuth>} />
         <Route
@@ -371,7 +373,7 @@ function AppRoutes() {
 }
 
 export default function App() {
-  const { isLoading, authError, reauthenticationRequired, logout } = useAuth()
+  const { isLoading, isAuthenticated, appUserId, authError, reauthenticationRequired, logout } = useAuth()
 
   if (isLoading) return <p role="status">認証状態を復元しています...</p>
 
@@ -386,7 +388,7 @@ export default function App() {
   }
 
   return (
-    <DocumentAccessProvider>
+    <DocumentAccessProvider key={isAuthenticated ? appUserId ?? 'unregistered' : 'signed-out'}>
       <AnnouncementProvider><AppRoutes /></AnnouncementProvider>
     </DocumentAccessProvider>
   )
