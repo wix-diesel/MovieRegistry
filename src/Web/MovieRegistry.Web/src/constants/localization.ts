@@ -244,6 +244,7 @@ export const COUNTRY_NAMES_JA: Readonly<Record<string, string>> = {
   UA: 'ウクライナ',
   AE: 'アラブ首長国連邦',
   GB: 'イギリス',
+  XI: '北アイルランド',
   US: 'アメリカ合衆国',
   UM: '米領小離島',
   UY: 'ウルグアイ',

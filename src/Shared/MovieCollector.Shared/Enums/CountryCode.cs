@@ -523,6 +523,8 @@ namespace MovieCollector.Shared.Enums
         /// <summary>ザンビア</summary>
         ZM,
         /// <summary>ジンバブエ</summary>
-        ZW
+        ZW,
+        /// <summary>北アイルランド</summary>
+        XI
     }
 }
