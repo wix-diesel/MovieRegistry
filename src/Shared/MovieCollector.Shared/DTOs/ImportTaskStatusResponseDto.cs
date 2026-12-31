@@ -20,6 +20,18 @@ namespace MovieCollector.Shared.DTOs
         /// <summary>インポートスキップ件数（Completed の場合のみ設定）。</summary>
         public int? SkipCount { get; set; }
 
+        /// <summary>処理対象の総件数。件数の計算前は null。</summary>
+        public int? TotalCount { get; set; }
+
+        /// <summary>永続化済みの処理件数。</summary>
+        public int ProcessedCount { get; set; }
+
+        /// <summary>受付待ちや中断など、進行中の状態の詳細。</summary>
+        public string? ExecutionState { get; set; }
+
+        /// <summary>依頼者が現在再実行を要求できるか。</summary>
+        public bool CanRetry { get; set; }
+
         /// <summary>各アイテムの登録結果一覧（Completed の場合のみ設定）。</summary>
         public IReadOnlyList<ImportItemResultDto>? Results { get; set; }
 

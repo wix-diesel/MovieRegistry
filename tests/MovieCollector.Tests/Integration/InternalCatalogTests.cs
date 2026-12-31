@@ -289,6 +289,8 @@ public sealed partial class InternalCatalogTests(FirebaseTestKeys keys) : IClass
             .Concat(new[] { "GET internal/v1/catalog/persons/tmdb-ids", "GET internal/v1/catalog/persons/legacy-tmdb-person" })
             .Concat(new[] { "POST internal/v1/catalog/movies/{id:long}/images", "POST internal/v1/catalog/persons/{id:long}/images" })
             .Concat(new[] { "GET internal/v1/catalog/broadcast-imports/movie", "POST internal/v1/catalog/broadcast-imports" })
+            .Concat(new[] { "POST internal/v1/catalog/broadcast-imports/receipt",
+                "POST internal/v1/catalog/movies/import-receipts/{index:int:min(0)}" })
             .Order().ToArray();
         var actual = endpoints.SelectMany(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
             .Select(method => method + " " + endpoint.RoutePattern.RawText)).Order().ToArray();

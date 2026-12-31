@@ -106,6 +106,47 @@ public sealed class RegisterAuthorizationHttpTests
         Assert.Equal(1, app.AuthorizationRequests);
     }
 
+    /// <summary>再実行は現在の Writer 権限と所有者を要求し、同じ起動予約を重複させない。</summary>
+    [Fact]
+    public async Task RetryIsOwnerScopedAndThrottled()
+    {
+        await using var app = new RegisterFactory();
+        using var owner = await app.OpenAsync(app.Token(OwnerId, AppRoles.Writer));
+        using var other = await app.OpenAsync(app.Token(OtherId, AppRoles.Admin));
+        using var reader = await app.OpenAsync(app.Token(OwnerId, AppRoles.User));
+        var taskId = await app.SeedAsync(ImportTaskActorKind.Human, appUserId: OwnerId);
+        var path = TaskPath(taskId) + "/retry";
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync(path, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync(path, null)).StatusCode);
+        using var accepted = await owner.PostAsync(path, null);
+        Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+        Assert.EndsWith(TaskPath(taskId), accepted.Headers.Location?.AbsolutePath);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsync(path, null)).StatusCode);
+    }
+
+    /// <summary>ジョブの起動結果が不明でも受付 ID と入力を維持する。</summary>
+    [Fact]
+    public async Task UnconfirmedLaunchPreservesAcceptedTaskAndPayload()
+    {
+        await using var app = new RegisterFactory(launcher: new UnconfirmedLauncher());
+        using var client = await app.OpenAsync(app.Token(OwnerId, AppRoles.Writer));
+        using var response = await SubmitAsync(client);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var accepted = (await response.Content.ReadFromJsonAsync<AcceptedTask>())!;
+        var task = await app.Repository.GetAsync(accepted.TaskId, CancellationToken.None);
+        Assert.Equal(ImportTaskStatus.Ready, task!.Status);
+        Assert.Equal("Unknown", task.LaunchState);
+        await using var db = await app.Database.CreateDbContextAsync();
+        Assert.True(await db.ImportPayloads.AnyAsync(payload => payload.TaskId == accepted.TaskId));
+    }
+
+    private sealed class UnconfirmedLauncher : IImportJobLauncher
+    {
+        public Task<DotNext.Result<bool>> LaunchAsync(Guid taskId, CancellationToken ct) =>
+            Task.FromResult(DotNext.Result.FromException<bool>(new ImportJobLaunchException(outcomeUnknown: true)));
+    }
+
     /// <summary>別人のタスクは Writer と Admin の通常 API の双方で表示・取消できない。</summary>
     [Theory]
     [InlineData(AppRoles.Writer)]
@@ -287,7 +328,7 @@ public sealed class RegisterAuthorizationHttpTests
 
     private sealed record AcceptedTask(Guid TaskId);
 
-    private sealed class RegisterFactory(string decision = "allowed", string environment = "Testing")
+    private sealed class RegisterFactory(string decision = "allowed", string environment = "Testing", IImportJobLauncher? launcher = null)
         : WebApplicationFactory<Program>
     {
         private const string KeyId = "firebase-fixture-key";
@@ -304,6 +345,7 @@ public sealed class RegisterAuthorizationHttpTests
         {
             ["Firebase:ProjectId"] = Project,
             ["MovieRegisterApi:UseInternalCatalog"] = "true",
+            ["ImportJob:ExecutionMode"] = "Local",
             ["EntraM2M:Instance"] = "https://login.microsoftonline.com/",
             ["EntraM2M:TenantId"] = "11111111-1111-1111-1111-111111111111",
             ["EntraM2M:ResourceClientId"] = "33333333-3333-3333-3333-333333333333",
@@ -342,6 +384,8 @@ public sealed class RegisterAuthorizationHttpTests
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IHostedService>();
+                if (launcher is not null)
+                    services.AddSingleton(launcher);
                 services.RemoveAll<ImportTaskDbContext>();
                 services.RemoveAll<DbContextOptions<ImportTaskDbContext>>();
                 services.RemoveAll<IDbContextOptionsConfiguration<ImportTaskDbContext>>();

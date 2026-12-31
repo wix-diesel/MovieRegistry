@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MovieCollector.Shared.Authorization;
@@ -53,6 +54,13 @@ public sealed class InternalCatalogMoviesController(IMovieService movies, Catalo
     public async Task<IActionResult> Post([FromBody] CatalogMovieWriteDto value, [FromQuery] bool broadcastImport = false,
         CancellationToken ct = default)
     {
+        if (Request.Headers.ContainsKey(ImportItemContext.HeaderName))
+        {
+            if (broadcastImport || !TryGetImportItem(out var context, out var index))
+                return BadRequest();
+            return Respond(await writer.SaveImportedAsync(context.TaskId, index, value, null, false, ct),
+                CatalogMovieDto.From, created: true);
+        }
         if (!broadcastImport)
             return Respond(await writer.SaveAsync(value), CatalogMovieDto.From, created: true);
 
@@ -66,6 +74,36 @@ public sealed class InternalCatalogMoviesController(IMovieService movies, Catalo
     /// <summary>既存の置換仕様で共有映画を更新する。個人データを変更しない。</summary>
     [HttpPut("{id:long}")]
     [Authorize(Policy = EntraM2MDefaults.CatalogImportPolicy)]
-    public async Task<IActionResult> Put(long id, [FromBody] CatalogMovieWriteDto value, [FromQuery] bool fillMissing = false) =>
-        Respond(await writer.SaveAsync(value, id, null, fillMissing), CatalogMovieDto.From);
+    public async Task<IActionResult> Put(long id, [FromBody] CatalogMovieWriteDto value, [FromQuery] bool fillMissing = false,
+        CancellationToken ct = default)
+    {
+        if (!Request.Headers.ContainsKey(ImportItemContext.HeaderName))
+            return Respond(await writer.SaveAsync(value, id, null, fillMissing), CatalogMovieDto.From);
+        if (!TryGetImportItem(out var context, out var index))
+            return BadRequest();
+        return Respond(await writer.SaveImportedAsync(context.TaskId, index, value, id, fillMissing, ct), CatalogMovieDto.From);
+    }
+
+    /// <summary>現在の実行権を持つタスクに確定済みの作品登録結果を返す。</summary>
+    [HttpPost("import-receipts/{index:int:min(0)}")]
+    [RequestSizeLimit(0)]
+    [Authorize(Policy = EntraM2MDefaults.CatalogImportPolicy)]
+    public async Task<IActionResult> GetImportReceipt(int index, CancellationToken ct)
+    {
+        if (HttpContext.Items[typeof(ImportTaskContext)] is not ImportTaskContext task)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        var receipt = await writer.GetImportReceiptAsync(task.TaskId, index, ct);
+        return receipt is null ? NoContent() : Ok(receipt);
+    }
+
+    private bool TryGetImportItem(out ImportTaskContext task, out int index)
+    {
+        task = default;
+        index = default;
+        if (HttpContext.Items[typeof(ImportTaskContext)] is not ImportTaskContext context)
+            return false;
+        task = context;
+        var header = Request.Headers[ImportItemContext.HeaderName];
+        return header.Count == 1 && int.TryParse(header[0], NumberStyles.None, CultureInfo.InvariantCulture, out index);
+    }
 }

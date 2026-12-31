@@ -159,6 +159,13 @@ public sealed class BroadcastImportService(MovieDbContext db, TimeProvider time,
         return outcome;
     }
 
+    internal async Task<BroadcastImportOutcome?> GetCommittedAsync(Guid taskId, CancellationToken ct)
+    {
+        var commit = await db.Set<BroadcastImportCommit>().AsNoTracking().SingleOrDefaultAsync(item => item.TaskId == taskId, ct);
+        var outcome = commit is null ? null : ReadOutcome(commit);
+        return outcome?.Rows.Count > 0 ? outcome : null;
+    }
+
     private static BroadcastImportOutcome ReadOutcome(BroadcastImportCommit commit) =>
         JsonSerializer.Deserialize<BroadcastImportOutcome>(commit.Outcome, JsonOptions)!;
 

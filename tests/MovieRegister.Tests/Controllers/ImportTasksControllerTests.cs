@@ -1,3 +1,4 @@
+using MovieRegister.Tests.Services;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -40,11 +41,11 @@ public class ImportTasksControllerTests
     {
         return new ImportTasksController(
             _mockTaskRepository.Object,
-            _mockQueue.Object,
+            ImportExecutionFixture.CreateDispatch(_mockTaskRepository.Object, _mockQueue.Object),
             _mapper,
             _mockLogger.Object,
             new ImportPayloadCleanupService(_mockTaskRepository.Object, CreateStorage(),
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<ImportPayloadCleanupService>.Instance))
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<ImportPayloadCleanupService>.Instance), _mockQueue.Object)
         {
             ControllerContext = new ControllerContext
             {

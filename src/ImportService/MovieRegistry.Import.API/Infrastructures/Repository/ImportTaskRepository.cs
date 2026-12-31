@@ -1,4 +1,9 @@
+using System.Data;
+using System.Text.Json;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using MovieCollector.Shared.DTOs;
+using MovieRegistry.Import.API.Application.Services;
 using MovieRegistry.Import.API.Domain.Entities;
 using MovieCollector.Shared.Enums;
 
@@ -47,10 +52,17 @@ public class ImportTaskRepository : IImportTaskRepository
                 // 他に必須プロパティがある場合はここに追加すること。
                 TaskId = t.TaskId,
                 Status = t.Status,
+                ActorKind = t.ActorKind,
                 SuccessCount = t.SuccessCount,
                 FailureCount = t.FailureCount,
                 SkipCount = t.SkipCount,
                 StartedAt = t.StartedAt,
+                LaunchRetryAt = t.LaunchRetryAt,
+                LaunchState = t.LaunchState,
+                ResumeAfter = t.ResumeAfter,
+                ProcessingLeaseExpiresAt = t.ProcessingLeaseExpiresAt,
+                ProcessedCount = t.ProcessedCount,
+                TotalCount = t.TotalCount,
                 CompletedAt = t.CompletedAt,
                 BroadcastReceipt = t.BroadcastReceipt,
                 BroadcastMovieCount = t.BroadcastMovieCount,
@@ -83,8 +95,7 @@ public class ImportTaskRepository : IImportTaskRepository
         DateTime leaseCutoff, ImportTaskScanCursor? after, CancellationToken cancellationToken)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
-        var candidates = context.ImportTasks.AsNoTracking().Where(t => t.Status == ImportTaskStatus.Ready
-            || (t.Status == ImportTaskStatus.InProgress && (t.ProcessingLeaseExpiresAt == null || t.ProcessingLeaseExpiresAt <= leaseCutoff)));
+        var candidates = Runnable(context.ImportTasks.AsNoTracking(), leaseCutoff).Where(task => task.ConsecutiveFailures < 3);
         return await ScanPage(candidates, after)
             .Select(t => new ImportTaskRecoveryCandidate(t.TaskId, t.Status, t.CreatedAt))
             .ToListAsync(cancellationToken);
@@ -126,17 +137,109 @@ public class ImportTaskRepository : IImportTaskRepository
     /// <inheritdoc />
     public async Task<bool> TryStartAsync(Guid taskId, Guid leaseId, CancellationToken cancellationToken)
     {
+        for (var retry = 0; ; retry++)
+        {
+            try { return await TryStartOnceAsync(taskId, leaseId, cancellationToken); }
+            catch (SqlException ex) when (ex.Number == 1205 && retry < 2)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100 << retry), cancellationToken);
+            }
+        }
+    }
+
+    private async Task<bool> TryStartOnceAsync(Guid taskId, Guid leaseId, CancellationToken cancellationToken)
+    {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var now = DateTime.UtcNow;
-        var affected = await context.ImportTasks
-            .Where(t => t.TaskId == taskId && (t.Status == ImportTaskStatus.Ready || (t.Status == ImportTaskStatus.InProgress && (t.ProcessingLeaseExpiresAt == null || t.ProcessingLeaseExpiresAt <= now))))
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var affected = await Runnable(context.ImportTasks, now)
+            .Where(t => t.TaskId == taskId && !context.ImportTasks.Any(other => other.TaskId != taskId
+                && other.Status == ImportTaskStatus.InProgress && other.ProcessingLeaseExpiresAt > now))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.Status, ImportTaskStatus.InProgress)
                 .SetProperty(t => t.StartedAt, t => t.StartedAt ?? now)
+                .SetProperty(t => t.ExecutionCount, t => t.ExecutionCount + 1)
                 .SetProperty(t => t.ProcessingLeaseId, leaseId)
                 .SetProperty(t => t.ProcessingLeaseExpiresAt, now.AddMinutes(2))
+                .SetProperty(t => t.LaunchReservationId, (Guid?)null)
+                .SetProperty(t => t.LaunchRetryAt, (DateTime?)null)
+                .SetProperty(t => t.LaunchState, (string?)null)
+                .SetProperty(t => t.ResumeAfter, (DateTime?)null)
                 .SetProperty(t => t.UpdatedAt, now), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return affected > 0;
+    }
+
+    private static IQueryable<ImportTask> Runnable(IQueryable<ImportTask> tasks, DateTime now) =>
+        tasks.Where(t => (t.ResumeAfter == null || t.ResumeAfter <= now) &&
+            (t.Status == ImportTaskStatus.Ready || (t.Status == ImportTaskStatus.InProgress
+            && (t.ProcessingLeaseExpiresAt == null || t.ProcessingLeaseExpiresAt <= now))));
+
+    /// <inheritdoc />
+    public async Task<bool> TryReserveLaunchAsync(Guid taskId, Guid reservation, ImportTaskAccess? access, CancellationToken ct)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(ct);
+        var now = DateTime.UtcNow;
+        var manual = access is not null;
+        var tasks = access is { } owner ? InScope(context, owner) : context.ImportTasks;
+        return await Runnable(tasks, now).Where(t => t.TaskId == taskId &&
+                (t.LaunchRetryAt == null || t.LaunchRetryAt <= now))
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.LaunchReservationId, reservation)
+                .SetProperty(t => t.ConsecutiveFailures, t => manual ? 0 : t.ConsecutiveFailures)
+                .SetProperty(t => t.LaunchRetryAt, now.AddMinutes(2))
+                .SetProperty(t => t.LaunchState, (string?)null), ct) > 0;
+    }
+
+    /// <inheritdoc />
+    public async Task RecordLaunchFailureAsync(Guid taskId, Guid reservation, string state, CancellationToken ct)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(ct);
+        await context.ImportTasks.Where(t => t.TaskId == taskId && t.LaunchReservationId == reservation)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.LaunchState, state), ct);
+    }
+
+    /// <inheritdoc />
+    public async Task ReleaseLeaseAsync(Guid taskId, Guid leaseId, DateTime? resumeAfter, bool failed, CancellationToken ct)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(ct);
+        await WithActiveLease(context, taskId, leaseId)
+            .ExecuteUpdateAsync(set => set.SetProperty(t => t.ProcessingLeaseId, (Guid?)null)
+                .SetProperty(t => t.ProcessingLeaseExpiresAt, (DateTime?)null)
+                .SetProperty(t => t.ResumeAfter, resumeAfter)
+                .SetProperty(t => t.ConsecutiveFailures, t => failed ? t.ConsecutiveFailures + 1 : t.ConsecutiveFailures)
+                .SetProperty(t => t.UpdatedAt, DateTime.UtcNow), ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<int, ImportItemResultDto>> BeginItemsAsync(Guid taskId, Guid leaseId, int total, CancellationToken ct)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(ct);
+        if (await WithActiveLease(context, taskId, leaseId)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.TotalCount, total), ct) == 0)
+            throw new ImportRetryableException();
+
+        return await context.ImportTaskItems.AsNoTracking().Where(item => item.TaskId == taskId)
+            .ToDictionaryAsync(item => item.ItemIndex,
+                item => JsonSerializer.Deserialize<ImportItemResultDto>(item.Result, ImportTaskItem.JsonOptions)!, ct);
+    }
+
+    /// <inheritdoc />
+    public async Task SaveItemAsync(Guid taskId, Guid leaseId, int index, ImportItemResultDto result, CancellationToken ct)
+    {
+        await using var context = await _contextFactory.CreateDbContextAsync(ct);
+        await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        if (await WithActiveLease(context, taskId, leaseId)
+                .ExecuteUpdateAsync(set => set.SetProperty(t => t.ProcessedCount, t => t.ProcessedCount + 1)
+                    .SetProperty(t => t.ConsecutiveFailures, 0)
+                    .SetProperty(t => t.UpdatedAt, DateTime.UtcNow), ct) == 0)
+            throw new ImportRetryableException();
+
+        context.ImportTaskItems.Add(new ImportTaskItem
+        {
+            TaskId = taskId, ItemIndex = index, Result = JsonSerializer.Serialize(result, ImportTaskItem.JsonOptions)
+        });
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
     }
 
     /// <inheritdoc />
@@ -173,6 +276,8 @@ public class ImportTaskRepository : IImportTaskRepository
                 .SetProperty(t => t.SkipCount, task.SkipCount)
                 .SetProperty(t => t.Results, task.Results)
                 .SetProperty(t => t.BroadcastMovieCount, task.BroadcastMovieCount)
+                .SetProperty(t => t.TotalCount, t => task.BroadcastMovieCount != null ? task.SuccessCount + task.FailureCount + task.SkipCount : t.TotalCount)
+                .SetProperty(t => t.ProcessedCount, t => task.BroadcastMovieCount != null ? (task.SuccessCount ?? 0) + (task.FailureCount ?? 0) + (task.SkipCount ?? 0) : t.ProcessedCount)
                 .SetProperty(t => t.ProcessingLeaseId, (Guid?)null)
                 .SetProperty(t => t.ProcessingLeaseExpiresAt, (DateTime?)null), cancellationToken);
         if (affected == 0)
@@ -181,15 +286,16 @@ public class ImportTaskRepository : IImportTaskRepository
         if (!retainPayload)
             await context.ImportPayloads.Where(p => p.TaskId == task.TaskId).ExecuteDeleteAsync(cancellationToken);
 
+        await context.ImportTaskItems.Where(item => item.TaskId == task.TaskId).ExecuteDeleteAsync(cancellationToken);
+
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
     private static IQueryable<ImportTask> WithActiveLease(ImportTaskDbContext context, Guid taskId, Guid leaseId)
     {
-        var now = DateTime.UtcNow;
         return context.ImportTasks.Where(t => t.TaskId == taskId && t.Status == ImportTaskStatus.InProgress
-            && t.ProcessingLeaseId == leaseId && t.ProcessingLeaseExpiresAt > now);
+            && t.ProcessingLeaseId == leaseId && t.ProcessingLeaseExpiresAt > DateTime.UtcNow);
     }
 
     /// <inheritdoc />

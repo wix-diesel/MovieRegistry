@@ -30,6 +30,7 @@ internal sealed class AuthorizationApiFactory<TProgram>(string environment)
         ["M2MClients:UserAuthorization:ClientSecret"] = "fixture-only",
         ["M2MClients:UserAuthorization:Scope"] = "api://authorization/.default",
         ["ConnectionStrings:DefaultConnection"] = "Server=unused;Database=authorization;Trusted_Connection=True",
+        ["ImportJob:ExecutionMode"] = "Local",
         ["ConnectionStrings:ImportTasks"] = "Server=unused;Database=authorization;Trusted_Connection=True",
         ["ConnectionStrings:Redis"] = "",
         ["BlobStorage:ConnectionString"] = "UseDevelopmentStorage=true",

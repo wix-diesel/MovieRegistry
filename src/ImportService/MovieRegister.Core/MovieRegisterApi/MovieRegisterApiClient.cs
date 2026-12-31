@@ -12,15 +12,17 @@ namespace MovieRegister.MovieRegisterApi;
 public sealed class MovieRegisterApiClient : IMovieRegisterApiClient
 {
 	private readonly HttpClient _httpClient;
+	private readonly Action<HttpRequestMessage>? _configureMovieWrite;
 	private readonly JsonSerializerOptions _jsonOptions;
 	private const string Prefix = "/internal/v1/catalog/";
 
 	/// <summary>
 	/// <see cref="MovieRegisterApiClient"/> の新しいインスタンスを生成する。
 	/// </summary>
-	public MovieRegisterApiClient(HttpClient httpClient)
+	public MovieRegisterApiClient(HttpClient httpClient, Action<HttpRequestMessage>? configureMovieWrite = null)
 	{
 		_httpClient = httpClient;
+		_configureMovieWrite = configureMovieWrite;
 		_jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 		_jsonOptions.Converters.Add(new JsonStringEnumConverter());
 	}
@@ -175,7 +177,7 @@ public sealed class MovieRegisterApiClient : IMovieRegisterApiClient
 
 	private async Task<MovieDetailDto> CreateMovieAsync(MovieCreateDto dto, string path, CancellationToken cancellationToken)
 	{
-		using var response = await _httpClient.PostAsJsonAsync(path, dto, _jsonOptions, cancellationToken);
+		using var response = await SendMovieWriteAsync(HttpMethod.Post, path, dto, cancellationToken);
 		response.EnsureSuccessStatusCode();
 		return await EnsureContentAsync<MovieDetailDto>(response, cancellationToken);
 	}
@@ -192,9 +194,16 @@ public sealed class MovieRegisterApiClient : IMovieRegisterApiClient
 
 	private async Task<MovieDetailDto> UpdateMovieAsync(string path, MovieUpdateRequestDto dto, CancellationToken cancellationToken)
 	{
-		using var response = await _httpClient.PutAsJsonAsync(path, dto, _jsonOptions, cancellationToken);
+		using var response = await SendMovieWriteAsync(HttpMethod.Put, path, dto, cancellationToken);
 		response.EnsureSuccessStatusCode();
 		return await EnsureContentAsync<MovieDetailDto>(response, cancellationToken);
+	}
+
+	private async Task<HttpResponseMessage> SendMovieWriteAsync<T>(HttpMethod method, string path, T dto, CancellationToken ct)
+	{
+		using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(dto, options: _jsonOptions) };
+		_configureMovieWrite?.Invoke(request);
+		return await _httpClient.SendAsync(request, ct);
 	}
 
 	/// <summary>

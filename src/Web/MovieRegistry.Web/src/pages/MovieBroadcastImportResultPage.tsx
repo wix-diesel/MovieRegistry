@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { BroadcastImportCounts, BroadcastImportTable } from '../components/settings/BroadcastImportTable'
+import { ImportTaskProgress } from '../components/settings/ImportTaskProgress'
 import { ImportTaskStatus } from '../components/settings/ImportTaskStatus'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
 import type { ImportTaskDetail } from '../models/importTask'
@@ -65,6 +66,7 @@ function BroadcastJob({ taskId }: { taskId: string }) {
             <div><dt>MovieRegistry未登録</dt><dd>{receipt.registerMissingMovies ? '映画も新規登録' : 'スキップ'}</dd></div>
             <div><dt>TMDBで見つからない場合</dt><dd>{receipt.registerMissingMovies ? receipt.registerWithoutTmdb ? '入力した作品情報で登録' : 'スキップ' : '—'}</dd></div>
           </dl>
+          <ImportTaskProgress task={task} refresh={refresh} />
           {status === 'Error' && <p className="settings-error">登録ジョブを完了できませんでした。</p>}
           {status === 'Completed' && <BroadcastImportCounts input={receipt.inputCount} movies={task.broadcastMovieCount ?? 0}
             registered={task.successCount ?? 0} skipped={task.skipCount ?? 0} failed={task.failureCount ?? 0} />}

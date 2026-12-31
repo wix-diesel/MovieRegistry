@@ -11,6 +11,8 @@ public class ImportTaskDbContext : DbContext
     /// <summary>インポートタスクのテーブル。</summary>
     public DbSet<ImportTask> ImportTasks { get; set; } = null!;
 
+    internal DbSet<ImportTaskItem> ImportTaskItems => Set<ImportTaskItem>();
+
     internal DbSet<ImportPayload> ImportPayloads => Set<ImportPayload>();
 
     /// <inheritdoc />
@@ -37,7 +39,14 @@ public class ImportTaskDbContext : DbContext
         payload.HasKey(p => p.TaskId);
         payload.HasOne<ImportTask>().WithOne().HasForeignKey<ImportPayload>(p => p.TaskId);
 
+        var item = modelBuilder.Entity<ImportTaskItem>();
+        item.ToTable("ImportTaskItems");
+        item.HasKey(row => new { row.TaskId, row.ItemIndex });
+        item.HasOne<ImportTask>().WithMany().HasForeignKey(row => row.TaskId);
+
         var task = modelBuilder.Entity<ImportTask>();
+        task.HasIndex(t => new { t.Status, t.ProcessingLeaseExpiresAt });
+        task.Property(t => t.LaunchState).HasMaxLength(16);
         task.Property(t => t.ActorKind)
             .HasConversion<string>()
             .HasMaxLength(16)

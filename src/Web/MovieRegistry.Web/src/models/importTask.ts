@@ -23,6 +23,10 @@ export interface ImportTask {
   startedAt: string | null
   completedAt: string | null
   requestedByUserId: string | null
+  totalCount?: number | null
+  processedCount?: number
+  executionState?: 'Waiting' | 'Interrupted' | 'LaunchFailed' | 'LaunchUnconfirmed' | null
+  canRetry?: boolean
   broadcast?: BroadcastImportReceipt | null
   broadcastMovieCount?: number | null
 }

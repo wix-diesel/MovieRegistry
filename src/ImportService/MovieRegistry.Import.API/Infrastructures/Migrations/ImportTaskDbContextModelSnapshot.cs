@@ -13,11 +13,13 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
     [DbContext(typeof(ImportTaskDbContext))]
     partial class ImportTaskDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261231043525_AddImportJobCheckpoints";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.16")
+                .HasAnnotation("ProductVersion", "11.0.1")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -44,15 +46,34 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<int>("ExecutionCount")
+                        .HasColumnType("int");
 
                     b.Property<int?>("FailureCount")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("LaunchReservationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LaunchRetryAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LaunchState")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<string>("PayloadFilePath")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ProcessedCount")
+                        .HasColumnType("int");
 
                     b.Property<DateTime?>("ProcessingLeaseExpiresAt")
                         .HasColumnType("datetime2");
@@ -75,6 +96,9 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
                     b.Property<string>("Results")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("ResumeAfter")
+                        .HasColumnType("datetime2");
+
                     b.Property<int?>("SkipCount")
                         .HasColumnType("int");
 
@@ -83,15 +107,20 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<int?>("SuccessCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TotalCount")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("TaskId");
+
+                    b.HasIndex("Status", "ProcessingLeaseExpiresAt");
 
                     b.HasIndex("ActorKind", "RequestedByAppUserId", "CreatedAt");
 
@@ -111,7 +140,24 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
 
                     b.HasKey("TaskId");
 
-                    b.ToTable("ImportPayloads", (string)null);
+                    b.ToTable("ImportPayloads");
+                });
+
+            modelBuilder.Entity("MovieRegistry.Import.API.Infrastructures.ImportTaskItem", b =>
+                {
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ItemIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("TaskId", "ItemIndex");
+
+                    b.ToTable("ImportTaskItems");
                 });
 
             modelBuilder.Entity("MovieRegistry.Import.API.Infrastructures.ImportPayload", b =>
@@ -119,6 +165,15 @@ namespace MovieRegistry.Import.API.Infrastructures.Migrations
                     b.HasOne("MovieRegistry.Import.API.Domain.Entities.ImportTask", null)
                         .WithOne()
                         .HasForeignKey("MovieRegistry.Import.API.Infrastructures.ImportPayload", "TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MovieRegistry.Import.API.Infrastructures.ImportTaskItem", b =>
+                {
+                    b.HasOne("MovieRegistry.Import.API.Domain.Entities.ImportTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

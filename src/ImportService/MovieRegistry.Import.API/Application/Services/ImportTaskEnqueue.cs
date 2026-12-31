@@ -6,9 +6,12 @@ namespace MovieRegistry.Import.API.Application.Services;
 
 internal static class ImportTaskEnqueue
 {
-    internal static async Task<ImportTask> SaveAsync(IImportTaskRepository repository, IMovieImportQueue queue,
+    internal static async Task<ImportTask> SaveAsync(IImportTaskRepository repository, ImportJobDispatch? dispatch,
         byte[] payload, ImportTaskRequester requester, CancellationToken ct, string? broadcastReceipt = null)
     {
+        if (dispatch is null)
+            throw new InvalidOperationException("ジョブの受付を有効にしてください。");
+
         var now = DateTime.UtcNow;
         var task = new ImportTask
         {
@@ -23,7 +26,7 @@ internal static class ImportTaskEnqueue
             BroadcastReceipt = broadcastReceipt
         };
         await repository.CreateAsync(task, payload, ct);
-        queue.Enqueue(task.TaskId);
+        await dispatch.LaunchAcceptedAsync(task.TaskId);
         return task;
     }
 }

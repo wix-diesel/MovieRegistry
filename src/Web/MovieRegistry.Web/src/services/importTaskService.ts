@@ -3,6 +3,8 @@ import type { CreateImportTaskResponse, ImportTask, ImportTaskDetail } from '../
 import { httpClient } from './httpClient'
 import { buildApiUrl, registerApiBase } from './apiUrls'
 
+const taskIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const registerUrl = (path: string): string =>
   new URL(buildApiUrl(registerApiBase, path), window.location.origin).href
 
@@ -12,13 +14,18 @@ export const fetchTasks = (signal?: AbortSignal): Promise<ImportTask[]> =>
 
 /** タスク詳細を取得する（GET /api/v1/tasks/{taskId}）。非GUID形式の場合は例外をスローする */
 export const fetchTaskDetail = (taskId: string, signal?: AbortSignal): Promise<ImportTaskDetail> => {
-  const GUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-  if (!GUID_PATTERN.test(taskId)) {
+  if (!taskIdPattern.test(taskId)) {
     return Promise.reject(new Error('無効なタスクIDフォーマットです。'))
   }
   const url = registerUrl(`/tasks/${taskId}`)
   return signal ? httpClient.get<ImportTaskDetail>(url, true, signal) : httpClient.get<ImportTaskDetail>(url)
 }
+
+/** 中断したタスクの実行を再要求する。 */
+export const retryImportTask = (taskId: string): Promise<CreateImportTaskResponse> =>
+  taskIdPattern.test(taskId)
+    ? httpClient.post<CreateImportTaskResponse>(registerUrl(`/tasks/${taskId}/retry`), {})
+    : Promise.reject(new Error('無効なタスクIDフォーマットです。'))
 
 /** 同一映画が既に登録されている場合の処理モード */
 export type DuplicateMode = 'Skip' | 'Update' | 'FillMissing'

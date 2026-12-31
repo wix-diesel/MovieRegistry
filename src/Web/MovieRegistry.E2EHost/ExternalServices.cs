@@ -153,12 +153,15 @@ internal sealed class TestTmdbMovieTransport : HttpMessageHandler
 
 internal sealed class TestMovieProvider : IExternalMovieDataProvider
 {
+    private int _interruptedAttempts;
     /// <inheritdoc />
     public ExternalProvider Provider => ExternalProvider.Tmdb;
 
     /// <inheritdoc />
     public Task<MovieAggregate> GetMovieAsync(string externalMovieId, CancellationToken cancellationToken, ExternalContentType contentType = ExternalContentType.Movie)
     {
+        if (externalMovieId == "72002" && Interlocked.Increment(ref _interruptedAttempts) <= 3)
+            throw new HttpRequestException(null, null, System.Net.HttpStatusCode.ServiceUnavailable);
         if (externalMovieId == "999999") throw new InvalidOperationException("E2E: 外部サービスに作品がありません。");
         var isTv = contentType == ExternalContentType.Tv;
         return Task.FromResult(new MovieAggregate(new MovieMetadata(

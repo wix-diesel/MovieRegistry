@@ -76,6 +76,12 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Repository
                 entity.HasOne<Movie>().WithMany().HasForeignKey(x => x.MovieId).OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<CatalogImportCommit>(entity =>
+            {
+                entity.ToTable("CatalogImportCommits");
+                entity.HasKey(item => new { item.TaskId, item.ItemIndex });
+            });
+
             modelBuilder.Entity<BroadcastImportCommit>(entity =>
             {
                 entity.ToTable("BroadcastImportCommits");

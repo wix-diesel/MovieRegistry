@@ -1,4 +1,6 @@
+using System.Text.Json;
 using DotNext;
+using MovieCollector.Shared.Authorization;
 using Microsoft.EntityFrameworkCore;
 using MovieRegistry.Catalog.API.Application.Common;
 using MovieRegistry.Catalog.API.Application.DTOs;
@@ -16,7 +18,7 @@ public sealed class CatalogMovieService(MovieDbContext db, MovieService movies)
     public Task<Result<MovieDetailDto>> SaveAsync(CatalogMovieWriteDto value, long? id = null) => SaveAsync(value, id, null);
 
     internal Task<Result<MovieDetailDto>> SaveAsync(CatalogMovieWriteDto value, long? id, Func<MovieDetailDto, Task>? recordCreation,
-        bool fillMissing = false)
+        bool fillMissing = false, Func<Task<MovieDetailDto?>>? replay = null)
     {
         if (!Valid(value, id))
             return Task.FromResult(Result.FromException<MovieDetailDto>(new ArgumentException("映画入力が無効です。")));
@@ -32,7 +34,7 @@ public sealed class CatalogMovieService(MovieDbContext db, MovieService movies)
                 Runtime = value.Runtime, Overview = value.Overview, GenreIds = value.GenreIds.Select(item => (long)item).ToList(),
                 SeriesIds = value.SeriesIds, TagIds = value.TagIds, ProductionCompanyIds = value.ProductionCompanyIds,
                 Credits = credits, Images = images, ExternalIds = value.ExternalIds.Cast<ExternalServiceIdUpdateDTO>().ToList()
-            }, ValidateAsync, fillMissing)
+            }, ValidateAsync, fillMissing, recordCreation, replay)
             : movies.AddMovieAsync(new MovieCreateDto
             {
                 Title = value.Title, OriginalTitle = value.OriginalTitle, Countries = value.Countries, Languages = value.Languages,
@@ -40,8 +42,44 @@ public sealed class CatalogMovieService(MovieDbContext db, MovieService movies)
                 GenreIds = value.GenreIds, SeriesIds = value.SeriesIds, TagIds = value.TagIds,
                 ProductionCompanyIds = value.ProductionCompanyIds, Credits = credits, Images = images,
                 ExternalIds = value.ExternalIds.Select(item => new ExternalServiceIdRegisterDTO { Provider = item.Provider, ExternalId = item.ExternalId, Url = item.Url }).ToList()
-            }, ValidateAsync, recordCreation);
+            }, ValidateAsync, recordCreation, replay);
     }
+
+    internal Task<Result<MovieDetailDto>> SaveImportedAsync(Guid taskId, int index, CatalogMovieWriteDto value,
+        long? id, bool fillMissing, CancellationToken ct)
+    {
+        var originalTitle = value.OriginalTitle;
+        return SaveAsync(value, id, RecordAsync, fillMissing, ReplayAsync);
+
+        async Task RecordAsync(MovieDetailDto movie)
+        {
+            db.Set<CatalogImportCommit>().Add(new CatalogImportCommit
+            {
+                TaskId = taskId, ItemIndex = index, OriginalTitle = originalTitle, Result = JsonSerializer.Serialize(movie)
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        async Task<MovieDetailDto?> ReplayAsync()
+        {
+            var saved = await FindCommitAsync(taskId, index, ct);
+            if (saved is null) return null;
+            var movie = JsonSerializer.Deserialize<MovieDetailDto>(saved.Result)!;
+            if (id.HasValue && id.Value != movie.Id)
+                throw new ConflictException("インポート済みの作品 ID と一致しません。");
+            return movie;
+        }
+    }
+
+    internal async Task<ImportMovieReceipt?> GetImportReceiptAsync(Guid taskId, int index, CancellationToken ct)
+    {
+        var saved = await FindCommitAsync(taskId, index, ct);
+        return saved is null ? null : new ImportMovieReceipt(JsonSerializer.Deserialize<MovieDetailDto>(saved.Result)!.Id, saved.OriginalTitle);
+    }
+
+    private Task<CatalogImportCommit?> FindCommitAsync(Guid taskId, int index, CancellationToken ct) =>
+        db.Set<CatalogImportCommit>().AsNoTracking()
+            .SingleOrDefaultAsync(item => item.TaskId == taskId && item.ItemIndex == index, ct);
 
     private async Task ValidateRelationsAsync(CatalogMovieWriteDto value, long? id)
     {

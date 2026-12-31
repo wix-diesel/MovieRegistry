@@ -69,7 +69,9 @@ public sealed partial class InternalCatalogTests
 
         var task = await RunWorkerAsync(afterRestart, taskId);
         var allowed = state is "allowed" or DocumentActionRequired or DocumentsUnavailable;
-        Assert.Equal(allowed ? ImportTaskStatus.Completed : ImportTaskStatus.Error, task.Status);
+        var expected = allowed ? ImportTaskStatus.Completed
+            : state is "firebase-unavailable" or "usermanager-unavailable" ? ImportTaskStatus.InProgress : ImportTaskStatus.Error;
+        Assert.Equal(expected, task.Status);
         Assert.Equal(allowed ? (1, 1) : (0, 0), await fixture.CatalogCountsAsync());
         Assert.Equal(allowed ? 5 : 1, fixture.TaskChecks);
         Assert.Equal(!allowed, await HasStoredImportPayloadAsync(afterRestart, taskId));
@@ -154,10 +156,11 @@ public sealed partial class InternalCatalogTests
 
         var task = await RunWorkerAsync(register, taskId);
 
-        Assert.Equal(ImportTaskStatus.Error, task.Status);
+        Assert.Equal(ImportTaskStatus.InProgress, task.Status);
+        Assert.Null(task.ProcessingLeaseId);
         Assert.Equal((0, 0), await fixture.CatalogCountsAsync());
-        Assert.Equal(taskChecksBeforeFailure, fixture.TaskChecks);
-        Assert.Equal(1, fixture.CatalogTokenFailures);
+        Assert.True(fixture.TaskChecks >= taskChecksBeforeFailure);
+        Assert.InRange(fixture.CatalogTokenFailures, 1, 3);
         Assert.True(await HasStoredImportPayloadAsync(register, taskId));
     }
 
@@ -287,6 +290,48 @@ public sealed partial class InternalCatalogTests
         Assert.Contains(movie.ExternalIds, id => id.Provider == ExternalProvider.Imdb && id.ExternalId == "tt0137523");
     }
 
+    /// <summary>Catalog が二件目を登録した直後に実行権を失っても、再開後に二重登録や件数ずれを起こさない。</summary>
+    [Fact]
+    public async Task ResumeAfterCatalogCommitKeepsOriginalOutcome()
+    {
+        using var fixture = new HumanImportFixture(this);
+        Guid taskId;
+        using (var first = fixture.Register())
+        using (var client = Open(first))
+        {
+            await InitializeAsync(first);
+            taskId = await SubmitAsync(client, movieCount: 3);
+            fixture.AfterCatalogWrite = async (request, response) =>
+            {
+                if (response.StatusCode != HttpStatusCode.Created || request.RequestUri?.AbsolutePath != Prefix + "movies" ||
+                    !request.Headers.TryGetValues(ImportItemContext.HeaderName, out var indexes) || indexes.Single() != "1")
+                    return;
+
+                await using var db = await first.Services.GetRequiredService<IDbContextFactory<ImportTaskDbContext>>().CreateDbContextAsync(Ct);
+                await db.ImportTasks.Where(task => task.TaskId == taskId).ExecuteUpdateAsync(
+                    setters => setters.SetProperty(task => task.ProcessingLeaseExpiresAt, DateTime.UtcNow.AddSeconds(-1)), Ct);
+            };
+            var executor = first.Services.GetRequiredService<ImportJobExecutor>();
+            await executor.ExecuteAsync(taskId, Ct);
+            var repository = first.Services.GetRequiredService<IImportTaskRepository>();
+            var interrupted = await repository.GetAsync(taskId, Ct);
+            Assert.Equal(1, interrupted!.ProcessedCount);
+            Assert.Equal((2, 1), await fixture.CatalogCountsAsync());
+            Assert.True(await HasStoredImportPayloadAsync(first, taskId));
+        }
+
+        fixture.AfterCatalogWrite = null;
+        using var restarted = fixture.Register();
+        using var after = Open(restarted);
+        var task = await RunWorkerAsync(restarted, taskId);
+        Assert.Equal(ImportTaskStatus.Completed, task.Status);
+        Assert.Equal(3, task.SuccessCount);
+        Assert.Equal(0, task.SkipCount);
+        Assert.Equal(3, task.ProcessedCount);
+        Assert.Equal((3, 1), await fixture.CatalogCountsAsync());
+        Assert.False(await HasStoredImportPayloadAsync(restarted, taskId));
+    }
+
     private async Task<Guid> SubmitAsync(HttpClient client, int movieCount = 1)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/movies/import/json")
@@ -332,7 +377,8 @@ public sealed partial class InternalCatalogTests
             while (true)
             {
                 var task = await repository.GetAsync(taskId, timeout.Token);
-                if (task is { Status: ImportTaskStatus.Completed or ImportTaskStatus.Error })
+                if (task is { Status: ImportTaskStatus.Completed or ImportTaskStatus.Error } or
+                    { Status: ImportTaskStatus.InProgress, ProcessingLeaseId: null, ResumeAfter: not null })
                     return task;
                 await Task.Delay(25, timeout.Token);
             }
@@ -380,6 +426,8 @@ public sealed partial class InternalCatalogTests
         internal int CatalogTokenFailures => _catalogTokenFailures;
         internal int? FailCatalogTokenAfterTaskChecks { get; init; }
         internal Action? BeforeCatalogWrite { get; set; }
+        internal Func<HttpRequestMessage, HttpResponseMessage, Task>? AfterCatalogWrite { get; set; }
+
 
         internal HumanImportFixture(InternalCatalogTests tests)
         {
@@ -389,7 +437,7 @@ public sealed partial class InternalCatalogTests
                 UseServiceToken(services, "ImportTaskAuthorization", tests.Token(
                     ApplicationPermissions.ImportTaskVerify, Caller, audience: RegisterResource));
                 services.AddHttpClient("ImportTaskAuthorization")
-                    .ConfigurePrimaryHttpMessageHandler(() => _register!.Server.CreateHandler());
+                    .ConfigurePrimaryHttpMessageHandler(() => new CurrentRegisterTransport(() => _register!.Server.CreateHandler()));
             }, humanImport: true, enforceDocuments: true);
         }
 
@@ -410,7 +458,7 @@ public sealed partial class InternalCatalogTests
                     new FixtureTransport(_catalog.Factory.Server.CreateHandler(), request =>
                     {
                         if (request.Method != HttpMethod.Get) BeforeCatalogWrite?.Invoke();
-                    }));
+                    }, (request, response) => AfterCatalogWrite?.Invoke(request, response) ?? Task.CompletedTask));
                 UseServiceToken(services, "UserAuthorization", checkToken);
                 services.AddHttpClient("UserAuthorization").ConfigurePrimaryHttpMessageHandler(() =>
                     new CheckTaskTransport(this, checkToken));
@@ -505,12 +553,33 @@ public sealed partial class InternalCatalogTests
             }
         }
 
-        private sealed class FixtureTransport(HttpMessageHandler inner, Action<HttpRequestMessage> onSend) : DelegatingHandler(inner)
+        private sealed class CurrentRegisterTransport(Func<HttpMessageHandler> handler) : HttpMessageHandler
         {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                using var client = new HttpMessageInvoker(handler());
+                return await client.SendAsync(request, cancellationToken);
+            }
+        }
+
+        private sealed class FixtureTransport(HttpMessageHandler inner, Action<HttpRequestMessage> onSend,
+            Func<HttpRequestMessage, HttpResponseMessage, Task> onResponse) : DelegatingHandler(inner)
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 onSend(request);
-                return base.SendAsync(request, cancellationToken);
+                var response = await base.SendAsync(request, cancellationToken);
+                try
+                {
+                    if (request.Method != HttpMethod.Get)
+                        await onResponse(request, response);
+                    return response;
+                }
+                catch
+                {
+                    response.Dispose();
+                    throw;
+                }
             }
         }
 

@@ -24,7 +24,10 @@ public sealed class MovieImportApplicationServiceEnqueueTests
     public MovieImportApplicationServiceEnqueueTests()
     {
         _service = new MovieImportApplicationService(Mock.Of<IMovieRegistrationOrchestrator>(),
-            _repository.Object, _queue.Object, NullLogger<MovieImportApplicationService>.Instance);
+            _repository.Object, NullLogger<MovieImportApplicationService>.Instance,
+            ImportExecutionFixture.CreateDispatch(_repository.Object, _queue.Object));
+        _repository.Setup(r => r.TryReserveLaunchAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
     }
 
     /// <summary>各形式の入力と重複処理モード、受付時の所有者が同時に保存されます。</summary>

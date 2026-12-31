@@ -17,9 +17,9 @@ using MovieRegistry.Import.API.Infrastructures.Repository;
 namespace MovieRegistry.Import.API.Application.Services;
 
 /// <summary>放送予定の受付と映画照合を行う。</summary>
-public sealed class BroadcastImportApplicationService(IImportTaskRepository repository, IMovieImportQueue queue,
+public sealed class BroadcastImportApplicationService(IImportTaskRepository repository,
     IHttpClientFactory httpClients, TmdbApiClient tmdb, IMovieRegistrationOrchestrator registration,
-    ILogger<BroadcastImportApplicationService> logger)
+    ILogger<BroadcastImportApplicationService> logger, ImportJobDispatch? dispatch = null)
 {
     internal const int MaxRequestBytes = 2 * 1024 * 1024;
     internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -81,7 +81,7 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
             var payload = JsonSerializer.SerializeToUtf8Bytes(new ImportTaskPayload { Type = "broadcast", Broadcast = request }, JsonOptions);
             if (payload.Length > MaxRequestBytes) return Result.FromException<Guid>(new ImportPayloadTooLargeException());
 
-            var task = await ImportTaskEnqueue.SaveAsync(repository, queue, payload, requester, ct,
+            var task = await ImportTaskEnqueue.SaveAsync(repository, dispatch, payload, requester, ct,
                 JsonSerializer.Serialize(receipt, JsonOptions));
             return Result.FromValue(task.TaskId);
         }
@@ -92,9 +92,22 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
         }
     }
 
-    internal async Task<BroadcastImportOutcome> ExecuteAsync(BroadcastImportRequest request, ImportTaskContext context, CancellationToken ct)
+    internal async Task<BroadcastImportOutcome> ExecuteAsync(BroadcastImportRequest request, ImportTaskContext context, CancellationToken ct, bool isResuming = false)
     {
         using var client = httpClients.CreateClient("Catalog");
+        if (isResuming)
+        {
+            using var receiptRequest = new HttpRequestMessage(HttpMethod.Post, CatalogPath + "/receipt");
+            receiptRequest.Headers.Add(ImportTaskContext.HeaderName, context.ToString());
+            using var receipt = await client.SendAsync(receiptRequest, ct);
+            if (receipt.StatusCode != HttpStatusCode.NoContent)
+            {
+                receipt.EnsureSuccessStatusCode();
+                return await receipt.Content.ReadFromJsonAsync<BroadcastImportOutcome>(JsonOptions, ct)
+                    ?? throw new ImportRetryableException();
+            }
+        }
+
         var plan = await BuildPlanAsync(request, client, preview: false, ct);
         async Task<BroadcastImportOutcome> ApplyAsync()
         {
@@ -106,9 +119,10 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
                 ?? throw new InvalidOperationException("放送予定の登録結果が空です。");
         }
         try { return await ApplyAsync(); }
-        catch (ImportAuthorizationException) when (!ct.IsCancellationRequested)
+        catch (ImportRetryableException ex) when (!ct.IsCancellationRequested && (ex.RetryAfter is null || ex.RetryAfter <= TimeSpan.FromMinutes(1)))
         {
             // 応答が失われても、再照会とタスク ID による同一結果の取得で二重登録を防ぐ。
+            await Task.Delay(ex.RetryAfter is { } delay && delay > TimeSpan.Zero ? delay : TimeSpan.FromSeconds(2), ct);
             return await ApplyAsync();
         }
     }
@@ -161,9 +175,9 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
                 tmdbId = candidates.Count == 1 ? candidates[0] : null;
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is not OperationCanceledException && (preview || !ImportRetryableException.IsTransient(ex)))
         {
-            logger.LogWarning(ex, "TMDB の映画検索に失敗しました。");
+            logger.LogWarning("TMDB の映画検索に失敗しました。ErrorType={ErrorType}", ex.GetType().Name);
             return new(input, null, null, "TMDBへの照会に失敗しました。", true);
         }
 
@@ -201,7 +215,7 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
                     ? released : null, movie.Runtime, movie.Overview, null, tmdbId));
         }
         catch (TmdbTitleNotFoundException) { return null; }
-        catch (Exception ex) when (ex is not ImportAuthorizationException && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+        catch (Exception ex) when (ex is not (ImportAuthorizationException or OperationCanceledException))
         {
             logger.LogWarning(ex, "放送予定の TMDB 映画の照会に失敗しました。TMDB ID: {TmdbId}", tmdbId);
             return new(input, null, null, "TMDBへの照会に失敗しました。", true);
@@ -221,7 +235,7 @@ public sealed class BroadcastImportApplicationService(IImportTaskRepository repo
         }
 
         var error = result.Error;
-        if (error is ImportAuthorizationException)
+        if (error is ImportAuthorizationException || (error is not null && ImportRetryableException.IsTransient(error)))
             ExceptionDispatchInfo.Throw(error);
         if (error is TmdbTitleNotFoundException) return null;
         if (error is HttpRequestException { StatusCode: HttpStatusCode.Conflict })
