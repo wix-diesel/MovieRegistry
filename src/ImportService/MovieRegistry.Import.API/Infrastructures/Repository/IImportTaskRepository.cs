@@ -1,5 +1,6 @@
 using MovieRegistry.Import.API.Domain.Entities;
 using MovieCollector.Shared.Enums;
+using MovieCollector.Shared.DTOs;
 
 namespace MovieRegistry.Import.API.Infrastructures.Repository;
 
@@ -61,6 +62,21 @@ public interface IImportTaskRepository
 
     /// <summary>同じ実行権を保持しているワーカーだけが期限を延長します。</summary>
     Task<bool> RenewLeaseAsync(Guid taskId, Guid leaseId, CancellationToken cancellationToken);
+
+    /// <summary>実行可能なタスクの起動要求を予約する。</summary>
+    Task<bool> TryReserveLaunchAsync(Guid taskId, Guid reservation, ImportTaskAccess? access, CancellationToken ct);
+
+    /// <summary>同じ予約に対する起動失敗を記録する。</summary>
+    Task RecordLaunchFailureAsync(Guid taskId, Guid reservation, string state, CancellationToken ct);
+
+    /// <summary>実行権を解放して中断状態を記録する。</summary>
+    Task ReleaseLeaseAsync(Guid taskId, Guid leaseId, DateTime? resumeAfter, bool failed, CancellationToken ct);
+
+    /// <summary>入力件数と確定済みの結果を取得する。</summary>
+    Task<IReadOnlyDictionary<int, ImportItemResultDto>> BeginItemsAsync(Guid taskId, Guid leaseId, int total, CancellationToken ct);
+
+    /// <summary>単一の結果と進捗を同じトランザクションで保存する。</summary>
+    Task SaveItemAsync(Guid taskId, Guid leaseId, int index, ImportItemResultDto result, CancellationToken ct);
 
     /// <summary>有効な実行権に紐づく SQL 保存済みの入力を読み取ります。</summary>
     Task<byte[]?> LoadPayloadAsync(Guid taskId, Guid leaseId, CancellationToken cancellationToken);

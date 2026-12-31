@@ -47,6 +47,7 @@ public class MovieImportBackgroundServiceTests
         repository.Setup(r => r.TryStartAsync(task.TaskId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, Guid leaseId, CancellationToken _) =>
             {
+                task.Status = ImportTaskStatus.InProgress;
                 task.ProcessingLeaseId = leaseId;
                 task.ProcessingLeaseExpiresAt = DateTime.UtcNow.AddMinutes(1);
                 return true;
@@ -65,8 +66,8 @@ public class MovieImportBackgroundServiceTests
         importer.Setup(s => s.ImportFromPlainTextAsync("1399", ExternalProvider.Tmdb,
             DuplicateHandlingMode.Update, It.IsAny<CancellationToken>(), contentType)).ReturnsAsync(result);
         using var services = new ServiceCollection().AddSingleton(importer.Object).WithImportAuthorization(repository.Object).BuildServiceProvider();
-        using var service = new MovieImportBackgroundService(queue.Object, repository.Object, services.GetRequiredService<IServiceScopeFactory>(),
-            storage.Object, NullLogger<MovieImportBackgroundService>.Instance,
+        using var service = ImportExecutionFixture.CreateWorker(queue.Object, repository.Object, services.GetRequiredService<IServiceScopeFactory>(),
+            storage.Object,
             new ImportPayloadCleanupService(repository.Object, storage.Object, NullLogger<ImportPayloadCleanupService>.Instance));
 
         await service.StartAsync(CancellationToken.None);
@@ -102,6 +103,7 @@ public class MovieImportBackgroundServiceTests
         repository.Setup(r => r.TryStartAsync(task.TaskId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, Guid leaseId, CancellationToken _) =>
             {
+                task.Status = ImportTaskStatus.InProgress;
                 task.ProcessingLeaseId = leaseId;
                 task.ProcessingLeaseExpiresAt = DateTime.UtcNow.AddMinutes(2);
                 return true;
@@ -124,8 +126,8 @@ public class MovieImportBackgroundServiceTests
             .ReturnsAsync("""{"type":"json","duplicateMode":"Update","movies":[]}""");
         using var services = new ServiceCollection().AddSingleton(importer.Object).WithImportAuthorization(repository.Object).BuildServiceProvider();
         using var cleanup = new ImportPayloadCleanupService(repository.Object, storage.Object, NullLogger<ImportPayloadCleanupService>.Instance);
-        using var service = new MovieImportBackgroundService(queue, repository.Object, services.GetRequiredService<IServiceScopeFactory>(),
-            storage.Object, NullLogger<MovieImportBackgroundService>.Instance, cleanup,
+        using var service = ImportExecutionFixture.CreateWorker(queue, repository.Object, services.GetRequiredService<IServiceScopeFactory>(),
+            storage.Object, cleanup,
             OptionsFactory.Create(new ImportMaintenanceOptions { RecoveryMaxInterval = TimeSpan.FromSeconds(70) }), clock);
 
         await service.StartAsync(CancellationToken.None);

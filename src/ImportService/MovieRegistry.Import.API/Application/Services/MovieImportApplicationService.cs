@@ -34,7 +34,8 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
 
     private readonly IMovieRegistrationOrchestrator _orchestrator;
     private readonly IImportTaskRepository _taskRepository;
-    private readonly IMovieImportQueue _queue;
+    private readonly ImportJobDispatch? _dispatch;
+    private readonly ImportItemExecution? _items;
     private readonly ILogger<MovieImportApplicationService> _logger;
 
     /// <summary>
@@ -43,12 +44,13 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
     public MovieImportApplicationService(
         IMovieRegistrationOrchestrator orchestrator,
         IImportTaskRepository taskRepository,
-        IMovieImportQueue queue,
-        ILogger<MovieImportApplicationService> logger)
+        ILogger<MovieImportApplicationService> logger,
+        ImportJobDispatch? dispatch = null, ImportItemExecution? items = null)
     {
         _orchestrator = orchestrator;
         _taskRepository = taskRepository;
-        _queue = queue;
+        _dispatch = dispatch;
+        _items = items;
         _logger = logger;
     }
 
@@ -164,60 +166,11 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
     }
 
     /// <inheritdoc />
-    public async Task<Result<ImportResult>> ImportFromPlainTextAsync(string text, ExternalProvider provider, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken, ExternalContentType? contentType = null)
+    public Task<Result<ImportResult>> ImportFromPlainTextAsync(string text, ExternalProvider provider, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken, ExternalContentType? contentType = null)
     {
-        try
-        {
-            // カンマまたは改行で分割して ID を抽出する
-            var ids = text.Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-            var successCount = 0;
-            var failureCount = 0;
-            var skipCount = 0;
-            var results = new List<ImportItemResultDto>();
-
-            for (var i = 0; i < ids.Length; i++)
-            {
-                var id = ids[i];
-                var lineNumber = i + 1;
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                try
-                {
-                    var registerResult = await _orchestrator.RegisterAsync(new ExternalMovieId(provider, id, contentType ?? ExternalContentType.Movie), cancellationToken, duplicateMode);
-                    if (registerResult.IsSkipped)
-                    {
-                        skipCount++;
-                        results.Add(new ImportItemResultDto { LineNumber = lineNumber, Title = registerResult.Title, Provider = provider, ProviderId = id, Status = RegisterStatus.Skipped });
-                    }
-                    else
-                    {
-                        successCount++;
-                        results.Add(new ImportItemResultDto { LineNumber = lineNumber, Title = registerResult.Title, Provider = provider, ProviderId = id, Status = RegisterStatus.Success, MovieId = registerResult.MovieId });
-                    }
-                }
-                catch (Exception ex) when (ex is not (OperationCanceledException or ImportAuthorizationException))
-                {
-                    failureCount++;
-                    results.Add(new ImportItemResultDto
-                    {
-                        LineNumber = lineNumber,
-                        Provider = provider,
-                        ProviderId = id,
-                        Status = RegisterStatus.Failure,
-                        ErrorMessage = DescribeIdImportFailure(ex, id),
-                    });
-                }
-            }
-
-            return Result.FromValue(new ImportResult(successCount, failureCount, skipCount, results));
-        }
-        catch (Exception ex) when (ex is not (OperationCanceledException or ImportAuthorizationException))
-        {
-            _logger.LogError(ex, "平文テキストの処理中にエラーが発生しました。");
-            return Result.FromException<ImportResult>(ex);
-        }
+        var ids = text.Split([',', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return ImportIdsAsync(ids.Select((id, index) => (index + 1, id, contentType ?? ExternalContentType.Movie)),
+            provider, duplicateMode, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -237,96 +190,64 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
     }
 
     /// <inheritdoc />
-    public async Task<Result<ImportResult>> ImportFromCsvTextAsync(string csvText, ExternalProvider provider, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken, ExternalContentType? contentType = null)
+    public Task<Result<ImportResult>> ImportFromCsvTextAsync(string csvText, ExternalProvider provider, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken, ExternalContentType? contentType = null) =>
+        ImportIdsAsync(ReadCsvRows(csvText, contentType, cancellationToken), provider, duplicateMode, cancellationToken);
+
+    private IEnumerable<(int Line, string Id, ExternalContentType Type)> ReadCsvRows(string text, ExternalContentType? contentType, CancellationToken ct)
     {
-        try
+        var config = new CsvReaderOptions
         {
-            var config = new CsvReaderOptions
-            {
-                HasHeader = true,
-                Separator = ',',
-                MalformedData = CsvMalformedDataHandling.Throw,
-                MissingField = CsvMissingFieldHandling.Throw,
-                TrackLineNumbers = true,
-                NormalizeHeaderName = header => header.ToLowerInvariant()
-            };
-
-            var successCount = 0;
-            var failureCount = 0;
-            var skipCount = 0;
-            var results = new List<ImportItemResultDto>();
-
-            using var reader = new StringReader(csvText);
-            using var csv = CsvReader.Create(reader, config);
-
-            csv.ReadHeader();
-            if (!csv.Headers.Contains(CsvColumnName, StringComparer.OrdinalIgnoreCase))
-            {
-                _logger.LogWarning("CSV に '{ColumnName}' 列が見つかりません。", CsvColumnName);
-                return Result.FromValue(new ImportResult(0, 0, 0, results));
-            }
-            var hasTypeColumn = csv.Headers.Contains(CsvTypeColumnName, StringComparer.OrdinalIgnoreCase);
-
-            while (csv.Read())
-            {
-                // ヘッダーや空行を含む入力上の行番号を記録する
-                var lineNumber = (int)csv.LineNumber;
-                var idField = csv.GetString(CsvColumnName);
-                var id = idField?.Trim();
-                if (string.IsNullOrWhiteSpace(id))
-                {
-                    continue;
-                }
-                string? typeField = null;
-                if (hasTypeColumn)
-                {
-                    var typeIndex = csv.GetFieldIndex(CsvTypeColumnName);
-                    if (typeIndex < csv.FieldCount)
-                    {
-                        typeField = csv.GetString(typeIndex);
-                    }
-                }
-
-                var rowContentType = contentType ?? (hasTypeColumn
-                    ? ParseExternalContentType(typeField)
-                    : ExternalContentType.Movie);
-
-                try
-                {
-                    var registerResult = await _orchestrator.RegisterAsync(new ExternalMovieId(provider, id, rowContentType), cancellationToken, duplicateMode);
-                    if (registerResult.IsSkipped)
-                    {
-                        skipCount++;
-                        results.Add(new ImportItemResultDto { LineNumber = lineNumber, Title = registerResult.Title, Provider = provider, ProviderId = id, Status = RegisterStatus.Skipped });
-                    }
-                    else
-                    {
-                        successCount++;
-                        results.Add(new ImportItemResultDto { LineNumber = lineNumber, Title = registerResult.Title, Provider = provider, ProviderId = id, Status = RegisterStatus.Success, MovieId = registerResult.MovieId });
-                    }
-                }
-                catch (Exception ex) when (ex is not (OperationCanceledException or ImportAuthorizationException))
-                {
-                    failureCount++;
-                    results.Add(new ImportItemResultDto
-                    {
-                        LineNumber = lineNumber,
-                        Provider = provider,
-                        ProviderId = id,
-                        Status = RegisterStatus.Failure,
-                        ErrorMessage = DescribeIdImportFailure(ex, id),
-                    });
-                }
-            }
-
-            return Result.FromValue(new ImportResult(successCount, failureCount, skipCount, results));
+            HasHeader = true,
+            Separator = ',',
+            MalformedData = CsvMalformedDataHandling.Throw,
+            MissingField = CsvMissingFieldHandling.Throw,
+            TrackLineNumbers = true,
+            NormalizeHeaderName = header => header.ToLowerInvariant()
+        };
+        using var reader = new StringReader(text);
+        using var csv = CsvReader.Create(reader, config);
+        csv.ReadHeader();
+        if (!csv.Headers.Contains(CsvColumnName, StringComparer.OrdinalIgnoreCase))
+        {
+            _logger.LogWarning("CSV に '{ColumnName}' 列が見つかりません。", CsvColumnName);
+            yield break;
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or ImportAuthorizationException))
+
+        var hasType = csv.Headers.Contains(CsvTypeColumnName, StringComparer.OrdinalIgnoreCase);
+        while (csv.Read())
         {
-            _logger.LogError(ex, "CSV テキストの処理中にエラーが発生しました。");
-            return Result.FromException<ImportResult>(ex);
+            ct.ThrowIfCancellationRequested();
+            var id = csv.GetString(CsvColumnName)?.Trim();
+            if (string.IsNullOrWhiteSpace(id))
+                continue;
+
+            var typeIndex = hasType ? csv.GetFieldIndex(CsvTypeColumnName) : -1;
+            var type = typeIndex >= 0 && typeIndex < csv.FieldCount ? csv.GetString(typeIndex) : null;
+            yield return ((int)csv.LineNumber, id, contentType ?? ParseExternalContentType(type));
         }
     }
+
+    private Task<Result<ImportResult>> ImportIdsAsync(IEnumerable<(int Line, string Id, ExternalContentType Type)> rows,
+        ExternalProvider provider, DuplicateHandlingMode duplicateMode, CancellationToken ct) =>
+        ImportItemsAsync(rows, async row =>
+        {
+            try
+            {
+                var registration = await _orchestrator.RegisterAsync(new ExternalMovieId(provider, row.Id, row.Type), ct, duplicateMode);
+                return ResultFor(row, provider, registration.IsSkipped ? RegisterStatus.Skipped : RegisterStatus.Success,
+                    registration.Title, registration.IsSkipped ? null : registration.MovieId);
+            }
+            catch (Exception ex) when (IsItemFailure(ex))
+            {
+                var failure = ResultFor(row, provider, RegisterStatus.Failure, null, null);
+                failure.ErrorMessage = DescribeIdImportFailure(ex, row.Id);
+                return failure;
+            }
+        }, (row, receipt) => ResultFor(row, provider, RegisterStatus.Success, receipt.OriginalTitle, receipt.MovieId), ct);
+
+    private static ImportItemResultDto ResultFor((int Line, string Id, ExternalContentType Type) row, ExternalProvider provider,
+        RegisterStatus status, string? title, long? movieId) =>
+        new() { LineNumber = row.Line, Provider = provider, ProviderId = row.Id, Status = status, Title = title, MovieId = movieId };
 
     /// <inheritdoc />
     public async Task<Result<ImportResult>> ImportFromJsonStreamAsync(Stream stream, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken)
@@ -349,57 +270,63 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
     }
 
     /// <inheritdoc />
-    public async Task<Result<ImportResult>> ImportFromJsonAsync(IEnumerable<MovieImportDto> movies, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken)
+    public Task<Result<ImportResult>> ImportFromJsonAsync(IEnumerable<MovieImportDto> movies, DuplicateHandlingMode duplicateMode, CancellationToken cancellationToken)
+    {
+        var masterResolver = new MovieImportMasterResolver();
+        return ImportItemsAsync(movies as IReadOnlyCollection<MovieImportDto> ?? movies.ToList(), async movie =>
+        {
+            if (movie is null)
+                return new ImportItemResultDto { Status = RegisterStatus.Failure, ErrorMessage = "映画データが null です。" };
+
+            var title = GetTitle(movie);
+            try
+            {
+                var registration = await _orchestrator.RegisterFromDtoAsync(movie, cancellationToken, duplicateMode, masterResolver);
+                return registration.IsSkipped
+                    ? new ImportItemResultDto { Title = title, Status = RegisterStatus.Skipped }
+                    : new ImportItemResultDto { Title = title, Status = RegisterStatus.Success, MovieId = registration.MovieId };
+            }
+            catch (Exception ex) when (IsItemFailure(ex))
+            {
+                _logger.LogError("作品の登録中にエラーが発生しました。ErrorType={ErrorType}", ex.GetType().Name);
+                return new ImportItemResultDto { Title = title, Status = RegisterStatus.Failure, ErrorMessage = RegistrationFailureMessage };
+            }
+        }, (movie, receipt) => new ImportItemResultDto
+        {
+            Title = GetTitle(movie), Status = RegisterStatus.Success, MovieId = receipt.MovieId
+        }, cancellationToken);
+    }
+
+    private static string GetTitle(MovieImportDto movie) =>
+        string.IsNullOrWhiteSpace(movie.OriginalTitle) ? movie.Title : movie.OriginalTitle;
+
+    private static bool IsItemFailure(Exception exception) =>
+        exception is not ImportAuthorizationException && !ImportRetryableException.IsTransient(exception);
+
+    private async Task<Result<ImportResult>> ImportItemsAsync<T>(IEnumerable<T> items,
+        Func<T, Task<ImportItemResultDto>> register, Func<T, ImportMovieReceipt, ImportItemResultDto> recover, CancellationToken ct)
     {
         try
         {
-            var successCount = 0;
-            var failureCount = 0;
-            var skipCount = 0;
+            if (_items is not null)
+                await _items.StartAsync(items.Count(), ct);
+
             var results = new List<ImportItemResultDto>();
-
-            var masterResolver = new MovieImportMasterResolver();
-            foreach (var movie in movies)
+            foreach (var item in items)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                if (movie is null)
-                {
-                    _logger.LogWarning("null の映画データが含まれていたためスキップします。");
-                    failureCount++;
-                    results.Add(new ImportItemResultDto { Status = RegisterStatus.Failure , ErrorMessage = "映画データが null です。" });
-                    continue;
-                }
-
-                var title = string.IsNullOrWhiteSpace(movie.OriginalTitle) ? movie.Title : movie.OriginalTitle;
-                try
-                {
-                    var registerResult = await _orchestrator.RegisterFromDtoAsync(movie, cancellationToken, duplicateMode, masterResolver);
-                    if (registerResult.IsSkipped)
-                    {
-                        skipCount++;
-                        results.Add(new ImportItemResultDto { Title = title, Status = RegisterStatus.Skipped });
-                    }
-                    else
-                    {
-                        successCount++;
-                        results.Add(new ImportItemResultDto { Title = title, Status = RegisterStatus.Success, MovieId = registerResult.MovieId });
-                    }
-                }
-                catch (Exception ex) when (ex is not (OperationCanceledException or ImportAuthorizationException))
-                {
-                    _logger.LogError(ex, "作品 '{OriginalTitle}' の登録中にエラーが発生しました。", movie.OriginalTitle);
-                    failureCount++;
-                    // クライアントには内部情報を含まない安全なメッセージのみ返却する
-                    results.Add(new ImportItemResultDto { Title = title, Status = RegisterStatus.Failure, ErrorMessage = RegistrationFailureMessage });
-                }
+                ct.ThrowIfCancellationRequested();
+                var result = _items is null ? await register(item) :
+                    await _items.RunAsync(results.Count, () => register(item), receipt => recover(item, receipt), ct);
+                results.Add(result);
             }
 
-            return Result.FromValue(new ImportResult(successCount, failureCount, skipCount, results));
+            return Result.FromValue(new ImportResult(
+                results.Count(item => item.Status == RegisterStatus.Success),
+                results.Count(item => item.Status == RegisterStatus.Failure),
+                results.Count(item => item.Status == RegisterStatus.Skipped), results));
         }
-        catch (Exception ex) when (ex is not (OperationCanceledException or ImportAuthorizationException))
+        catch (Exception ex) when (IsItemFailure(ex))
         {
-            _logger.LogError(ex, "JSON データの処理中にエラーが発生しました。");
             return Result.FromException<ImportResult>(ex);
         }
     }
@@ -412,7 +339,7 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
             return "TMDB に該当する作品が見つかりません。作品 ID と登録対象（映画／ドラマ）を確認してください。";
         }
 
-        _logger.LogError(exception, "作品 ID {Id} の登録中にエラーが発生しました。", id);
+        _logger.LogError("作品 ID {Id} の登録中にエラーが発生しました。ErrorType={ErrorType}", id, exception.GetType().Name);
         return RegistrationFailureMessage;
     }
 
@@ -422,7 +349,7 @@ public sealed class MovieImportApplicationService : IMovieImportApplicationServi
         if (payloadJson.Length > MaxPayloadBytes)
             throw new ImportPayloadTooLargeException();
 
-        var task = await ImportTaskEnqueue.SaveAsync(_taskRepository, _queue, payloadJson, requester, cancellationToken);
+        var task = await ImportTaskEnqueue.SaveAsync(_taskRepository, _dispatch, payloadJson, requester, cancellationToken);
 
         _logger.LogInformation("インポートタスク {TaskId} を作成しました。入力サイズ: {PayloadBytes} バイト", task.TaskId, payloadJson.Length);
         return task.TaskId;

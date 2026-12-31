@@ -13,7 +13,7 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
     [DbContext(typeof(MovieDbContext))]
     partial class MovieDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261219073928_SeparateMovieMemosAndSharing";
+        public override string LastMigrationId => "20261231043526_AddCatalogImportCommits";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -36,6 +36,26 @@ namespace MovieRegistry.Catalog.API.Infrastructures.Migrations
                     b.HasKey("TaskId");
 
                     b.ToTable("BroadcastImportCommits");
+                });
+
+            modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.CatalogImportCommit", b =>
+                {
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ItemIndex")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OriginalTitle")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("TaskId", "ItemIndex");
+
+                    b.ToTable("CatalogImportCommits");
                 });
 
             modelBuilder.Entity("MovieRegistry.Catalog.API.Domain.Entities.ExternalServiceId", b =>

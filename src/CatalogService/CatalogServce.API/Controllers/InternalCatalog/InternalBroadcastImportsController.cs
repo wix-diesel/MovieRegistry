@@ -17,6 +17,18 @@ public sealed class InternalBroadcastImportsController(BroadcastImportService im
         [FromQuery] string? title, [FromQuery] int? year, CancellationToken ct) =>
         Respond(await imports.LookupAsync(movieId, tmdbId, title, year, ct), value => value);
 
+    /// <summary>現在の実行権を持つタスクに確定済みの放送予定バッチ結果を返す。</summary>
+    [HttpPost("receipt")]
+    [RequestSizeLimit(0)]
+    [Authorize(Policy = EntraM2MDefaults.CatalogImportPolicy)]
+    public async Task<IActionResult> GetReceipt(CancellationToken ct)
+    {
+        if (HttpContext.Items[typeof(ImportTaskContext)] is not ImportTaskContext task)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        var outcome = await imports.GetCommittedAsync(task.TaskId, ct);
+        return outcome is null ? NoContent() : Ok(outcome);
+    }
+
     /// <summary>認証済みの人間のタスクに対して放送予定と映画をまとめて登録する。</summary>
     [HttpPost]
     [RequestSizeLimit(8 * 1024 * 1024)]

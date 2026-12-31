@@ -168,6 +168,46 @@ public sealed class ImportTaskRequesterSqlServerTests
         }
     }
 
+    /// <summary>SQL Server で異なるタスクが同時に起動されても、一方だけが処理リースを取得する。</summary>
+    [RegisterSqlServerFact]
+    public async Task ParallelTaskStartsUseOneGlobalLease()
+    {
+        var connection = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable(ConnectionVariable))
+        {
+            InitialCatalog = $"register_parallel_{Guid.NewGuid():N}"
+        };
+        var contexts = new ContextFactory(new DbContextOptionsBuilder<ImportTaskDbContext>().UseSqlServer(connection.ConnectionString).Options);
+        await using var db = contexts.CreateDbContext();
+        var ct = CancellationToken.None;
+        try
+        {
+            await db.Database.MigrateAsync(ct);
+            var repository = new ImportTaskRepository(contexts);
+            var requester = new ImportTaskRequester(ImportTaskActorKind.Human, AppUserId: Guid.NewGuid(), ClaimsVersion: 1);
+            var first = NewTask(requester, ImportTaskStatus.Ready);
+            var second = NewTask(requester, ImportTaskStatus.Ready);
+            await repository.CreateAsync(first, "{}"u8.ToArray(), ct);
+            await repository.CreateAsync(second, "{}"u8.ToArray(), ct);
+            var firstLease = Guid.NewGuid();
+            var secondLease = Guid.NewGuid();
+
+            var started = await Task.WhenAll(repository.TryStartAsync(first.TaskId, firstLease, ct),
+                repository.TryStartAsync(second.TaskId, secondLease, ct));
+            Assert.Single(started, active => active);
+
+            var winner = started[0] ? first.TaskId : second.TaskId;
+            var winnerLease = started[0] ? firstLease : secondLease;
+            var waiting = started[0] ? second.TaskId : first.TaskId;
+            Assert.False(await repository.TryStartAsync(waiting, Guid.NewGuid(), ct));
+            await repository.ReleaseLeaseAsync(winner, winnerLease, null, false, ct);
+            Assert.True(await repository.TryStartAsync(waiting, Guid.NewGuid(), ct));
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
     /// <summary>同じ作成日時でも100件ずつ取得でき、復旧照会は必要な列と実行可能な行だけを取得します。</summary>
     [RegisterSqlServerFact]
     public async Task MaintenanceQueriesPageWithoutMissingTasksAtSameTimestamp()
@@ -279,6 +319,7 @@ public sealed class ImportTaskRequesterSqlServerTests
                 Assert.True(await repository.TryStartAsync(task.TaskId, lease, ct));
                 var payload = await repository.LoadPayloadAsync(task.TaskId, lease, ct);
                 Assert.Equal(json, System.Text.Encoding.UTF8.GetString(payload!));
+                await repository.ReleaseLeaseAsync(task.TaskId, lease, null, false, ct);
             }
         }
         finally

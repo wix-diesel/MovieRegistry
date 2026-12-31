@@ -11,6 +11,8 @@ namespace MovieRegistry.Import.API.Application.Services;
 internal sealed class ImportExecutionContext
 {
     internal ImportTaskContext? Task { get; set; }
+    internal int? ItemIndex { get; set; }
+    internal bool IsResuming { get; set; }
 }
 
 /// <summary>処理中のタスクの実行権と依頼者の最新権限を照合する。</summary>
@@ -36,12 +38,12 @@ public sealed class ImportExecutionAuthorization(IImportTaskRepository repositor
             {
                 AuthorizationCheckStatus.Allowed => Result.FromValue(true),
                 AuthorizationCheckStatus.Forbidden or AuthorizationCheckStatus.InvalidUserToken => Result.FromValue(false),
-                _ => Result.FromException<bool>(new ImportAuthorizationException())
+                _ => Result.FromException<bool>(new ImportRetryableException())
             };
         }
         catch (Exception ex) when (ex is DbException or TimeoutException or InvalidOperationException)
         {
-            return Result.FromException<bool>(new ImportAuthorizationException());
+            return Result.FromException<bool>(new ImportRetryableException());
         }
     }
 }
@@ -56,23 +58,29 @@ internal sealed class ImportCatalogWriteHandler(ImportExecutionAuthorization aut
         }
         else if (!request.Headers.TryGetValues(ImportTaskContext.HeaderName, out var values) ||
             values.ToArray() is not [var value] || !ImportTaskContext.TryParse(value, out var context) ||
-            !(await authorization.CheckAsync(context, ct)).ValueOrDefault)
+            !(await authorization.CheckAsync(context, ct)).Value)
             throw new ImportAuthorizationException();
 
         try
         {
             var response = await base.SendAsync(request, ct);
-            if (response.StatusCode is not (HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) &&
-                (int)response.StatusCode < 500)
-                return response;
-
-            response.Dispose();
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+            {
+                response.Dispose();
+                throw new ImportAuthorizationException();
+            }
+            if ((int)response.StatusCode >= 500 || response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout)
+            {
+                using (response)
+                    throw new ImportRetryableException(ImportRetryableException.GetRetryAfter(response));
+            }
+            return response;
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or Microsoft.Identity.Client.MsalException or InvalidOperationException)
         {
             // サービス間の確認不能を、後続のアイテムが処理を続ける入力エラーと区別する。
             ct.ThrowIfCancellationRequested();
         }
-        throw new ImportAuthorizationException();
+        throw new ImportRetryableException();
     }
 }

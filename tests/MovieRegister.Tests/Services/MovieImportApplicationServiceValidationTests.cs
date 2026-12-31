@@ -20,9 +20,8 @@ public class MovieImportApplicationServiceValidationTests
     {
         var mockOrchestrator = new Mock<IMovieRegistrationOrchestrator>();
         var mockTaskRepository = new Mock<IImportTaskRepository>();
-        var mockQueue = new Mock<IMovieImportQueue>();
         var mockLogger = new Mock<ILogger<MovieImportApplicationService>>();
-        _service = new MovieImportApplicationService(mockOrchestrator.Object, mockTaskRepository.Object, mockQueue.Object, mockLogger.Object);
+        _service = new MovieImportApplicationService(mockOrchestrator.Object, mockTaskRepository.Object, mockLogger.Object);
     }
 
     #region ValidateCsvText Tests

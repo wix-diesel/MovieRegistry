@@ -262,7 +262,7 @@ namespace MovieRegistry.Catalog.API.Application.Services
         public Task<Result<MovieDetailDto>> AddMovieAsync(MovieCreateDto dto) => AddMovieAsync(dto, null);
 
         internal Task<Result<MovieDetailDto>> AddMovieAsync(MovieCreateDto dto, Func<Task>? validate,
-            Func<MovieDetailDto, Task>? recordCreation = null)
+            Func<MovieDetailDto, Task>? recordCreation = null, Func<Task<MovieDetailDto?>>? replay = null)
         {
             if (dto.Runtime is < 0)
             {
@@ -294,7 +294,7 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 if (recordCreation is not null)
                     await recordCreation(detail).ConfigureAwait(false);
                 return (detail, []);
-            }, validate, enqueueWatchProviderFetch: true);
+            }, validate, enqueueWatchProviderFetch: true, replay: replay);
         }
 
         /// <summary>
@@ -302,7 +302,8 @@ namespace MovieRegistry.Catalog.API.Application.Services
         /// </summary>
         public Task<Result<MovieDetailDto>> UpdateMovieAsync(MovieUpdateDto dto) => UpdateMovieAsync(dto, null);
 
-        internal Task<Result<MovieDetailDto>> UpdateMovieAsync(MovieUpdateDto dto, Func<Task>? validate, bool fillMissing = false)
+        internal Task<Result<MovieDetailDto>> UpdateMovieAsync(MovieUpdateDto dto, Func<Task>? validate, bool fillMissing = false,
+            Func<MovieDetailDto, Task>? recordUpdate = null, Func<Task<MovieDetailDto?>>? replay = null)
         {
             if (dto.Runtime is < 0)
             {
@@ -396,8 +397,11 @@ namespace MovieRegistry.Catalog.API.Application.Services
                 }
 
                 var refreshed = await _movieRepository.GetMovieByIdAsync(updated.Id).ConfigureAwait(false);
-                return (MapToMovieDetailDto(refreshed), preUpdateExternalIds);
-            }, validate);
+                var detail = MapToMovieDetailDto(refreshed);
+                if (recordUpdate is not null)
+                    await recordUpdate(detail).ConfigureAwait(false);
+                return (detail, preUpdateExternalIds);
+            }, validate, replay: replay);
         }
 
         private static void PreserveRegisteredMetadata(MovieUpdateDto dto, Movie movie)
@@ -421,7 +425,8 @@ namespace MovieRegistry.Catalog.API.Application.Services
         private async Task<Result<MovieDetailDto>> SaveMovieAsync(
             Func<Task<(MovieDetailDto Movie, IReadOnlyList<ExternalServiceId> PreviousExternalIds)>> save,
             Func<Task>? validate = null,
-            bool enqueueWatchProviderFetch = false)
+            bool enqueueWatchProviderFetch = false,
+            Func<Task<MovieDetailDto?>>? replay = null)
         {
             MovieDetailDto movie;
             IReadOnlyList<ExternalServiceId> previousExternalIds;
@@ -430,6 +435,9 @@ namespace MovieRegistry.Catalog.API.Application.Services
             {
                 // 重複検査と更新前の外部 ID の読み取り結果を保存完了まで保護する。
                 await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable).ConfigureAwait(false);
+                if (replay is not null && await replay().ConfigureAwait(false) is { } saved)
+                    return Result.FromValue(saved);
+
                 if (validate is not null)
                 {
                     await validate().ConfigureAwait(false);

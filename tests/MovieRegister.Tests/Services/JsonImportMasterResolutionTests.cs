@@ -232,5 +232,5 @@ public sealed class JsonImportMasterResolutionTests(ITestOutputHelper output)
         NullLogger<MovieRegistrationOrchestrator>.Instance);
 
     private static MovieImportApplicationService CreateImportService(IMovieRegistrationOrchestrator orchestrator) => new(
-        orchestrator, Mock.Of<IImportTaskRepository>(), Mock.Of<IMovieImportQueue>(), NullLogger<MovieImportApplicationService>.Instance);
+        orchestrator, Mock.Of<IImportTaskRepository>(), NullLogger<MovieImportApplicationService>.Instance);
 }

@@ -97,6 +97,7 @@
 | Register | GET | `/api/v1/tasks` | HumanWriterCurrent | no  |
 | Register | GET | `/api/v1/tasks/{taskId:guid}` | HumanWriterCurrent | no  |
 | Register | DELETE | `/api/v1/tasks/{taskId:guid}` | HumanWriterCurrent | no  |
+| Register | POST | `/api/v1/tasks/{taskId:guid}/retry` | HumanWriterCurrent | no  |
 | Register | GET | `/api/v1/admin/tasks` | HumanAdminCurrent | no  |
 | Register | GET | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
 | Register | DELETE | `/api/v1/admin/tasks/{taskId:guid}` | HumanAdminCurrent | no  |
@@ -110,7 +111,7 @@
 | UserManager | GET | `/api/v1/users/{userId:guid}/thumbnail` | - | yes  |
 | UserManager | * | `/alive` | - | yes  |
 
-表の照合対象は Collector 90、Register 6、UserManager 9、合計 105 経路。
+表の照合対象は Collector 90、Register 7、UserManager 9、合計 106 経路。
 
 ### UserManager の文書要件
 

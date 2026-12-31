@@ -35,5 +35,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MovieRegister.Tests" />
+    <InternalsVisibleTo Include="MovieCollector.Tests" />
   </ItemGroup>
 </Project>

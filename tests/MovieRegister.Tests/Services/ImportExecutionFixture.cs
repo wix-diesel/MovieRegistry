@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using MovieRegistry.Import.API.Application.Background;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Configuration;
@@ -12,6 +15,16 @@ namespace MovieRegister.Tests.Services;
 
 internal static class ImportExecutionFixture
 {
+    internal static MovieImportBackgroundService CreateWorker(IMovieImportQueue queue, IImportTaskRepository repository,
+        IServiceScopeFactory scopes, IPayloadFileStorage storage, ImportPayloadCleanupService cleanup,
+        IOptions<ImportMaintenanceOptions>? options = null, TimeProvider? time = null) =>
+        new(queue, repository, new ImportJobExecutor(repository, scopes, storage, cleanup, time ?? TimeProvider.System,
+            NullLogger<ImportJobExecutor>.Instance), NullLogger<MovieImportBackgroundService>.Instance,
+            options ?? Microsoft.Extensions.Options.Options.Create(new ImportMaintenanceOptions()), time ?? TimeProvider.System);
+
+    internal static ImportJobDispatch CreateDispatch(IImportTaskRepository repository, IMovieImportQueue queue) =>
+        new(repository, new LocalImportJobLauncher(queue), NullLogger<ImportJobDispatch>.Instance);
+
     internal static IServiceCollection WithImportAuthorization(this IServiceCollection services, IImportTaskRepository repository)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

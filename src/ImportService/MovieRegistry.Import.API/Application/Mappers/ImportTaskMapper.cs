@@ -28,6 +28,15 @@ public partial class ImportTaskMapper
     [MapperIgnoreSource(nameof(ImportTask.BroadcastReceipt))]
     [MapperIgnoreTarget(nameof(ImportTaskStatusResponseDto.Broadcast))]
     [MapperIgnoreTarget(nameof(ImportTaskStatusResponseDto.BroadcastRows))]
+    [MapperIgnoreSource(nameof(ImportTask.LaunchReservationId))]
+    [MapperIgnoreSource(nameof(ImportTask.LaunchRetryAt))]
+    [MapperIgnoreSource(nameof(ImportTask.LaunchState))]
+    [MapperIgnoreSource(nameof(ImportTask.ResumeAfter))]
+    [MapperIgnoreSource(nameof(ImportTask.ConsecutiveFailures))]
+    [MapperIgnoreSource(nameof(ImportTask.ExecutionCount))]
+    [MapperIgnoreSource(nameof(ImportTask.ProcessingLeaseExpiresAt))]
+    [MapperIgnoreTarget(nameof(ImportTaskStatusResponseDto.ExecutionState))]
+    [MapperIgnoreTarget(nameof(ImportTaskStatusResponseDto.CanRetry))]
     private partial ImportTaskStatusResponseDto MapBase(ImportTask task);
 
     /// <summary>
@@ -39,11 +48,28 @@ public partial class ImportTaskMapper
         var response = MapBase(task);
         if (task.BroadcastReceipt is not null)
             response.Broadcast = JsonSerializer.Deserialize<BroadcastImportReceipt>(task.BroadcastReceipt, JsonOptions);
+        response.TotalCount ??= response.Broadcast?.InputCount;
+        var now = DateTime.UtcNow;
+        var interrupted = task.Status == ImportTaskStatus.InProgress &&
+            (task.ProcessingLeaseExpiresAt is null || task.ProcessingLeaseExpiresAt <= now);
+        if (task.Status == ImportTaskStatus.Ready || interrupted)
+        {
+            response.ExecutionState = task.LaunchState switch
+            {
+                "Failed" => "LaunchFailed",
+                "Unknown" => "LaunchUnconfirmed",
+                _ => interrupted ? "Interrupted" : "Waiting"
+            };
+            response.CanRetry = task.ActorKind == ImportTaskActorKind.Human &&
+                (task.LaunchRetryAt is null || task.LaunchRetryAt <= now) && (task.ResumeAfter is null || task.ResumeAfter <= now);
+        }
         if (task.Status == ImportTaskStatus.Completed)
         {
             response.SuccessCount = task.SuccessCount;
             response.FailureCount = task.FailureCount;
             response.SkipCount = task.SkipCount ?? 0;
+            response.TotalCount ??= (task.SuccessCount ?? 0) + (task.FailureCount ?? 0) + response.SkipCount;
+            response.ProcessedCount = response.TotalCount ?? 0;
         }
         return response;
     }

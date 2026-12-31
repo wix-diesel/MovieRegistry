@@ -144,8 +144,8 @@ public sealed class ImportPayloadCleanupSecurityTests : IDisposable
         var options = OptionsFactory.Create(new ImportMaintenanceOptions());
         using var services = new ServiceCollection().BuildServiceProvider();
         using var cleanup = new ImportPayloadCleanupService(_repository, _storage, NullLogger<ImportPayloadCleanupService>.Instance, options, clock);
-        using var worker = new MovieImportBackgroundService(_queue, _repository, services.GetRequiredService<IServiceScopeFactory>(),
-            _storage, NullLogger<MovieImportBackgroundService>.Instance, cleanup, options, clock);
+        using var worker = ImportExecutionFixture.CreateWorker(_queue, _repository, services.GetRequiredService<IServiceScopeFactory>(),
+            _storage, cleanup, options, clock);
         var service = recovery ? (Microsoft.Extensions.Hosting.BackgroundService)worker : cleanup;
         var selectsBefore = _selects.Count;
         await service.StartAsync(CancellationToken.None);
@@ -245,8 +245,8 @@ public sealed class ImportPayloadCleanupSecurityTests : IDisposable
         if (alreadyExpired)
             await ExpireAsync();
 
-        using var service = new MovieImportBackgroundService(_queue, _repository, services.GetRequiredService<IServiceScopeFactory>(),
-            _storage, NullLogger<MovieImportBackgroundService>.Instance, _cleanup,
+        using var service = ImportExecutionFixture.CreateWorker(_queue, _repository, services.GetRequiredService<IServiceScopeFactory>(),
+            _storage, _cleanup,
             OptionsFactory.Create(new ImportMaintenanceOptions { RecoveryMaxInterval = TimeSpan.FromSeconds(45) }), clock);
         await service.StartAsync(CancellationToken.None);
         try
@@ -357,9 +357,8 @@ public sealed class ImportPayloadCleanupSecurityTests : IDisposable
         {
             var queue = new Mock<IMovieImportQueue>();
             queue.Setup(q => q.DequeueAsync(It.IsAny<CancellationToken>())).Returns(ReadTask(task.TaskId));
-            return new MovieImportBackgroundService(queue.Object, _repository, services.GetRequiredService<IServiceScopeFactory>(),
-                _storage,
-                NullLogger<MovieImportBackgroundService>.Instance, _cleanup);
+            return ImportExecutionFixture.CreateWorker(queue.Object, _repository, services.GetRequiredService<IServiceScopeFactory>(),
+                _storage, _cleanup);
         }
         using var first = Worker();
         using var second = Worker();
@@ -404,8 +403,8 @@ public sealed class ImportPayloadCleanupSecurityTests : IDisposable
         yield return taskId;
     }
 
-    private ImportTasksController Controller(ImportPayloadCleanupService cleanup) => new(_repository, _queue, new ImportTaskMapper(),
-        NullLogger<ImportTasksController>.Instance, cleanup)
+    private ImportTasksController Controller(ImportPayloadCleanupService cleanup) => new(_repository, ImportExecutionFixture.CreateDispatch(_repository, _queue), new ImportTaskMapper(),
+        NullLogger<ImportTasksController>.Instance, cleanup, _queue)
     {
         ControllerContext = new ControllerContext
         {

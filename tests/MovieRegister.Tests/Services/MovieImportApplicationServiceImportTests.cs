@@ -23,12 +23,10 @@ public class MovieImportApplicationServiceImportTests
     {
         _mockOrchestrator = new Mock<IMovieRegistrationOrchestrator>();
         var mockTaskRepository = new Mock<IImportTaskRepository>();
-        var mockQueue = new Mock<IMovieImportQueue>();
         var mockLogger = new Mock<ILogger<MovieImportApplicationService>>();
         _service = new MovieImportApplicationService(
             _mockOrchestrator.Object,
             mockTaskRepository.Object,
-            mockQueue.Object,
             mockLogger.Object);
     }
 

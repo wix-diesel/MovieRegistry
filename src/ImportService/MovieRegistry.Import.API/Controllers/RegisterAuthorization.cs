@@ -18,9 +18,8 @@ internal sealed class RegisterAuthorization(bool executionEnabled)
         if (executionEnabled)
         {
             var configuration = builder.Configuration;
-            if (!Guid.TryParse(configuration["M2MClients:Catalog:ClientId"], out var registerId) || registerId == Guid.Empty ||
-                !Guid.TryParse(configuration["M2MClients:UserAuthorization:ClientId"], out var checkId) || checkId != registerId ||
-                configuration.GetSection("EntraM2M:PermissionClientAllowlist:" + ApplicationPermissions.ImportTaskVerify)
+            var registerId = GetRegisterCaller(configuration);
+            if (configuration.GetSection("EntraM2M:PermissionClientAllowlist:" + ApplicationPermissions.ImportTaskVerify)
                     .Get<string[]>() is not { Length: > 0 } callers ||
                 callers.Any(caller => Guid.TryParse(caller, out var id) && id == registerId))
                 throw new InvalidOperationException("Register 専用の送信 caller と Collector 専用の照会 caller を設定してください。");
@@ -39,6 +38,14 @@ internal sealed class RegisterAuthorization(bool executionEnabled)
                     .RequireAssertion(_ => false).Build();
         });
         return new(executionEnabled);
+    }
+
+    internal static Guid GetRegisterCaller(IConfiguration configuration)
+    {
+        if (!Guid.TryParse(configuration["M2MClients:Catalog:ClientId"], out var registerId) || registerId == Guid.Empty ||
+            !Guid.TryParse(configuration["M2MClients:UserAuthorization:ClientId"], out var checkId) || checkId != registerId)
+            throw new InvalidOperationException("Catalog と UserAuthorization に同じ Register 専用 caller を設定してください。");
+        return registerId;
     }
 
     internal bool ExecutionEnabled => executionEnabled;

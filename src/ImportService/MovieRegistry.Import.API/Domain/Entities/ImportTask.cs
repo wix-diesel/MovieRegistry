@@ -64,6 +64,30 @@ public class ImportTask
     /// <summary>処理中のワーカーを識別する実行権トークン。</summary>
     public Guid? ProcessingLeaseId { get; set; }
 
+    /// <summary>処理リースを取得した回数。</summary>
+    public int ExecutionCount { get; set; }
+
+    /// <summary>現在の起動要求を識別するトークン。</summary>
+    public Guid? LaunchReservationId { get; set; }
+
+    /// <summary>次の起動を要求できる時刻。</summary>
+    public DateTime? LaunchRetryAt { get; set; }
+
+    /// <summary>処理結果が確定するまでに連続して発生した一時障害の回数。</summary>
+    public int ConsecutiveFailures { get; set; }
+
+    /// <summary>外部サービスの応答に従い処理を再開できる時刻。</summary>
+    public DateTime? ResumeAfter { get; set; }
+
+    /// <summary>起動要求が失敗したか、結果が不明であることを示す。</summary>
+    public string? LaunchState { get; set; }
+
+    /// <summary>入力の総処理単位数。</summary>
+    public int? TotalCount { get; set; }
+
+    /// <summary>結果を確定した処理単位数。</summary>
+    public int ProcessedCount { get; set; }
+
     /// <summary>ワーカーが更新し続ける実行権の有効期限。</summary>
     public DateTime? ProcessingLeaseExpiresAt { get; set; }
 }

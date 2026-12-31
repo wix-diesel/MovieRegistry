@@ -26,7 +26,8 @@ public class ImportTasksController : ControllerBase
     };
 
     private readonly IImportTaskRepository _taskRepository;
-    private readonly IMovieImportQueue _queue;
+    private readonly ImportJobDispatch _dispatch;
+    private readonly IMovieImportQueue? _localQueue;
     private readonly ImportTaskMapper _mapper;
     private readonly ILogger<ImportTasksController> _logger;
     private readonly ImportPayloadCleanupService _payloadCleanup;
@@ -36,13 +37,14 @@ public class ImportTasksController : ControllerBase
     /// </summary>
     public ImportTasksController(
         IImportTaskRepository taskRepository,
-        IMovieImportQueue queue,
+        ImportJobDispatch dispatch,
         ImportTaskMapper mapper,
         ILogger<ImportTasksController> logger,
-        ImportPayloadCleanupService payloadCleanup)
+        ImportPayloadCleanupService payloadCleanup, IMovieImportQueue? localQueue = null)
     {
         _taskRepository = taskRepository;
-        _queue = queue;
+        _dispatch = dispatch;
+        _localQueue = localQueue;
         _mapper = mapper;
         _logger = logger;
         _payloadCleanup = payloadCleanup;
@@ -152,6 +154,36 @@ public class ImportTasksController : ControllerBase
             ? CancelAsync(taskId, ImportTaskAccess.ForOwner(requester), cancellationToken)
             : Task.FromResult<IActionResult>(Forbid());
 
+    /// <summary>依頼者本人の実行待ちまたは中断タスクを再起動する。</summary>
+    [HttpPost("{taskId:guid}/retry")]
+    [Authorize(FirebaseHumanDefaults.WriterCurrentPolicy)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> RetryAsync(Guid taskId, CancellationToken ct)
+    {
+        if (RegisterAuthorization.GetRequester(User) is not { } requester)
+            return Forbid();
+
+        var access = ImportTaskAccess.ForOwner(requester);
+        if (await _taskRepository.GetAsync(taskId, access, ct) is null)
+            return NotFound();
+
+        DotNext.Result<bool> launch;
+        try { launch = await _dispatch.LaunchAsync(taskId, access, ct); }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ImportRetryableException.IsTransient(ex))
+        {
+            return Problem("起動要求を予約できませんでした。少し待ってから再実行してください。", statusCode: 503);
+        }
+        if (!launch.IsSuccessful)
+            return Problem("ジョブの起動を確認できませんでした。少し待ってから再実行してください。", statusCode: 503);
+        if (!launch.Value)
+            return Conflict(new ProblemDetails { Detail = "現在はこのタスクを再実行できません。" });
+
+        return AcceptedAtRoute("ImportTaskStatus", new { taskId }, new { taskId });
+    }
+
     /// <summary>所有者を確認できていない Ready 状態の旧タスクを管理者が取り消す。</summary>
     [HttpDelete("~/api/v1/admin/tasks/{taskId:guid}")]
     [Authorize(FirebaseHumanDefaults.AdminCurrentPolicy)]
@@ -185,8 +217,7 @@ public class ImportTasksController : ControllerBase
             });
         }
 
-        // DB 更新が成功したらキューからも削除する
-        _queue.TryRemove(taskId);
+        _localQueue?.TryRemove(taskId);
         task.Status = ImportTaskStatus.Canceled;
         // 状態更新後はクライアント切断にかかわらず削除を試みる。失敗時は定期回収が再試行する。
         await _payloadCleanup.CleanupAsync(task, CancellationToken.None);
