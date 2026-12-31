@@ -74,7 +74,10 @@ else
 fi
 
 if [[ "$service" == import-api ]]; then
-    # Register は起動時にタスクを再投入するため、空の使い捨て SQL Server が必要。
+    # 単発モードの入口と、本番環境で明示したローカル実行方式の両方を確認する。
+    docker run --rm "$image" import --help | grep -F 'import --task-id' >/dev/null
+    options+=(-e ImportJob__ExecutionMode=Local)
+    # Register の検証用に使い捨て SQL Server を起動する。
     sql_password='FixtureOnly_567_Strong!'
     network=$(docker network create "movie-registry-auth-$$")
     sqlserver=$(docker run -d --network "$network" --network-alias sqlserver \
