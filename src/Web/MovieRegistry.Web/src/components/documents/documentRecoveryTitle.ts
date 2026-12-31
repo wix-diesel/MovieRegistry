@@ -1,6 +1,7 @@
 import type { DocumentAccessState } from '../../auth/documentAccess'
 
 export function documentRecoveryTitle(state: DocumentAccessState) {
+  if (state.kind === 'checking') return 'アプリを開く準備をしています'
   const required = state.kind === 'ready' ? state.status.requiredActions : []
   if (state.kind === 'inactive') {
     return ['Suspended', 'Deleted'].includes(state.registration)

@@ -100,8 +100,8 @@ export function DocumentRecoveryContent() {
 
   return (
     <div className="document-recovery-content">
-      {(state.kind === 'checking' || (status && required.length === 0)) &&
-        <p role="status">文書の対応状況を確認しています…</p>}
+      {status && required.length === 0 &&
+        <p role="status">アプリを開く準備をしています</p>}
       {state.kind === 'unavailable' && (
         <p role="alert">文書の対応状況を確認できませんでした。時間をおいて再試行してください。</p>
       )}
@@ -111,7 +111,7 @@ export function DocumentRecoveryContent() {
       <div className="auth-actions">
         {status ? status.documents.filter(document => !required.some(action => action.kind === document.kind))
           .map(document => <DocumentDialogButton key={document.kind} document={{ kind: document.kind, version: document.currentVersion }} />)
-          : Object.entries(settingsDocumentPaths).map(([kind, path]) => (
+          : state.kind !== 'checking' && Object.entries(settingsDocumentPaths).map(([kind, path]) => (
             <Link key={path} className="theater-button" to={path} target={hasDraft ? '_blank' : undefined}
               rel={hasDraft ? 'noopener' : undefined}>{kind === 'Terms' ? documentKindLabels.Terms : documentKindLabels.Privacy}</Link>
           ))}
