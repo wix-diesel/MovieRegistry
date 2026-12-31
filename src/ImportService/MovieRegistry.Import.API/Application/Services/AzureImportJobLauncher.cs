@@ -36,8 +36,12 @@ internal sealed class AzureImportJobLauncher(HttpClient client, TokenCredential 
                 return Result.FromException<bool>(new ImportJobLaunchException(false));
 
             arguments[2] = taskId.ToString("D");
+            var executionTemplate = new JsonObject { ["containers"] = containers.DeepClone() };
+            if (template["initContainers"] is { } initContainers)
+                executionTemplate["initContainers"] = initContainers.DeepClone();
+
             using var start = Request(HttpMethod.Post, "/start", token.Token);
-            start.Content = JsonContent.Create(template);
+            start.Content = JsonContent.Create(executionTemplate);
             sent = true;
             using var response = await client.SendAsync(start, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (response.StatusCode is HttpStatusCode.Accepted or HttpStatusCode.OK)

@@ -53,14 +53,15 @@ public sealed class ImportJobLauncherTests
             configuration, new HostingEnvironment { EnvironmentName = Environments.Production }, true));
     }
 
-    /// <summary>ARM のテンプレートとシークレット参照を保持し、起動結果を待ち続けない。</summary>
+    /// <summary>起動 API が受け付ける項目だけを送り、コンテナー設定とシークレット参照を保持する。</summary>
     [Theory]
-    [InlineData(HttpStatusCode.Accepted, true, false)]
-    [InlineData(HttpStatusCode.Forbidden, false, false)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, false, true)]
-    public async Task AzurePostsFullTemplateOnce(HttpStatusCode status, bool success, bool unknown)
+    [InlineData(HttpStatusCode.OK, true, false, false)]
+    [InlineData(HttpStatusCode.Accepted, true, false, true)]
+    [InlineData(HttpStatusCode.Forbidden, false, false, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false, true, true)]
+    public async Task AzurePostsExecutionTemplateOnce(HttpStatusCode status, bool success, bool unknown, bool hasInitContainers)
     {
-        var transport = new ArmTransport(status);
+        var transport = new ArmTransport(status, hasInitContainers);
         using var client = new HttpClient(transport) { BaseAddress = new Uri("https://management.azure.com") };
         var identity = new Mock<TokenCredential>();
         identity.Setup(credential => credential.GetTokenAsync(It.Is<TokenRequestContext>(scope =>
@@ -77,7 +78,10 @@ public sealed class ImportJobLauncherTests
         Assert.Equal(2, transport.Requests.Count);
         Assert.Equal(HttpMethod.Get, transport.Requests[0]);
         Assert.Equal(HttpMethod.Post, transport.Requests[1]);
-        var expected = JsonNode.Parse(ArmTransport.Template)!.DeepClone();
+        var expected = JsonNode.Parse(ArmTransport.Template)!.AsObject();
+        expected.Remove("volumes");
+        if (!hasInitContainers)
+            expected.Remove("initContainers");
         expected["containers"]![0]!["args"]![2] = TaskId.ToString("D");
         Assert.True(JsonNode.DeepEquals(expected, transport.Body));
     }
@@ -103,13 +107,13 @@ public sealed class ImportJobLauncherTests
     public void RetryableFailuresAreClassified(HttpStatusCode? status, bool expected) =>
         Assert.Equal(expected, ImportRetryableException.IsTransient(new HttpRequestException(null, null, status)));
 
-    private sealed class ArmTransport(HttpStatusCode status) : HttpMessageHandler
+    private sealed class ArmTransport(HttpStatusCode status, bool hasInitContainers) : HttpMessageHandler
     {
         internal const string Template = """
             {"containers":[{"name":"import","image":"registry.invalid/import:fixture",
             "args":["import","--task-id","00000000-0000-0000-0000-000000000000"],
             "env":[{"name":"DB","secretRef":"sql"}],"resources":{"cpu":0.5,"memory":"1Gi"}}],
-            "initContainers":[{"name":"prepare","image":"registry.invalid/init:fixture"}]}
+            "initContainers":[{"name":"prepare","image":"registry.invalid/init:fixture"}],"volumes":null}
             """;
         internal JsonNode? Body { get; private set; }
         internal List<HttpMethod> Requests { get; } = [];
@@ -120,10 +124,15 @@ public sealed class ImportJobLauncherTests
             Assert.Equal("?api-version=2025-07-01", request.RequestUri?.Query);
             Requests.Add(request.Method);
             if (request.Method == HttpMethod.Get)
+            {
+                var template = JsonNode.Parse(Template)!;
+                if (!hasInitContainers)
+                    template["initContainers"] = null;
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new { properties = new { template = JsonNode.Parse(Template) } })
+                    Content = JsonContent.Create(new { properties = new { template } })
                 };
+            }
             Assert.EndsWith("/jobs/import/start", request.RequestUri?.AbsolutePath);
             Body = await request.Content!.ReadFromJsonAsync<JsonNode>(cancellationToken);
             return new HttpResponseMessage(status);
