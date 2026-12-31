@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { MoviePoster } from '../components/main/MoviePoster'
+import { ImportTaskProgress } from '../components/settings/ImportTaskProgress'
 import { ImportTaskStatus } from '../components/settings/ImportTaskStatus'
 import { SettingsLayout } from '../components/settings/SettingsLayout'
 import {
@@ -225,13 +226,14 @@ export function MovieBatchRegisterResultPage() {
               <div><dt>終了</dt><dd>{formatDate(data.completedAt)}</dd></div>
               <div><dt>所要時間</dt><dd>{formatDuration(data.startedAt, data.completedAt)}</dd></div>
             </dl>
+            <ImportTaskProgress key={data.taskId} task={data} refresh={() => setFetchTrigger(value => value + 1)} />
             {broadcast ? (
               <div className="settings-actions">
                 <Link className="theater-button" to={`/settings/movie-broadcasts/${data.taskId}`}>放送予定の一括登録結果を見る</Link>
               </div>
             ) : processing ? (
               <div className="settings-actions">
-                <p className="settings-help" role="status">処理中です。</p>
+                {!data.executionState && <p className="settings-help" role="status">処理中です。</p>}
                 <button type="button" className="theater-button" onClick={() => setFetchTrigger(t => t + 1)}>最新の状態に更新</button>
               </div>
             ) : (

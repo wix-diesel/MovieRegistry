@@ -98,6 +98,40 @@ test('E20 JSON入力の更新モードで既存作品を更新し重複作成し
   await expect(page.getByRole('link', { name: /JSONで更新した作品/ })).toHaveCount(1)
 })
 
+test('中断後に別画面から戻って進捗を確認し、再実行できる', async ({ page, scenario, signIn }) => {
+  await signIn(scenario.users.writer)
+  await page.goto('/settings/movie-registration')
+  await page.getByLabel('TMDB ID', { exact: true }).fill('72001,72002')
+  const accepted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().includes('/movies/import/'))
+  await page.getByRole('button', { name: '登録を開始' }).click()
+  const { taskId } = await (await accepted).json() as { taskId: string }
+
+  await page.goto('/movies')
+  await expect.poll(async () => {
+    const response = await page.request.get(`/register-api/api/v1/tasks/${taskId}`, {
+      headers: { Authorization: `Bearer ${scenario.scenarioId}:${scenario.users.writer.id}:Writer` },
+    })
+    expect(response.ok(), await response.text()).toBeTruthy()
+    return (await response.json() as { canRetry: boolean }).canRetry
+  }, { timeout: 20_000 }).toBeTruthy()
+
+  await page.goto(`/settings/movie-registration/${taskId}`)
+  await expect(page.getByRole('progressbar', { name: 'インポート進捗' })).toHaveAttribute('value', '1')
+  await expect(page.getByText('処理が中断されました。')).toBeVisible()
+  const retry = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(`/tasks/${taskId}/retry`))
+  await page.getByRole('button', { name: '再実行', exact: true }).click()
+  expect((await retry).status()).toBe(202)
+  await expect.poll(async () => {
+    const response = await page.request.get(`/register-api/api/v1/tasks/${taskId}`, {
+      headers: { Authorization: `Bearer ${scenario.scenarioId}:${scenario.users.writer.id}:Writer` },
+    })
+    return (await response.json() as { status: string }).status
+  }).toBe('Completed')
+  await page.reload()
+  await expect(page.getByRole('row').filter({ hasText: /72001|72002/ })).toHaveCount(2)
+  await expect(page.getByRole('progressbar', { name: 'インポート進捗' })).toHaveAttribute('value', '2')
+})
+
 test('E21 プレビューで選んだ所有映画だけを追加する', async ({ page, scenario, signIn }) => {
   await signIn()
   await page.goto('/owned/import')
