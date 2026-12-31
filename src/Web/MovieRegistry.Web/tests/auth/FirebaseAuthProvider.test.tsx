@@ -183,7 +183,7 @@ describe('Firebase 認証', () => {
     const { unmount } = await mountProvider({ withApp: true })
 
     expect(authState.isLoading).toBe(true)
-    expect(screen.getByRole('status')).toHaveTextContent('認証状態を復元')
+    expect(screen.queryByRole('status')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Microsoft でログイン' })).toBeNull()
     expect(sdk.onIdTokenChanged).not.toHaveBeenCalled()
     expect(await authState.getIdToken?.()).toBeNull()

@@ -375,7 +375,7 @@ function AppRoutes() {
 export default function App() {
   const { isLoading, isAuthenticated, appUserId, authError, reauthenticationRequired, logout } = useAuth()
 
-  if (isLoading) return <p role="status">認証状態を復元しています...</p>
+  if (isLoading) return null
 
   if (reauthenticationRequired) {
     return (

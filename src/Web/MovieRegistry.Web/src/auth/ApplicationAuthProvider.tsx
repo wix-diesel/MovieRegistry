@@ -4,7 +4,7 @@ import type { PropsWithChildren } from 'react'
 const FirebaseAuthProvider = lazy(() => import('./FirebaseAuthProvider'))
 
 export const ApplicationAuthProvider = ({ children }: PropsWithChildren) => (
-  <Suspense fallback={<p role="status">認証状態を復元しています...</p>}>
+  <Suspense fallback={null}>
     <FirebaseAuthProvider>{children}</FirebaseAuthProvider>
   </Suspense>
 )
