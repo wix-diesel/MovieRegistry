@@ -98,6 +98,25 @@ public class MovieRegistrationOrchestratorTests
         return new MovieAggregate(movie, persons?.ToArray() ?? Array.Empty<PersonMetadata>());
     }
 
+    /// <summary>北アイルランドの国コードを含む作品を登録できる。</summary>
+    [Fact]
+    public async Task RegisterAsync_WhenCountryIsNorthernIreland_PreservesCountryCode()
+    {
+        var aggregate = CreateMovieAggregate();
+        aggregate = aggregate with { Movie = aggregate.Movie with { Countries = [new CountryMetadata("XI", "Northern Ireland")] } };
+        _mockProvider.Setup(p => p.GetMovieAsync("550", It.IsAny<CancellationToken>(), It.IsAny<ExternalContentType>()))
+            .ReturnsAsync(aggregate);
+        MovieCreateDto? created = null;
+        _mockApiClient.Setup(c => c.CreateMovieAsync(It.IsAny<MovieCreateDto>(), It.IsAny<CancellationToken>()))
+            .Callback<MovieCreateDto, CancellationToken>((movie, _) => created = movie)
+            .ReturnsAsync(new MovieDetailDto { Id = 1, Title = "Test Movie" });
+
+        await _orchestrator.RegisterAsync(TmdbMovieId, CancellationToken.None);
+
+        created.Should().NotBeNull();
+        created!.Countries.Should().ContainSingle().Which.Should().Be(CountryCode.XI);
+    }
+
     /// <summary>通常登録と放送予定経由で同じクレジット、画像、あらすじ、外部 ID を登録する。</summary>
     [Theory]
     [InlineData(false)]
