@@ -7,6 +7,7 @@ using MovieCollector.Shared.Authorization;
 using UserManager.API.Application.Errors;
 using UserManager.API.Application.Services;
 using UserManager.API.Controllers;
+using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Infrastructure.Authorization;
 
@@ -19,7 +20,9 @@ public static class FirebaseCurrentAuthorizationExtensions
     /// <summary>FirebaseHuman の検証、最新権限の確認、ローカルの文書要件を登録する。</summary>
     public static IServiceCollection AddFirebaseCurrentAuthorization(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddScoped<CurrentUserResolver>();
+        services.AddScoped<ICurrentUserStateReader, CurrentUserSqlStateReader>();
+        services.AddScoped(sp => new CurrentUserResolver(
+            sp.GetRequiredService<ICurrentUserStateReader>(), sp.GetService<IFirebaseUserAdmin>()));
         // 停止・失効・権限不足を先に確定し、拒否した要求では文書を照会しない。
         services.AddScoped<IAuthorizationHandler, FirebaseCurrentAuthorizationHandler>();
         services.AddFirebaseHumanAuthentication(configuration);

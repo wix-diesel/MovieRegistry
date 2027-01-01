@@ -153,5 +153,7 @@ SDK は Strong のコンテナ読み取りを使う。最新権限、規約、�
 
 ## 環境別の検証
 
+ローカル・CI の Emulator 起動と Azure の事前確認・構築手順は [Cosmos DB 基盤手順](UserManagerCosmosFoundation.md) を参照。
+
 - **ローカル・GitHub Actions**　Cosmos DB Emulator を固定したバージョンで使い、SQL 無しの起動・通常 CLI・Job、11 型と派生項目、点読み、条件付き書込み、同一パーティションの多項目処理、移行再実行、HTTP 契約を合成データで検証する。競合は剥奪と管理更新、最後の管理者、同一 UID と招待の二重受諾、片方向フレンド解除、文書施行前後、免除の中断・再開、旧ワーカーの遅延を含める。選んだ Emulator で未対応の機能は明示し、動作を模擬した結果で Azure の合格を代用しない。
 - **隔離 Azure**　Free Tier の有効状態、既存アカウントとの合計容量と RU、単一リージョンの Strong 整合性、マネージド ID/RBAC、API・Job 複数インスタンスの認可と再試行、実 Firebase の遅延・失敗と照合を確認する。登録1,000人・同時操作50人、アプリ cold start、実 RU・429・索引・サイズ・バックアップ・監査保持・費用通知、SQL 復元コピーからの移行と切り戻しを実測する。無料枠の確認と実測を [#195](https://github.com/wix-diesel/MovieRegistry/issues/195)・[#196](https://github.com/wix-diesel/MovieRegistry/issues/196)・[#197](https://github.com/wix-diesel/MovieRegistry/issues/197) の切替判断に残す。[Emulator の機能差](https://learn.microsoft.com/ja-jp/azure/cosmos-db/emulator)

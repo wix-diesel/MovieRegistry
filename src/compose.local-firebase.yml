@@ -1,4 +1,6 @@
 name: movieregistry-local
+include:
+  - compose.usermanager-cosmos.yml
 services:
   redis:
     profiles: [redis]

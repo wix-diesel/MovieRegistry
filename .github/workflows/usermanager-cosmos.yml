@@ -1,0 +1,48 @@
+name: UserManager Cosmos DB Emulator
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'src/UserManager/**'
+      - 'src/compose.usermanager-cosmos.yml'
+      - 'src/compose.local-firebase.yml'
+      - 'tests/UserManager.Cosmos.Tests/**'
+      - 'tools/test-usermanager-cosmos.sh'
+      - '.github/workflows/usermanager-cosmos.yml'
+      - 'Directory.*'
+      - 'global.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: src/compose.usermanager-cosmos.yml
+      COMPOSE_PROFILES: cosmos
+      COMPOSE_PROJECT_NAME: usermanager-cosmos-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Start isolated Cosmos DB Emulator
+        run: docker compose up -d --wait --wait-timeout 150 usermanager-cosmos
+      - name: Run UserManager persistence integration tests
+        run: tools/test-usermanager-cosmos.sh --configuration Release
+      - name: Read Emulator logs after failure
+        if: failure()
+        run: docker compose logs --tail=100 usermanager-cosmos
+      - name: Remove test containers and volumes
+        if: always()
+        run: docker compose down --volumes

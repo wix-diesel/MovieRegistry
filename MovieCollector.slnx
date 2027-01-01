@@ -10,6 +10,7 @@
   <Project Path="tests/MovieRegister.Tests/MovieRegister.Tests.csproj" />
   <Project Path="tests/MovieSearcher.Tests/MovieSearcher.Tests.csproj" />
   <Project Path="tests/UserManager.Tests/UserManager.Tests.csproj" />
+  <Project Path="src/UserManager/UserManager.Cosmos/UserManager.Cosmos.csproj" />
   <Project Path="src/UserManager/IdentityMigration.CLI/IdentityMigration.CLI.csproj" />
   <Project Path="src/CatalogService/MovieCollector.AppHost/MovieCollector.AppHost.csproj" />
   <Project Path="src/Shared/MovieCollector.ServiceDefaults/MovieCollector.ServiceDefaults.csproj" />

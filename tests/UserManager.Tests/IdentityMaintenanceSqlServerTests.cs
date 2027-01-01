@@ -135,7 +135,7 @@ public sealed class IdentityMaintenanceSqlServerTests
             request with { Reason = "", EvidenceId = Guid.Empty })));
 
         await using var db = database.Open();
-        var auth = new CurrentUserResolver(db, NullLogger<CurrentUserResolver>.Instance, firebase);
+        var auth = new CurrentUserResolver(new CurrentUserSqlStateReader(db, NullLogger<CurrentUserSqlStateReader>.Instance), firebase);
         var previousToken = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim("iss", Issuer), new Claim("sub", request.OldUid), new Claim("role", AppRoles.Writer),

@@ -1,0 +1,20 @@
+services:
+  usermanager-cosmos:
+    profiles: [cosmos]
+    image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest@sha256:84c17aaea89478e4bad9a6136ef3980952c4e19d482d82306c8d756127082c37
+    environment:
+      PROTOCOL: https
+      ENABLE_EXPLORER: "false"
+      ENABLE_TELEMETRY: "false"
+    ports:
+      - "127.0.0.1:${USERMANAGER_COSMOS_PORT:-18081}:8081"
+    volumes:
+      - usermanager-cosmos-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/ready"]
+      interval: 3s
+      timeout: 2s
+      retries: 40
+
+volumes:
+  usermanager-cosmos-data:
