@@ -225,10 +225,10 @@ internal sealed class CosmosUserDataSession(CosmosStateStore store, TimeProvider
     internal override async Task SaveChangesAsync(CancellationToken ct)
     {
         if (!InTransaction)
-            await CommitAsync(await ReadGuardAsync(ct), ct);
+            await CommitAsync(null, ct);
     }
 
-    private async Task CommitAsync(GuardSnapshot guard, CancellationToken ct)
+    private async Task CommitAsync(GuardSnapshot? guard, CancellationToken ct)
     {
         var changed = entries.Where(pair => pair.Value.Removed ||
             pair.Value.Original != Serialize(pair.Value.Value)).ToArray();
@@ -239,12 +239,16 @@ internal sealed class CosmosUserDataSession(CosmosStateStore store, TimeProvider
             return;
         }
 
-        // すべての業務更新が同じ版を更新し、集合・不存在・読み取り依存の書き込み競合も検出する。
-        var next = Wrap(UserDataKeys.Guard, "guard", Guid.NewGuid());
-        List<CosmosMutation> mutations =
-        [
-            new(guard.ETag is null ? "create" : "replace", next.Id, next, guard.ETag)
-        ];
+        List<CosmosMutation> mutations = [];
+        // 閲覧監査の独立した追記は、業務状態や操作受付を変更しない。
+        var auditOnly = guard is null && changed.All(pair => pair.Value is
+            { Removed: false, Original: null, Value: UserAuditLog { IsOperationReceipt: false } });
+        if (!auditOnly)
+        {
+            guard ??= await ReadGuardAsync(ct);
+            var next = Wrap(UserDataKeys.Guard, "guard", Guid.NewGuid());
+            mutations.Add(new(guard.ETag is null ? "create" : "replace", next.Id, next, guard.ETag));
+        }
 
         var oldKeys = changed.SelectMany(pair => pair.Value.Reservations
             .Select(key => (key, pair.Key))).ToDictionary(pair => pair.key.Id);
@@ -326,7 +330,8 @@ internal sealed class CosmosUserDataSession(CosmosStateStore store, TimeProvider
             using var response = await store.ExecuteAsync(batch, ct);
             if (response.IsSuccessStatusCode)
                 return response.Select(op => op.ETag).ToArray();
-            if (response.Count > 0 && response[0].StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
+            if (mutations[0].Id == UserDataKeys.Guard && response.Count > 0 &&
+                response[0].StatusCode is HttpStatusCode.Conflict or HttpStatusCode.PreconditionFailed)
                 throw new CosmosGuardConflictException();
             if (response.Where((op, i) => i < mutations.Count && mutations[i].Reservation)
                     .Any(op => op.StatusCode == HttpStatusCode.Conflict))

@@ -108,6 +108,31 @@ public sealed class CosmosFeatureTests(CosmosEmulatorFixture fixture) : IClassFi
         Assert.Empty(await db.QueryAsync((UserAuditLog audit) => audit.IsOperationReceipt, Ct));
     }
 
+    /// <summary>閲覧監査の追記が並行する管理操作の業務トランザクションを失敗させない。</summary>
+    [Fact]
+    public async Task StandaloneReadAuditDoesNotInvalidateBusinessTransaction()
+    {
+        var (_, store) = await fixture.CreateStoreAsync(Ct);
+        var admin = await SeedAsync(Session(store), "audit-admin", AppRoles.Admin);
+        var db = Session(store);
+        await using var transaction = await db.BeginAsync(Ct);
+        var adminRow = await db.UserAsync(admin.UserId, Ct);
+        adminRow!.CanInvite = true;
+
+        var reader = Session(store);
+        reader.Add(new UserAuditLog
+        {
+            ActorUserId = admin.UserId, ActorIdKind = UserAuditIdKinds.InternalUserId,
+            Action = UserAuditActions.List, Result = UserAuditResults.Success
+        });
+        await reader.SaveChangesAsync(Ct);
+
+        await transaction.CommitAsync(Ct);
+        var observer = Session(store);
+        Assert.True((await observer.UserAsync(admin.UserId, Ct))!.CanInvite);
+        Assert.Single(await observer.QueryAsync((UserAuditLog audit) => audit.Action == UserAuditActions.List, Ct));
+    }
+
     /// <summary>トークン逆引きと同一招待の受諾が競合しても、敗者のユーザーと同期予定を残さない。</summary>
     [Fact]
     public async Task InvitationActivationCommitsAllRelatedItemsAtOnce()
