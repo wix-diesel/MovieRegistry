@@ -225,6 +225,7 @@ public sealed class CosmosConcurrencyTests(CosmosEmulatorFixture fixture)
 
     private sealed record Row(string Id, string State, int Generation = 1, DateTimeOffset? Heartbeat = null)
     {
+        /// <summary>テストデータを同じ論理パーティションに格納する固定キー。</summary>
         public string Pk => "global";
     }
 }
