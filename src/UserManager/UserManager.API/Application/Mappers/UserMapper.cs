@@ -13,6 +13,8 @@ public class UserMapper
         UserId = entity.UserId,
         Email = entity.Email,
         UserName = entity.UserName,
+        ThumbnailBlobName = entity.ThumbnailUrl?.StartsWith($"thumbnails/{entity.UserId:D}/", StringComparison.Ordinal) == true
+            ? entity.ThumbnailUrl : null,
         ThumbnailUrl = entity.ThumbnailUrl != null
             ? $"/api/v1/users/{entity.UserId}/thumbnail?v={entity.UpdatedAt.Ticks}"
             : null,

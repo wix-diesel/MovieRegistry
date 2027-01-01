@@ -198,7 +198,7 @@ public class UsersController : ControllerBase
             return NotFound();
         }
 
-        var blobName = $"thumbnails/{userId}";
+        var blobName = userResult.Value.ThumbnailBlobName ?? $"thumbnails/{userId}";
         var download = await _thumbnailStorage.DownloadAsync(blobName, ct).ConfigureAwait(false);
         if (download == null)
         {

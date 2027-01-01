@@ -20,7 +20,7 @@ public static class FirebaseCurrentAuthorizationExtensions
     /// <summary>FirebaseHuman の検証、最新権限の確認、ローカルの文書要件を登録する。</summary>
     public static IServiceCollection AddFirebaseCurrentAuthorization(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddScoped<ICurrentUserStateReader, CurrentUserSqlStateReader>();
+        services.AddScoped<ICurrentUserStateReader, CurrentUserCosmosStateReader>();
         services.AddScoped(sp => new CurrentUserResolver(
             sp.GetRequiredService<ICurrentUserStateReader>(), sp.GetService<IFirebaseUserAdmin>()));
         // 停止・失効・権限不足を先に確定し、拒否した要求では文書を照会しない。

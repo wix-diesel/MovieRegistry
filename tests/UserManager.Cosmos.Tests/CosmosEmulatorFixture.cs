@@ -20,6 +20,8 @@ public sealed class CosmosEmulatorFixture : IAsyncLifetime
         return (id, new CosmosStateStore(response.Container));
     }
 
+    internal Task DeleteStoreAsync(string id, CancellationToken ct) => database!.GetContainer(id).DeleteContainerAsync(cancellationToken: ct);
+
     internal CosmosStateStore GetStore(CosmosClient observer, string id) =>
         new(observer.GetContainer(databaseId, id));
 

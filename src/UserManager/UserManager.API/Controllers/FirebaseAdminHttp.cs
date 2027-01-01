@@ -16,12 +16,12 @@ internal static class FirebaseAdminHttp
     internal static byte[]? ReadIfMatch(this HttpRequest request)
     {
         var values = request.Headers.IfMatch;
-        if (values.Count != 1 || values[0] is not { Length: 14 } value || value[0] != '"' || value[^1] != '"')
+        if (values.Count != 1 || values[0] is not { Length: >= 6 and <= 174 } value || value[0] != '"' || value[^1] != '"')
             return null;
 
-        var version = new byte[8];
-        return Convert.TryFromBase64Chars(value.AsSpan(1, 12), version, out var length) &&
-            length == version.Length && value == UserMapper.FormatETag(version) ? version : null;
+        Span<byte> version = stackalloc byte[128];
+        return Convert.TryFromBase64Chars(value.AsSpan(1, value.Length - 2), version, out var length) &&
+            length > 0 && value == UserMapper.FormatETag(version[..length].ToArray()) ? version[..length].ToArray() : null;
     }
 
     internal static ActionResult MapAdminError(this ControllerBase controller, Exception error) => error switch

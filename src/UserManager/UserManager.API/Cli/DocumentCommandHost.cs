@@ -11,7 +11,7 @@ internal static class DocumentCommandHost
             ContentRootPath = AppContext.BaseDirectory
         });
         builder.Logging.ClearProviders();
-        Program.AddDatabase(builder.Services, builder.Configuration);
+        Program.AddCosmosDatabase(builder.Services, builder.Configuration, builder.Environment);
         builder.Services.AddSingleton(_ => Program.CreateBlobServiceClient(builder.Configuration));
         Program.AddDocumentMarkdownStorage(builder.Services, builder.Configuration);
         return builder.Build();

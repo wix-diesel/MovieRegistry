@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using MovieCollector.Shared.Authorization;
 using UserManager.API.Application.Errors;
 using UserManager.API.Application.Mappers;
+using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Application.Services;
 
@@ -30,7 +31,7 @@ public partial class UserService
                 catch (DbUpdateConcurrencyException)
                 {
                     // 別リクエストが先に更新した場合は、現在のプロフィールを読み直す。
-                    _db.Entry(profile.User).State = EntityState.Detached;
+                    _db.Detach(profile.User);
                     var current = await FindFirebaseProfileAsync(identity, token);
                     if (current is null)
                         return null;
@@ -56,8 +57,11 @@ public partial class UserService
         WithFirebaseProfileAsync(identity, async (profile, token) =>
         {
             var user = profile.User;
-            if (!IsProfileOwner(identity, user))
+            if (!IsProfileOwner(identity, user) || _db.InTransaction && _db is CosmosUserDataSession &&
+                !HasCurrentClaims(identity, profile))
                 return null;
+            if (_db is CosmosUserDataSession)
+                await RequireDocumentsAsync(user.UserId, token);
 
             if (ifMatch is not null && ifMatch != UserMapper.FormatETag(user.RowVersion))
                 throw new DbUpdateConcurrencyException();
@@ -70,14 +74,15 @@ public partial class UserService
                 {
                     await SaveProfileChangeAsync(user, UserAuditActions.ProfileUpdate, token);
                 }
-                catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+                catch (DbUpdateException ex) when (ex is UniqueReservationConflictException ||
+                    ex.InnerException is SqlException { Number: 2601 or 2627 })
                 {
                     throw new ProfileContactConflictException();
                 }
             }
 
             return _mapper.ToFirebaseDto(user, profile.Sync);
-        }, ct);
+        }, ct, write: true);
 
     /// <inheritdoc />
     public Task<Result<UserDto?>> UploadFirebaseThumbnailAsync(ClaimsIdentity identity, Stream stream,
@@ -85,29 +90,46 @@ public partial class UserService
         WithFirebaseProfileAsync(identity, async (profile, token) =>
         {
             var user = profile.User;
-            if (!IsProfileOwner(identity, user))
+            if (!IsProfileOwner(identity, user) || _db.InTransaction && _db is CosmosUserDataSession &&
+                !HasCurrentClaims(identity, profile))
                 return null;
+            if (_db is CosmosUserDataSession)
+                await RequireDocumentsAsync(user.UserId, token);
 
-            var blobName = $"thumbnails/{user.UserId}";
-            await using var transaction = await _db.Database.BeginTransactionAsync(token);
+            var blobName = _db is CosmosUserDataSession
+                ? $"thumbnails/{user.UserId:D}/{Guid.NewGuid():N}" : $"thumbnails/{user.UserId}";
+            await using var transaction = _db.InTransaction ? null : await _db.BeginAsync(token);
             user.ThumbnailUrl = blobName;
             // 更新競合や監査の確定失敗は、固定キーへの上書き前に検出する。
             await SaveProfileChangeAsync(user, UserAuditActions.ThumbnailUpdate, token);
             await _thumbnailStorage.UploadAsync(blobName, stream, contentType, token);
             // コミットの結果が不明でも、既存の参照先となる Blob は削除しない。
-            await transaction.CommitAsync(token);
+            if (transaction is not null)
+                await transaction.CommitAsync(token);
             return _mapper.ToFirebaseDto(user, profile.Sync);
-        }, ct);
+        }, ct, write: true);
 
     private async Task<Result<UserDto?>> WithFirebaseProfileAsync(ClaimsIdentity identity,
-        Func<FirebaseProfile, CancellationToken, Task<UserDto?>> operation, CancellationToken ct)
+        Func<FirebaseProfile, CancellationToken, Task<UserDto?>> operation, CancellationToken ct, bool write = false)
     {
         using var lookupBudget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lookupBudget.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
+            await using var transaction = write && _db is CosmosUserDataSession
+                ? await _db.BeginAsync(lookupBudget.Token) : null;
             var profile = await FindFirebaseProfileAsync(identity, lookupBudget.Token);
-            return Result.FromValue(profile is null ? null : await operation(profile, ct));
+            var dto = profile is null ? null : await operation(profile, ct);
+            if (transaction is not null && dto is not null)
+            {
+                await transaction.CommitAsync(ct);
+                dto.ETag = UserMapper.FormatETag(profile!.User.RowVersion);
+            }
+            return Result.FromValue(dto);
+        }
+        catch (UniqueReservationConflictException)
+        {
+            return Result.FromException<UserDto?>(new ProfileContactConflictException());
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -125,19 +147,31 @@ public partial class UserService
             string.IsNullOrEmpty(issuer) || string.IsNullOrEmpty(uid))
             return null;
 
-        var profile = await (
-            from binding in _db.UserIdentities
-            where binding.IdentityProvider == "Firebase" && binding.Issuer == issuer &&
-                  binding.ExternalUserId == uid && binding.RevokedAt == null
-            join user in _db.Users on binding.UserId equals user.UserId
-            join sync in _db.ClaimsSyncStates on user.UserId equals sync.UserId into states
-            from sync in states.DefaultIfEmpty()
-            select new FirebaseProfile(binding, user, sync)).AsTracking().SingleOrDefaultAsync(ct);
+        var profile = await _db.ReadConsistentAsync(async () =>
+        {
+            var binding = await CosmosIdentityRepository.FindByUidAsync(_db, issuer, uid, ct, active: true);
+            if (binding is null)
+                return null;
+            var user = await _db.UserAsync(binding.UserId, ct, track: false);
+            return user is null ? null : new FirebaseProfile(binding, user,
+                await _db.ClaimsAsync(binding.UserId, ct, track: false));
+        }, ct);
+        if (profile is null)
+            return null;
 
-        // SQL の比較では無視される末尾空白も、外部 ID では区別する。
-        return profile is not null && profile.Binding.IdentityProvider == "Firebase" &&
-            profile.Binding.Issuer == issuer && profile.Binding.ExternalUserId == uid ? profile : null;
+        var tracked = await _db.UserAsync(profile.User.UserId, ct);
+        if (tracked is null || !tracked.RowVersion.AsSpan().SequenceEqual(profile.User.RowVersion))
+            throw new DbUpdateConcurrencyException();
+        return profile with { User = tracked };
     }
+
+    private static bool HasCurrentClaims(ClaimsIdentity identity, FirebaseProfile profile) =>
+        profile.Sync is { Status: ClaimsSyncStatuses.Synced, PendingActions: ClaimsSyncActions.None } sync &&
+        sync.SyncedVersion == sync.DesiredVersion && long.TryParse(identity.FindFirst("claims_version")?.Value, out var version) &&
+        version == sync.DesiredVersion && identity.FindFirst("role")?.Value == profile.User.Role &&
+        (profile.User.SessionValidAfter is not { } cutoff ||
+            long.TryParse(identity.FindFirst("auth_time")?.Value, out var authTime) &&
+            authTime is >= 0 and <= 253_402_300_799 && DateTimeOffset.FromUnixTimeSeconds(authTime).UtcDateTime >= cutoff);
 
     private static bool IsProfileOwner(ClaimsIdentity identity, User user) =>
         user.Status == UserStatuses.Active &&
@@ -146,7 +180,7 @@ public partial class UserService
     private Task SaveProfileChangeAsync(User user, string action, CancellationToken ct)
     {
         user.UpdatedAt = DateTime.UtcNow;
-        _db.UserAuditLogs.Add(new UserAuditLog
+        _db.Add(new UserAuditLog
         {
             Action = action,
             ActorUserId = user.UserId,

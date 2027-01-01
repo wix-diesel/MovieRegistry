@@ -1,12 +1,12 @@
 # UserManager の Cosmos DB 検証と環境構築
 
-設計は [UserManager の Cosmos DB 移行設計](UserManager-CosmosMigrationDesign.md) を参照。基盤の検証対象は合成データによる永続化と競合。現行 API、Claims Job、文書 CLI は、各機能の移植と実データ切替までは既存の SQL を使用する。Catalog・Import はそれぞれの環境設定で起動する。
+設計は [UserManager の Cosmos DB 移行設計](UserManager-CosmosMigrationDesign.md) を参照。UserManager API、Claims Job、文書・ID 保守 CLI は Cosmos DB を使用する。Catalog・Import はそれぞれの環境設定で起動する。SQL からの実データ取込、照合、復旧と本番切替は #194〜#198 で行う。
 
 ## ローカルと CI
 
 Docker Compose v2.20 以降、OpenSSL、リポジトリ指定の .NET SDK を用意する。[vNext Emulator](https://learn.microsoft.com/en-us/azure/cosmos-db/emulator-linux) は AMD64 と ARM64 を含むイメージの digest で固定している。Docker Desktop の Apple Silicon 環境ではネイティブの ARM64 イメージが選ばれる。
 
-リポジトリのルートで実行する。既存の Firebase ローカル構成でも `--profile cosmos` で同じサービスを追加できるが、以下の単独起動なら Firebase・SQL・Azure の設定は不要。
+リポジトリのルートで実行する。[Firebase ローカル構成](LocalDockerFirebase.md)には同じサービスが含まれる。以下の単独起動には Firebase・SQL・Azure の設定が不要。
 
 ```sh
 docker compose -p movieregistry-cosmos -f src/compose.usermanager-cosmos.yml up -d --wait --wait-timeout 150 usermanager-cosmos
@@ -15,8 +15,34 @@ tools/test-usermanager-cosmos.sh --configuration Release
 
 - Gateway はホストの `https://localhost:18081` を使う。ポートが衝突する場合は Compose とテストに同じ `USERMANAGER_COSMOS_PORT` を渡す。Compose はコンテナ内の `/ready` の成功を待つ。
 - テストは起動したループバック Gateway の自己署名証明書を取得し、テストプロセスでその証明書、ホスト名、有効期間を検証する。OS の証明書ストアへの登録は不要。再起動のたびにスクリプトを実行すれば現行の証明書が使われる。Emulator は認証を強制しないため、ループバック外へポートを公開しない。
-- テストごとに合成データを投入し、終了時に試験用 DB を削除する。別途ローカルで作成したデータは `/data` の名前付きボリュームに残る。停止は `docker compose -p movieregistry-cosmos -f src/compose.usermanager-cosmos.yml stop usermanager-cosmos`。**ローカルの Emulator データを消去して初期化する場合**は`docker compose -p movieregistry-cosmos -f src/compose.usermanager-cosmos.yml --profile cosmos down --volumes` を実行する。
+- テストごとに合成データを投入し、終了時に試験用 DB を削除する。別途ローカルで作成したデータは `/data` の名前付きボリュームに残る。停止は `docker compose -p movieregistry-cosmos -f src/compose.usermanager-cosmos.yml stop usermanager-cosmos`。**ローカルの Emulator データを消去して初期化する場合**は`docker compose -p movieregistry-cosmos -f src/compose.usermanager-cosmos.yml down --volumes` を実行する。
 - [GitHub Actions](../../.github/workflows/usermanager-cosmos.yml) はジョブ専用 Compose プロジェクトで同じコマンドを実行し、終了時にボリュームを削除する。旧版・Catalog・Import 用の SQL 検証は [別ワークフロー](../../.github/workflows/usermanager-db.yml) にある。
+
+## API と CLI の接続設定
+
+Azure では `Cosmos__Endpoint=https://<account>.documents.azure.com/` を設定する。既定はシステム割り当てマネージド ID。ユーザー割り当て ID を利用する場合は `Cosmos__ManagedIdentityClientId` を指定する。API、Job、保守 CLI の ID に `user-manager/state` のアクセスを割り当てる。期限付き書き込みは Bicep の `commit-before` ストアドプロシージャを使用する。
+
+単独起動した Emulator に API または CLI を接続する場合の例を示す。
+
+```sh
+mkdir -p .env
+openssl s_client -connect localhost:18081 -servername localhost </dev/null 2>/dev/null |
+  openssl x509 -out .env/cosmos-emulator.pem
+export DOTNET_ENVIRONMENT=Development
+export Cosmos__Endpoint=https://localhost:18081/
+export Cosmos__EmulatorCertificatePath="$PWD/.env/cosmos-emulator.pem"
+dotnet run --project src/UserManager/UserManager.API --no-launch-profile -- initialize-cosmos-emulator
+```
+
+初期化は再実行できる。Playwright の E2E ホストは、同じループバック Emulator の証明書を `USERMANAGER_COSMOS_TEST_CERT` に指定して起動する。E2E の UserManager はシナリオごとに分離したコンテナを使う。
+
+### 書き込みと障害復旧
+
+- 既存 GUID を保持し、`id`、`pk`、`type`、`schemaVersion` と `value` を持つ項目として保存する。一意キーと操作受付の予約を同じトランザクションに含める。DB の ETag を HTTP の不透明な ETag に対応付ける。
+- 認可、文書状態、共有条件の多項目読み取りでは、Strong 読み取りと業務ガードの版を照合する。書き込みは同じ版を条件付きで更新する。全 writer が同じガードを使う初期実装のため、#195 で競合率と RU を測定する。
+- 初版免除は保守停止中に対象を確定し、小バッチで配置する。確定レコードを置いた時点でのみ照会対象になる。中断時は同じユーザー集合と件数で再実行する。
+- Firebase の書き込み結果が不明な場合は、Claims の未確定状態と UID ごとの排他を保全する。旧ワーカーを停止し、対象の外部要求が終端したことを確認できた場合だけ、対象の `claims-lock` 項目の所有者と ETag を照合して条件付きで削除する。最新の世代を Job で再同期し、結果を照合する。応答喪失中は読み戻し値や時刻経過だけで解除しない。
+- 現行 Emulator はストアドプロシージャの実行をサポートしない。ローカルは制御可能な時計とバッチで境界を検証する。Azure のサーバー時計、マネージド ID、スクリプト中の競合、実データの照合順序の互換性を本番切替前に確認する。
 
 ## 競合テストと Azure での合格条件
 

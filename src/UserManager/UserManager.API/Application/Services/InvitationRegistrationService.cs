@@ -10,7 +10,7 @@ using UserManager.API.Infrastructures.Repository;
 namespace UserManager.API.Application.Services;
 
 /// <summary>招待された本人の登録と利用状態の確認を扱う。</summary>
-public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitationRepository invitations,
+public sealed class InvitationRegistrationService(UserDataSession db, IUserInvitationRepository invitations,
     InvitationActivationService activation, UserManagementUnitOfWork unitOfWork, IFirebaseUserAdmin firebase,
     IClaimsSyncService claimsSync, TimeProvider clock, DocumentStatusService documentStatus,
     DocumentActionService documentActions)
@@ -29,7 +29,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
             if (provider is null)
                 return Deny<InvitationPreviewDto>("invitation_provider_mismatch", FirebaseAdminUserErrorKind.Forbidden);
 
-            var invitation = await db.UserInvitations.AsNoTracking().SingleOrDefaultAsync(row => row.TokenHash == tokenHash, ct);
+            var invitation = await CosmosInvitationRepository.FindByTokenAsync(db, tokenHash, ct);
             if (invitation is null)
                 return Deny<InvitationPreviewDto>("invitation_not_found", FirebaseAdminUserErrorKind.NotFound);
 
@@ -116,20 +116,20 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         {
             var binding = await FindBindingAsync(actor, ct);
             var now = clock.GetUtcNow().UtcDateTime;
-            var own = OwnInvitations(actor);
+            var own = await OwnInvitationsAsync(actor, ct);
             if (binding is { RevokedAt: null })
             {
                 var registration = await ReadUserStatusAsync(binding.UserId, ct);
-                var completed = await own.Where(invitation => invitation.AcceptedAt != null)
+                var completed = own.Where(invitation => invitation.AcceptedAt != null)
                     .OrderByDescending(invitation => invitation.AcceptedAt).ThenBy(invitation => invitation.Id)
-                    .FirstOrDefaultAsync(ct);
+                    .FirstOrDefault();
                 return Result.FromValue(new InvitationRegistrationDto { Status = registration, InvitationId = completed?.Id });
             }
 
-            var current = await own.OrderByDescending(invitation => invitation.RevokedAt == null &&
+            var current = own.OrderByDescending(invitation => invitation.RevokedAt == null &&
                     (invitation.ExpiresAt > now || invitation.AcceptedAt != null))
                 .ThenByDescending(invitation => invitation.ClaimedAt).ThenBy(invitation => invitation.Id)
-                .FirstOrDefaultAsync(ct);
+                .FirstOrDefault();
             return Result.FromValue(current is null
                 ? new InvitationRegistrationDto { Status = "NotRegistered" }
                 : ToDto(current, now));
@@ -139,9 +139,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         byte[] tokenHash, string? userName, IReadOnlyList<DocumentActionSubmissionDto?>? actions,
         UserAuditLog? receipt, CancellationToken ct)
     {
-        var id = await db.UserInvitations.Where(row => row.TokenHash == tokenHash)
-            .Select(row => (Guid?)row.Id).SingleOrDefaultAsync(ct);
-        var invitation = id is { } invitationId ? await GetInvitationForWriteAsync(invitationId, ct) : null;
+        var tokenMatch = await CosmosInvitationRepository.FindByTokenAsync(db, tokenHash, ct);
+        var invitation = tokenMatch is not null ? await GetInvitationForWriteAsync(tokenMatch.Id, ct) : null;
         if (invitation is null)
             return new(Deny("invitation_not_found", FirebaseAdminUserErrorKind.NotFound));
 
@@ -159,8 +158,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         if (completed || receipt is not null)
             return new(Result.FromValue(ToDto(invitation, now)));
 
-        if (await OwnInvitations(actor).AnyAsync(other => other.Id != invitation.Id && other.RevokedAt == null &&
-            other.ExpiresAt > now && other.AcceptedAt == null, ct))
+        if ((await OwnInvitationsAsync(actor, ct)).Any(other => other.Id != invitation.Id && other.RevokedAt == null &&
+            other.ExpiresAt > now && other.AcceptedAt == null))
             return new(Deny("invitation_already_pending", FirebaseAdminUserErrorKind.Conflict), invitation.Id);
 
         var activated = await activation.StageAsync(invitation, actor.Issuer, actor.Uid, userName,
@@ -211,6 +210,8 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         if (invitation.MailboxChallengeHash is not { } expected)
             return new(Deny("mailbox_challenge_unavailable", FirebaseAdminUserErrorKind.Conflict), id);
 
+        db.RequireBefore(invitation.ExpiresAt);
+        db.RequireBefore(invitation.MailboxExpiresAt);
         if (!CryptographicOperations.FixedTimeEquals(expected, codeHash))
         {
             invitation.MailboxFailedAttempts++;
@@ -278,10 +279,7 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         {
             var write = await unitOfWork.ExecuteInvitationRegistrationAsync(actor.Issuer, actor.Uid, async () =>
             {
-                var receipt = await db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(log =>
-                    log.IsOperationReceipt && log.ActorIdKind == UserAuditIdKinds.FirebaseUid &&
-                    log.ActorFirebaseIssuer == actor.Issuer && log.ActorFirebaseUid == actor.Uid &&
-                    log.Action == action && log.OperationId == operationId, ct);
+                var receipt = await db.ApplicantReceiptAsync(actor.Issuer, actor.Uid, action, operationId, ct);
                 var decision = receipt is not null &&
                     !CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, requestHash) &&
                     (matchesLegacyReceipt is null || !await matchesLegacyReceipt(receipt))
@@ -316,11 +314,11 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
                 identity.IdentityProvider == "Firebase" && identity.Id != binding.Id, ct))
             return false;
 
-        var recorded = await db.DocumentActions.AsNoTracking()
-            .Where(action => action.UserId == binding.UserId && action.Source == "Registration")
+        var recorded = (await db.QueryAsync((DocumentAction action) =>
+                action.UserId == binding.UserId && action.Source == "Registration", ct))
             .OrderByDescending(action => action.Kind)
             .Select(action => new DocumentActionSubmissionDto(action.Kind, action.Version, action.Action, true))
-            .ToListAsync(ct);
+            .ToList();
         return actions is null ? recorded.Count == 0 : actions.SequenceEqual(recorded);
     }
 
@@ -345,21 +343,22 @@ public sealed class InvitationRegistrationService(UserDbContext db, IUserInvitat
         };
 
     private Task<UserIdentity?> FindBindingAsync(Applicant actor, CancellationToken ct) =>
-        db.UserIdentities.AsNoTracking().SingleOrDefaultAsync(binding => binding.IdentityProvider == "Firebase" &&
-            binding.Issuer == actor.Issuer && binding.ExternalUserId == actor.Uid &&
-            EF.Functions.DataLength(binding.ExternalUserId) == actor.Uid.Length * 2, ct);
+        CosmosIdentityRepository.FindByUidAsync(db, actor.Issuer, actor.Uid, ct, active: false);
 
     private Task<string> ReadUserStatusAsync(Guid userId, CancellationToken ct) =>
-        db.Users.AsNoTracking().Where(user => user.UserId == userId)
-            .Select(user => user.Status == UserStatuses.Active && !db.ClaimsSyncStates.Any(sync =>
-                sync.UserId == user.UserId && sync.Status == ClaimsSyncStatuses.Synced &&
-                sync.SyncedVersion == sync.DesiredVersion && sync.PendingActions == ClaimsSyncActions.None)
-                ? UserStatuses.PendingActivation : user.Status).SingleAsync(ct);
+        db.ReadConsistentAsync(async () =>
+        {
+            var user = await db.UserAsync(userId, ct, track: false) ??
+                throw new InvalidOperationException("登録済みユーザーが見つかりません。");
+            var sync = await db.ClaimsAsync(userId, ct, track: false);
+            return user.Status == UserStatuses.Active && (sync is null || sync.Status != ClaimsSyncStatuses.Synced ||
+                sync.SyncedVersion != sync.DesiredVersion || sync.PendingActions != ClaimsSyncActions.None)
+                ? UserStatuses.PendingActivation : user.Status;
+        }, ct);
 
-    private IQueryable<UserInvitation> OwnInvitations(Applicant actor) =>
-        db.UserInvitations.AsNoTracking().Where(invitation => invitation.CandidateIssuer == actor.Issuer &&
-            invitation.CandidateFirebaseUid == actor.Uid &&
-            EF.Functions.DataLength(invitation.CandidateFirebaseUid) == actor.Uid.Length * 2);
+    private async Task<List<UserInvitation>> OwnInvitationsAsync(Applicant actor, CancellationToken ct) =>
+        (await db.ApplicantInvitationsAsync(actor.Issuer, actor.Uid, ct))
+            .Where(invitation => IsOwner(invitation, actor)).ToList();
 
     private static bool IsOwner(UserInvitation invitation, Applicant actor) =>
         invitation.CandidateIssuer == actor.Issuer && invitation.CandidateFirebaseUid == actor.Uid;

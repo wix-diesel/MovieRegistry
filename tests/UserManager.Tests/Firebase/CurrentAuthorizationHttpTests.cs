@@ -292,6 +292,7 @@ public sealed partial class CurrentAuthorizationHttpTests
                 if (interceptor is not null)
                     options.AddInterceptors(interceptor);
             });
+            UserManager.API.Program.AddLegacySqlTestServices(builder.Services);
             builder.Services.AddScoped<IUserManagementUnitOfWork, UserManagementUnitOfWork>();
             builder.Services.AddScoped<UserManagementUnitOfWork>();
             builder.Services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();

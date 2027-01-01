@@ -14,7 +14,7 @@ internal sealed record IdentityMaintenanceRequest(string ProjectId, string Uid, 
     bool CreateUser = false, string? UserName = null, Guid? LegacyOid = null, string? OldUid = null);
 
 /// <summary>保守プロセスからだけ呼び出す、確認済み Firebase UID の紐付け。</summary>
-internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOptions<UserDbContext> options,
+internal sealed class IdentityMaintenanceService(UserDataSession db, IClaimsSyncPersistence persistence,
     IFirebaseUserAdmin firebase, IClaimsSyncService claimsSync, TimeProvider clock, string projectId)
 {
     private const string BootstrapAction = "MaintenanceBootstrap";
@@ -23,6 +23,12 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
     private const string RetireAction = "MaintenanceRetireUid";
     private readonly UserManagementUnitOfWork unit = new(db);
     private readonly string issuer = $"https://securetoken.google.com/{projectId}";
+
+    internal IdentityMaintenanceService(UserDbContext db, DbContextOptions<UserDbContext> options,
+        IFirebaseUserAdmin firebase, IClaimsSyncService claimsSync, TimeProvider clock, string projectId)
+        : this(db, new ClaimsSyncExecutionRepository(options), firebase, claimsSync, clock, projectId)
+    {
+    }
 
     internal static bool IsValid(IdentityMaintenanceMode mode, IdentityMaintenanceRequest input, string projectId) =>
         input.ProjectId == projectId && IsText(input.Uid, 128) && IsText(input.ProviderSubject, 256)
@@ -117,7 +123,7 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
             return Reject<bool>("identity_already_used");
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var user = await db.Users.SingleOrDefaultAsync(u => u.UserId == input.UserId, ct);
+        var user = await db.UserAsync(input.UserId, ct);
         if (input.CreateUser)
         {
             if (user is not null || await new UserRepository(db).GetByNormalizedEmailAsync(candidate.Email!) is not null)
@@ -134,7 +140,7 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
             return Reject<bool>("legacy_target_unavailable");
         }
 
-        var state = await db.ClaimsSyncStates.SingleOrDefaultAsync(s => s.UserId == input.UserId, ct);
+        var state = await db.ClaimsAsync(input.UserId, ct);
         if (state?.DesiredVersion == FirebaseAdminUserService.MaxClaimsVersion)
             return Reject<bool>("claims_version_exhausted");
         state ??= AddSyncState(input.UserId);
@@ -151,7 +157,7 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
     private async Task<Result<bool>> RecoverAsync(IdentityMaintenanceRequest input, byte[] hash, string idToken, CancellationToken ct)
     {
         // 同期が旧 UID へ書き込む処理を先に終わらせ、停止から新 UID 確定まで同じ排他を保持する。
-        await using var session = new ClaimsSyncExecutionRepository(options).CreateSession();
+        await using var session = persistence.CreateSession();
         await session.OpenAsync(ct);
         if (!await session.TryLockAsync(issuer, input.OldUid!, ct))
             return Reject<bool>("old_uid_busy");
@@ -162,7 +168,7 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
         if (stage.Value is not { } cutoff)
             return Result.FromValue(true);
 
-        if (!await RetireFirebaseUserAsync(input.OldUid!, cutoff, ct))
+        if (!await RetireFirebaseUserAsync(session, input.OldUid!, cutoff, ct))
             return Reject<bool>("old_uid_retirement_pending");
 
         var candidate = await VerifyCandidateAsync(input, idToken, ct);
@@ -172,11 +178,11 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
         return await unit.ExecuteAdminChangeAsync(async () =>
         {
             var receipt = await FindReceiptAsync(input, RetireAction, ct);
-            var user = await db.Users.SingleAsync(u => u.UserId == input.UserId, ct);
-            var state = await db.ClaimsSyncStates.SingleAsync(s => s.UserId == input.UserId, ct);
-            if (!MatchesRequest(receipt, hash) || state.DesiredVersion != receipt!.DesiredVersion ||
+            var user = await db.UserAsync(input.UserId, ct);
+            var state = await db.ClaimsAsync(input.UserId, ct);
+            if (user is null || state is null || !MatchesRequest(receipt, hash) || state.DesiredVersion != receipt!.DesiredVersion ||
                 user.Status != UserStatuses.Active || user.SessionValidAfter != cutoff.UtcDateTime ||
-                await ActiveBindings(input.UserId).AnyAsync(ct) || await UidUsedAsync(input.Uid, ct))
+                await CosmosIdentityRepository.FindForUserAsync(db, input.UserId, ct) is not null || await UidUsedAsync(input.Uid, ct))
                 return Reject<bool>("recovery_target_changed");
 
             CompleteBinding(input, user, state, RecoverAction, hash, user.Status, clock.GetUtcNow().UtcDateTime);
@@ -193,17 +199,16 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
             return Result.FromValue<DateTimeOffset?>(null);
 
         var stage = await FindReceiptAsync(input, RetireAction, ct);
-        var user = await db.Users.SingleOrDefaultAsync(u => u.UserId == input.UserId, ct);
-        var state = await db.ClaimsSyncStates.SingleOrDefaultAsync(s => s.UserId == input.UserId, ct);
-        var old = await db.UserIdentities.SingleOrDefaultAsync(i => i.IdentityProvider == "Firebase" && i.Issuer == issuer &&
-            i.ExternalUserId == input.OldUid && i.UserId == input.UserId, ct);
+        var user = await db.UserAsync(input.UserId, ct);
+        var state = await db.ClaimsAsync(input.UserId, ct);
+        var old = await CosmosIdentityRepository.FindByUidAsync(db, issuer, input.OldUid!, ct, active: false, track: true);
         if (user is null || user.Status != UserStatuses.Active || user.Role is not (AppRoles.User or AppRoles.Writer or AppRoles.Admin)
-            || old is null || old.ExternalUserId != input.OldUid || state is null || await UidUsedAsync(input.Uid, ct))
+            || old is null || old.UserId != input.UserId || old.ExternalUserId != input.OldUid || state is null || await UidUsedAsync(input.Uid, ct))
             return Reject<DateTimeOffset?>("recovery_target_unavailable");
 
         if (stage is not null)
             return MatchesRequest(stage, hash) && old.RevokedAt is not null && state.DesiredVersion == stage.DesiredVersion &&
-                user.SessionValidAfter is { } existing && !await ActiveBindings(input.UserId).AnyAsync(ct)
+                user.SessionValidAfter is { } existing && await CosmosIdentityRepository.FindForUserAsync(db, input.UserId, ct) is null
                 ? Result.FromValue<DateTimeOffset?>(new DateTimeOffset(existing, TimeSpan.Zero))
                 : Reject<DateTimeOffset?>("recovery_target_changed");
 
@@ -223,7 +228,7 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
         return Result.FromValue<DateTimeOffset?>(cutoff);
     }
 
-    private async Task<bool> RetireFirebaseUserAsync(string uid, DateTimeOffset cutoff, CancellationToken ct)
+    private async Task<bool> RetireFirebaseUserAsync(IClaimsSyncSession session, string uid, DateTimeOffset cutoff, CancellationToken ct)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(15));
@@ -232,16 +237,16 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
             var observed = await firebase.GetUserAsync(uid, budget.Token);
             if (!observed.IsSuccessful || observed.Value.Uid != uid)
                 return IsMissing(observed.Error);
-            if (!observed.Value.Disabled && !Succeeded(await firebase.SetDisabledAsync(uid, true, budget.Token)))
+            if (!observed.Value.Disabled && !await WriteAsync(() => firebase.SetDisabledAsync(uid, true, budget.Token)))
                 return false;
             if (observed.Value.CustomClaims.Count != 0 &&
-                !Succeeded(await firebase.SetCustomClaimsAsync(uid, new Dictionary<string, object>(), budget.Token)))
+                !await WriteAsync(() => firebase.SetCustomClaimsAsync(uid, new Dictionary<string, object>(), budget.Token)))
                 return false;
             if (observed.Value.TokensValidAfter < cutoff)
             {
                 for (var delay = cutoff - clock.GetUtcNow(); delay > TimeSpan.Zero; delay = cutoff - clock.GetUtcNow())
                     await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds)), budget.Token);
-                if (!Succeeded(await firebase.RevokeRefreshTokensAsync(uid, budget.Token)))
+                if (!await WriteAsync(() => firebase.RevokeRefreshTokensAsync(uid, budget.Token)))
                     return false;
             }
             var after = await firebase.GetUserAsync(uid, budget.Token);
@@ -252,19 +257,29 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
         {
             return false;
         }
+
+        async Task<bool> WriteAsync(Func<Task<Result<bool>>> write)
+        {
+            await session.BeginFirebaseWriteAsync(null, ct);
+            var result = await write();
+            if (result.IsSuccessful || result.Error is FirebaseAdminOperationException
+                { Failure: not FirebaseAdminFailure.Unavailable })
+                await session.EndFirebaseWriteAsync(ct);
+            return Succeeded(result);
+        }
     }
 
     private async Task<Result<bool>> CheckReceiptAsync(IdentityMaintenanceRequest input, string action, byte[] hash, CancellationToken ct)
     {
         var operationId = input.OperationId.ToString("D");
-        var receipts = await db.UserAuditLogs.AsNoTracking().Where(a => a.OperationId == operationId &&
-            a.ActorIdKind == UserAuditIdKinds.MaintenanceOperator && a.IsOperationReceipt).ToListAsync(ct);
+        var receipts = await db.QueryAsync((UserAuditLog a) => a.OperationId == operationId &&
+            a.ActorIdKind == UserAuditIdKinds.MaintenanceOperator && a.IsOperationReceipt, ct);
         if (receipts.Any(a => !MatchesRequest(a, hash)))
             return Reject<bool>("maintenance_operation_id_reused");
         if (!receipts.Any(a => a.Action == action))
             return Result.FromValue(false);
 
-        var binding = await ActiveBindings(input.UserId).SingleOrDefaultAsync(ct);
+        var binding = await CosmosIdentityRepository.FindForUserAsync(db, input.UserId, ct);
         return binding?.Issuer == issuer && binding.ExternalUserId == input.Uid
             ? Result.FromValue(true) : Reject<bool>("maintenance_binding_superseded");
     }
@@ -272,8 +287,9 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
     private Task<UserAuditLog?> FindReceiptAsync(IdentityMaintenanceRequest input, string action, CancellationToken ct)
     {
         var operationId = input.OperationId.ToString("D");
-        return db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(a => a.OperationId == operationId &&
-            a.ActorIdKind == UserAuditIdKinds.MaintenanceOperator && a.Action == action && a.IsOperationReceipt, ct);
+        return db.FindUniqueAsync($"receipt:{UserAuditIdKinds.MaintenanceOperator}", [action, operationId],
+            (UserAuditLog a) => a.OperationId == operationId && a.ActorIdKind == UserAuditIdKinds.MaintenanceOperator &&
+                a.Action == action && a.IsOperationReceipt, ct);
     }
 
     private void CompleteBinding(IdentityMaintenanceRequest input, User user, ClaimsSyncState state,
@@ -297,11 +313,8 @@ internal sealed class IdentityMaintenanceService(UserDbContext db, DbContextOpti
             Detail = JsonSerializer.Serialize(new { input.ProjectId, input.Provider, input.Reason, input.EvidenceId })
         }, hash);
 
-    private IQueryable<UserIdentity> ActiveBindings(Guid userId) => db.UserIdentities.AsNoTracking()
-        .Where(i => i.UserId == userId && i.IdentityProvider == "Firebase" && i.RevokedAt == null);
-
-    private Task<bool> UidUsedAsync(string uid, CancellationToken ct) =>
-        db.UserIdentities.AnyAsync(i => i.Issuer == issuer && i.ExternalUserId == uid, ct);
+    private async Task<bool> UidUsedAsync(string uid, CancellationToken ct) =>
+        await CosmosIdentityRepository.FindByUidAsync(db, issuer, uid, ct, active: false) is not null;
 
     private ClaimsSyncState AddSyncState(Guid userId)
     {

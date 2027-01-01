@@ -1,5 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-
 namespace UserManager.API.Infrastructures.Repository;
 
 /// <summary>
@@ -7,9 +5,9 @@ namespace UserManager.API.Infrastructures.Repository;
 /// </summary>
 public class UserRepository : IUserRepository
 {
-    private readonly UserDbContext _context;
+    private readonly UserDataSession _context;
 
-    public UserRepository(UserDbContext context)
+    public UserRepository(UserDataSession context)
     {
         _context = context;
     }
@@ -19,8 +17,7 @@ public class UserRepository : IUserRepository
     /// </summary>
     public async Task<User?> GetByIdAsync(Guid userId)
     {
-        return await _context.Users
-            .SingleOrDefaultAsync(u => u.UserId == userId)
+        return await _context.FindAsync(UserDataKeys.User(userId), (User u) => u.UserId == userId, default)
             .ConfigureAwait(false);
     }
 
@@ -29,8 +26,8 @@ public class UserRepository : IUserRepository
     /// </summary>
     public async Task<User?> GetByEntraObjectIdAsync(Guid entraObjectId)
     {
-        return await _context.Users
-            .SingleOrDefaultAsync(u => u.EntraObjectId == entraObjectId)
+        return await _context.FindUniqueAsync("entra", [entraObjectId.ToString("D")],
+                (User u) => u.EntraObjectId == entraObjectId, default, track: true)
             .ConfigureAwait(false);
     }
 
@@ -68,10 +65,11 @@ public class UserRepository : IUserRepository
     /// <summary>DB の計算列と同じ正規化式で連絡先を検索する。</summary>
     public async Task<User?> GetByNormalizedEmailAsync(string email)
     {
-        return await _context.Users
-            .FromSql($"SELECT * FROM [Users] WHERE [NormalizedEmail] = UPPER(LTRIM(RTRIM({email})) COLLATE Latin1_General_100_CI_AS_SC) COLLATE Latin1_General_100_BIN2")
-            .SingleOrDefaultAsync()
-            .ConfigureAwait(false);
+        if (_context is SqlUserDataSession sql)
+            return await sql.FindNormalizedEmailAsync(email);
+        var normalized = UserDataKeys.NormalizeEmail(email);
+        return await _context.FindUniqueAsync("email", [normalized],
+            (User _) => true, default, track: true);
     }
 
     /// <summary>
@@ -79,14 +77,13 @@ public class UserRepository : IUserRepository
     /// </summary>
     public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(int page, int pageSize)
     {
-        var total = await _context.Users.CountAsync().ConfigureAwait(false);
-        var items = await _context.Users
-            .OrderByDescending(u => u.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync()
-            .ConfigureAwait(false);
-        return (items, total);
+        return await _context.ReadConsistentAsync(async () =>
+        {
+            var total = await _context.CountAsync((User _) => true, default);
+            var items = await _context.QueryAsync((User _) => true, default,
+                order: users => users.OrderByDescending(u => u.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize));
+            return ((IReadOnlyList<User>)items, total);
+        }, default);
     }
 
     /// <summary>
@@ -95,9 +92,7 @@ public class UserRepository : IUserRepository
     public async Task<int> CountActiveAsync(DateTime threshold)
     {
         // LastLoginAt が null の場合は条件を満たさず自然に除外される
-        return await _context.Users
-            .CountAsync(u => u.Status == UserStatuses.Active && u.LastLoginAt >= threshold)
-            .ConfigureAwait(false);
+        return await _context.CountAsync((User u) => u.Status == UserStatuses.Active && u.LastLoginAt >= threshold, default);
     }
 
     /// <summary>
@@ -105,9 +100,7 @@ public class UserRepository : IUserRepository
     /// </summary>
     public async Task<int> CountPendingAsync()
     {
-        return await _context.Users
-            .CountAsync(u => u.Status == UserStatuses.Pending)
-            .ConfigureAwait(false);
+        return await _context.CountAsync((User u) => u.Status == UserStatuses.Pending, default);
     }
 
     /// <summary>
@@ -115,9 +108,7 @@ public class UserRepository : IUserRepository
     /// </summary>
     public async Task<int> CountByRoleAsync(string role)
     {
-        return await _context.Users
-            .CountAsync(u => u.Role == role)
-            .ConfigureAwait(false);
+        return await _context.CountAsync((User u) => u.Role == role, default);
     }
 
     /// <summary>

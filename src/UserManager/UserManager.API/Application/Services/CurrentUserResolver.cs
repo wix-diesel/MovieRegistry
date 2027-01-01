@@ -45,9 +45,14 @@ public sealed class CurrentUserResolver
             var verified = await firebase.VerifyIdTokenAsync(idToken, budget.Token);
             budget.Token.ThrowIfCancellationRequested();
             if (verified.IsSuccessful)
-                return verified.Value.Uid == database.Value.Uid
-                    ? database
-                    : Reject(CurrentUserAuthorizationFailure.Unauthenticated);
+            {
+                if (verified.Value.Uid != database.Value.Uid)
+                    return Reject(CurrentUserAuthorizationFailure.Unauthenticated);
+
+                // Firebase の失効確認中に停止・権限変更された主体を許可しない。
+                return reader is UserManager.API.Infrastructures.Repository.CurrentUserCosmosStateReader
+                    ? await CheckDatabaseAsync(principal, requirement, budget.Token) : database;
+            }
 
             return Reject((verified.Error as FirebaseAdminOperationException)?.Failure switch
             {

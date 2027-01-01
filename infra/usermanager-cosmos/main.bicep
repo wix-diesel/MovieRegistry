@@ -80,28 +80,50 @@ resource state 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@20
         indexingMode: 'consistent'
         excludedPaths: [{ path: '/*' }]
         includedPaths: [
-          for field in [
-            'pk'
-            'id'
-            'type'
-            'userId'
-            'createdAt'
-            'applicantKey'
-            'claimedAt'
-            'acceptedAt'
-            'expiresAt'
-            'status'
-            'nextAttemptAt'
-            'kind'
-            'version'
-            'effectiveAt'
-            'actedAt'
-            'operationId'
-            'correlationId'
-            'targetUserId'
-            'action'
-            'desiredVersion'
-          ]: { path: '/${field}/?' }
+          for path in [
+            '/pk/?'
+            '/id/?'
+            '/type/?'
+            '/value/userId/?'
+            '/value/createdAt/?'
+            '/value/id/?'
+            '/value/revokedAt/?'
+            '/value/acceptedAt/?'
+            '/value/expiresAt/?'
+            '/value/claimedAt/?'
+            '/value/role/?'
+            '/value/status/?'
+            '/value/lastLoginAt/?'
+            '/value/nextAttemptAt/?'
+            '/applicantKey/?'
+            '/value/kind/?'
+            '/value/version/?'
+            '/value/actedAt/?'
+            '/value/source/?'
+            '/value/operationId/?'
+            '/value/actorIdKind/?'
+            '/value/isOperationReceipt/?'
+            '/value/targetUserId/?'
+            '/value/action/?'
+            '/value/detail/?'
+            '/value/beforeState/?'
+            '/value/afterState/?'
+            '/value/desiredVersion/?'
+          ]: { path: path }
+        ]
+        compositeIndexes: [
+          [
+            { path: '/value/createdAt', order: 'descending' }
+            { path: '/value/userId', order: 'ascending' }
+          ]
+          [
+            { path: '/value/createdAt', order: 'descending' }
+            { path: '/value/id', order: 'ascending' }
+          ]
+          [
+            { path: '/value/nextAttemptAt', order: 'ascending' }
+            { path: '/value/userId', order: 'ascending' }
+          ]
         ]
       }
     }
@@ -109,6 +131,18 @@ resource state 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@20
 }
 
 // SDK の点読み、クエリ、同一コンテナ内の更新とストアドプロシージャ実行を許可する。
+resource deadlineProcedure 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers/storedProcedures@2024-11-15' = {
+  parent: state
+  name: 'commit-before'
+  properties: {
+    resource: {
+      id: 'commit-before'
+      body: loadTextContent('commit-before.js')
+    }
+    options: {}
+  }
+}
+
 resource runtimeRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleDefinitions@2025-04-15' = {
   parent: account
   name: guid(account.id, 'usermanager-runtime')

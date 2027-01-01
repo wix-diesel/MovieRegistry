@@ -194,7 +194,7 @@ UserManager の Cosmos DB 基盤テストは [Emulator の起動と CI の再現
 1. **SQL Serverのセットアップ**
    - SQL Serverをインストールし、起動します
    - データベース `MovieDb` を作成します
-   - 接続文字列は `ConnectionStrings__DefaultConnection` 環境変数、またはリポジトリ直下で `dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<SQL接続文字列>" --project src/CatalogService/CatalogServce.API` を実行して設定します。UserManager API も、そのサービスの接続文字列を対応するプロジェクトに設定します。
+   - 接続文字列は `ConnectionStrings__DefaultConnection` 環境変数、またはリポジトリ直下で `dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<SQL接続文字列>" --project src/CatalogService/CatalogServce.API` を実行して設定します。UserManager API は [Cosmos DB Emulator](docs/authentication/UserManagerCosmosFoundation.md#api-と-cli-の接続設定)に接続します。
 
 2. **依存関係のインストール**
 

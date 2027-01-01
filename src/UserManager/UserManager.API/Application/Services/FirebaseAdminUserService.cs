@@ -12,7 +12,7 @@ namespace UserManager.API.Application.Services;
 
 /// <summary>Firebase 管理経路で DB 正本のロール・利用状態と同期予定を管理する。</summary>
 public sealed class FirebaseAdminUserService(
-    UserDbContext db, UserManagementUnitOfWork unitOfWork, IClaimsSyncService claimsSync,
+    UserDataSession db, UserManagementUnitOfWork unitOfWork, IClaimsSyncService claimsSync,
     AdminUserMapper mapper, TimeProvider clock, ILogger<FirebaseAdminUserService> logger)
 {
     internal const long MaxClaimsVersion = 9_007_199_254_740_991;
@@ -23,17 +23,23 @@ public sealed class FirebaseAdminUserService(
         {
             page = Math.Max(1, page);
             pageSize = pageSize < 1 ? 20 : Math.Min(pageSize, 100);
-            var users = db.Users.AsNoTracking();
-            var total = await users.CountAsync(ct);
-            var threshold = clock.GetUtcNow().UtcDateTime.AddMonths(-1);
-            var active = await users.CountAsync(u => u.Status == UserStatuses.Active && u.LastLoginAt >= threshold, ct);
-            var pending = await users.CountAsync(u => u.Status == UserStatuses.Pending, ct);
-            var offset = (long)(page - 1) * pageSize;
-
-            var items = offset >= total ? [] : await UsersWithSync()
-                .OrderByDescending(row => row.User.CreatedAt)
-                .ThenBy(row => row.User.UserId)
-                .Skip((int)offset).Take(pageSize).ToListAsync(ct);
+            var (total, active, pending, items) = await db.ReadConsistentAsync(async () =>
+            {
+                var totalCount = await db.CountAsync((User _) => true, ct);
+                var threshold = clock.GetUtcNow().UtcDateTime.AddMonths(-1);
+                var activeCount = await db.CountAsync((User u) => u.Status == UserStatuses.Active && u.LastLoginAt >= threshold, ct);
+                var pendingCount = await db.CountAsync((User u) => u.Status == UserStatuses.Pending, ct);
+                var offset = (long)(page - 1) * pageSize;
+                List<UserWithSync> rows = [];
+                if (offset < totalCount)
+                {
+                    var pageUsers = await db.QueryAsync((User _) => true, ct, order: users => users
+                        .OrderByDescending(u => u.CreatedAt).ThenBy(u => u.UserId).Skip((int)offset).Take(pageSize));
+                    foreach (var user in pageUsers)
+                        rows.Add(new UserWithSync { User = user, Sync = await db.ClaimsAsync(user.UserId, ct, track: false) });
+                }
+                return (totalCount, activeCount, pendingCount, rows);
+            }, ct);
 
             db.UserAuditLogs.Add(Audit(VerifiedActorId(principal), Guid.Empty, UserAuditActions.List));
             await db.SaveChangesAsync(ct);
@@ -174,8 +180,7 @@ public sealed class FirebaseAdminUserService(
 
                 if (status == UserStatuses.Active &&
                     user.Status == UserStatuses.PendingActivation && state is not null &&
-                    await ClaimsSyncExecutionRepository.ResumeReceipts(db, targetId)
-                        .AnyAsync(receipt => receipt.DesiredVersion == state.DesiredVersion, ct))
+                    await ClaimsSyncPersistence.HasResumeReceiptAsync(db, targetId, state.DesiredVersion, ct))
                 {
                     audit.AfterState = user.Status;
                     return Result.FromValue(false);
@@ -246,7 +251,7 @@ public sealed class FirebaseAdminUserService(
 
         return await ReadAsync(async () =>
         {
-            var row = await UsersWithSync().SingleOrDefaultAsync(item => item.User.UserId == targetId, ct);
+            var row = await ReadUserWithSyncAsync(targetId, ct);
             return row is null ? UserNotFound<AdminUserListItemDto>() : Result.FromValue(ToListItem(row));
         }, ct);
     }
@@ -255,7 +260,7 @@ public sealed class FirebaseAdminUserService(
     public Task<Result<AdminClaimsSyncStateDto>> GetSyncStateAsync(ClaimsPrincipal principal, Guid targetId, CancellationToken ct)
         => ReadAsync(async () =>
         {
-            var row = await UsersWithSync().SingleOrDefaultAsync(item => item.User.UserId == targetId, ct);
+            var row = await ReadUserWithSyncAsync(targetId, ct);
             if (row is null)
                 return UserNotFound<AdminClaimsSyncStateDto>();
 
@@ -289,7 +294,7 @@ public sealed class FirebaseAdminUserService(
 
         return await ReadAsync(async () =>
         {
-            var row = await UsersWithSync().SingleOrDefaultAsync(item => item.User.UserId == targetId, ct);
+            var row = await ReadUserWithSyncAsync(targetId, ct);
             return row is null ? UserNotFound<AdminClaimsSyncStateDto>() : Result.FromValue(AdminClaimsSyncStateDto.From(row.Sync));
         }, ct);
     }
@@ -298,18 +303,17 @@ public sealed class FirebaseAdminUserService(
         byte[] hash, Func<User, ClaimsSyncState?, UserAuditLog, Task<Result<bool>>> stage, CancellationToken ct)
         => unitOfWork.ExecuteAsVerifiedFirebaseAdminAsync(principal, async actorId =>
         {
-            var receipt = await db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(log =>
-                log.ActorUserId == actorId && log.Action == action && log.OperationId == operationId && log.IsOperationReceipt, ct);
+            var receipt = await db.ReceiptAsync(actorId, action, operationId, ct);
             if (receipt is not null)
                 return receipt.RequestHash!.AsSpan().SequenceEqual(hash)
                     ? Result.FromValue(false)
                     : Reject<bool>(FirebaseAdminUserErrorKind.Conflict, "idempotency_key_reused");
 
-            var user = await db.Users.SingleOrDefaultAsync(u => u.UserId == targetId, ct);
+            var user = await db.UserAsync(targetId, ct);
             if (user is null)
                 return UserNotFound<bool>();
 
-            var state = await db.ClaimsSyncStates.SingleOrDefaultAsync(s => s.UserId == targetId, ct);
+            var state = await db.ClaimsAsync(targetId, ct);
             var audit = Audit(actorId, targetId, action);
             audit.OperationId = operationId;
             var result = await stage(user, state, audit);
@@ -324,9 +328,7 @@ public sealed class FirebaseAdminUserService(
 
     private async Task<bool> HasBindingAsync(ClaimsPrincipal principal, Guid targetId, CancellationToken ct)
     {
-        var binding = await db.UserIdentities.Where(i =>
-                i.UserId == targetId && i.IdentityProvider == "Firebase" && i.RevokedAt == null)
-            .Select(i => new { i.Issuer, i.ExternalUserId }).SingleOrDefaultAsync(ct);
+        var binding = await CosmosIdentityRepository.FindForUserAsync(db, targetId, ct);
         return binding is not null && binding.Issuer == principal.FindFirstValue("iss") &&
             !string.IsNullOrWhiteSpace(binding.ExternalUserId);
     }
@@ -352,11 +354,12 @@ public sealed class FirebaseAdminUserService(
         }
     }
 
-    private IQueryable<UserWithSync> UsersWithSync() =>
-        from user in db.Users.AsNoTracking()
-        join sync in db.ClaimsSyncStates.AsNoTracking() on user.UserId equals sync.UserId into states
-        from sync in states.DefaultIfEmpty()
-        select new UserWithSync { User = user, Sync = sync };
+    private Task<UserWithSync?> ReadUserWithSyncAsync(Guid id, CancellationToken ct) =>
+        db.ReadConsistentAsync(async () =>
+        {
+            var user = await db.UserAsync(id, ct, track: false);
+            return user is null ? null : new UserWithSync { User = user, Sync = await db.ClaimsAsync(id, ct, track: false) };
+        }, ct);
 
     private AdminUserListItemDto ToListItem(UserWithSync row)
     {

@@ -24,8 +24,8 @@ internal static class InitializeDocumentExemptionsCommand
         {
             using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
-            var (run, applied) = await ApplyAsync(db, expectedUserCount, CancellationToken.None);
+            var db = scope.ServiceProvider.GetRequiredService<UserDataSession>();
+            var (run, applied) = await CosmosDocumentExemptions.ApplyAsync(db, expectedUserCount, CancellationToken.None);
             var state = applied ? "初版免除を確定しました。" : "初版免除は確定済みです。";
             var capturedAt = DateTime.SpecifyKind(run.CapturedAt, DateTimeKind.Utc);
             Console.WriteLine($"{state} 基準時刻 {capturedAt:O}、対象 {run.UserCount} 件、" +

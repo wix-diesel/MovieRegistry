@@ -1,7 +1,6 @@
 using System.Data.Common;
 using Azure;
 using DotNext;
-using Microsoft.EntityFrameworkCore;
 using UserManager.API.Infrastructure.Storage;
 using UserManager.API.Infrastructures.Repository;
 
@@ -12,19 +11,17 @@ public sealed record DocumentVersionDto(string Kind, int Version, string Body, s
     DateTime PublishedAt, DateTime EffectiveAt, DateTime? CancelledAt, bool RequiresAction);
 
 /// <summary>施行や取消の状態にかかわらず公開済みの版を取得する。</summary>
-public sealed class DocumentVersionService(UserDbContext db, DocumentMarkdownStorage storage)
+public sealed class DocumentVersionService(UserDataSession db, DocumentMarkdownStorage storage)
 {
     /// <summary>未公開の版は存在しない版と同様に扱う。</summary>
     public async Task<Result<DocumentVersionDto?>> GetAsync(string kind, int version, CancellationToken ct)
     {
         try
         {
-            var document = await db.DocumentVersions
-                .FromSql($"SELECT * FROM [DocumentVersions] WHERE [PublishedAt] <= SYSUTCDATETIME()")
-                .AsNoTracking()
-                .SingleOrDefaultAsync(d => d.Kind == kind && d.Version == version, ct);
+            var document = await db.FindAsync(UserDataKeys.Document(kind, version),
+                (DocumentVersion d) => d.Kind == kind && d.Version == version, ct, track: false);
 
-            if (document is null)
+            if (document is null || document.PublishedAt > await db.UtcNowAsync(ct))
                 return Result.FromValue<DocumentVersionDto?>(null);
 
             var body = document.Body;
@@ -44,7 +41,7 @@ public sealed class DocumentVersionService(UserDbContext db, DocumentMarkdownSto
                 document.CancelledAt is DateTime cancelled ? DateTime.SpecifyKind(cancelled, DateTimeKind.Utc) : null,
                 document.RequiresAction));
         }
-        catch (Exception error) when (error is DbException or RequestFailedException or IOException or InvalidDataException)
+        catch (Exception error) when (error is DbException or RequestFailedException or IOException or InvalidDataException or TimeoutException)
         {
             return Result.FromException<DocumentVersionDto?>(error);
         }

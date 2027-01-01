@@ -39,5 +39,7 @@ public class UserDto
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AdminClaimsSyncStateDto? ClaimsSync { get; set; }
 
+    internal string? ThumbnailBlobName { get; set; }
+
     internal string? ETag { get; set; }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using UserManager.Cosmos;
 
 namespace MovieRegistry.E2EHost;
 
@@ -18,6 +19,12 @@ internal static class E2EProgram
         }) Environment.SetEnvironmentVariable(key, value);
         var emulator = args is ["--auth-emulator"];
         var sourceRoot = FindSourceRoot();
+        var certificate = Environment.GetEnvironmentVariable("USERMANAGER_COSMOS_TEST_CERT") ??
+            throw new InvalidOperationException("UserManager の Cosmos DB Emulator 証明書を指定してください。");
+        var port = Environment.GetEnvironmentVariable("USERMANAGER_COSMOS_PORT") ?? "18081";
+        using var cosmos = UserManagerCosmosClient.CreateEmulator(new Uri($"https://localhost:{port}/"), certificate);
+        var response = await cosmos.CreateDatabaseAsync($"usermanager-e2e-{Guid.NewGuid():N}");
+        var database = response.Database;
         var scenarios = new ConcurrentDictionary<string, Scenario>();
         var builder = WebApplication.CreateBuilder(emulator ? [] : args);
         builder.WebHost.UseUrls(emulator ? "http://127.0.0.1:5200" : "http://127.0.0.1:5199");
@@ -26,16 +33,21 @@ internal static class E2EProgram
         app.MapGet("/__test/pixel.png", () => Results.File(TestImages.Pixel, "image/png"));
         app.MapPost("/__test/scenarios", async (bool? friendsEnabled) =>
         {
-            var scenario = new Scenario(sourceRoot, emulator, friendsEnabled == true);
+            var container = (await database.CreateContainerAsync(Guid.NewGuid().ToString("N"), "/pk")).Container;
+            Scenario? scenario = null;
             try
             {
+                scenario = new Scenario(sourceRoot, emulator, friendsEnabled == true, container);
                 await scenario.InitializeAsync();
                 scenarios[scenario.Id] = scenario;
                 return Results.Ok(scenario.Describe());
             }
             catch
             {
-                await scenario.DisposeAsync();
+                if (scenario is null)
+                    await container.DeleteContainerAsync();
+                else
+                    await scenario.DisposeAsync();
                 throw;
             }
         });
@@ -81,7 +93,12 @@ internal static class E2EProgram
             await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
         });
         try { await app.RunAsync(); }
-        finally { foreach (var scenario in scenarios.Values) await scenario.DisposeAsync(); }
+        finally
+        {
+            foreach (var scenario in scenarios.Values)
+                await scenario.DisposeAsync();
+            await database.DeleteAsync();
+        }
     }
 
     private static string FindSourceRoot()

@@ -14,10 +14,12 @@ COPY ["Directory.Packages.props", "Directory.Build.props", "Directory.Build.targ
 COPY ["src/Shared/MovieCollector.Shared/MovieCollector.Shared.csproj", "Shared/MovieCollector.Shared/"]
 COPY ["src/Shared/MovieCollector.ServiceDefaults/MovieCollector.ServiceDefaults.csproj", "Shared/MovieCollector.ServiceDefaults/"]
 COPY ["src/UserManager/UserManager.API/UserManager.API.csproj", "UserManager/UserManager.API/"]
+COPY ["src/UserManager/UserManager.Cosmos/UserManager.Cosmos.csproj", "UserManager/UserManager.Cosmos/"]
 RUN dotnet restore "./UserManager/UserManager.API/UserManager.API.csproj" -p:Configuration="$BUILD_CONFIGURATION"
 COPY ["src/Shared/MovieCollector.Shared/", "Shared/MovieCollector.Shared/"]
 COPY ["src/Shared/MovieCollector.ServiceDefaults/", "Shared/MovieCollector.ServiceDefaults/"]
 COPY ["src/UserManager/UserManager.API/", "UserManager/UserManager.API/"]
+COPY ["src/UserManager/UserManager.Cosmos/", "UserManager/UserManager.Cosmos/"]
 WORKDIR "/src/UserManager/UserManager.API"
 
 FROM build AS publish

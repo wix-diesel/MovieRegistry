@@ -185,6 +185,7 @@ public sealed partial class AdminUsersHttpTests
                 ["FirebaseAdmin:CredentialSource"] = "ServiceAccountFile",
                 ["FirebaseAdmin:CredentialFile"] = System.IO.Path.GetFullPath("synthetic-unused-service-account.json"),
             });
+            UserManager.API.Program.AddLegacySqlTestDatabase(builder.Services, db.Database.GetConnectionString());
             builder.Services.AddSingleton(fixture.CreateFirebase());
             builder.Services.AddSingleton<IServer>(_ => throw new InvalidOperationException("Job では HTTP を起動しない。"));
             builder.Logging.AddProvider(logs);

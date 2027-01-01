@@ -1,6 +1,6 @@
 # ローカル Docker の Firebase 開発環境
 
-Docker Desktop で [ローカル用 Compose 構成](../../src/compose.local-firebase.yml) を使用する。SQL Server と UserManager 用の Blob Storage は別途用意する。公開ポートはループバックにバインドされ、UI は `http://localhost:8082` で開く。
+Docker Desktop で [ローカル用 Compose 構成](../../src/compose.local-firebase.yml) を使用する。Catalog・Import 用の SQL Server と UserManager 用の Blob Storage は別途用意する。UserManager の業務 DB には同じ Compose プロジェクトの Cosmos DB Emulator を使う。公開ポートはループバックにバインドされ、UI は `http://localhost:8082` で開く。
 
 Firebase Authentication で `localhost` を承認済みドメインに追加し、使う Google / Microsoft プロバイダーを有効にする。ローカル UI は既定の Firebase 認証ドメインとポップアップ認証を使う。`http://127.0.0.1:8082` で開くと、同じパスの `http://localhost:8082` に転送される。ステージングの同一オリジン構成は [OAuth helper の手順](FirebaseOAuthHelper.md) を参照する。
 
@@ -74,7 +74,6 @@ EntraM2M__PermissionClientAllowlist__ImportTask.Verify__0=<COLLECTOR_CALLER_ID>
 `usermanager.env` には UserManager 用 SQL Server、Blob Storage と内部認可の受け入れ設定を記入する。
 
 ```dotenv
-ConnectionStrings__DefaultConnection=<USERMANAGER_SQL_CONNECTION_STRING>
 BlobStorage__ConnectionString=<BLOB_CONNECTION_STRING>
 EntraM2M__Instance=https://login.microsoftonline.com/
 EntraM2M__TenantId=<TENANT_ID>
@@ -98,7 +97,7 @@ Compose を使わず Docker の内部 API に HTTP 接続する場合は、接�
 
 ## 起動と確認
 
-`src/dockerbuild_firebase.ps1` を使う場合は、環境ディレクトリの `compose.env` に `PROJECT_NAME` と必要なポート番号（`COLLECTOR_PORT`、`REGISTER_PORT`、`USERMANAGER_PORT`、`UI_PORT`、`REDIS_PORT`）を指定し、`ui.env` に `VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_API_KEY`、`VITE_FIREBASE_APP_ID`、`VITE_FIREBASE_AUTH_DOMAIN` を指定する。各 API の env ファイルと `firebase-admin.json` も同じディレクトリに置く。
+`src/dockerbuild_firebase.ps1` を使う場合は、環境ディレクトリの `compose.env` に `PROJECT_NAME` と必要なポート番号（`COLLECTOR_PORT`、`REGISTER_PORT`、`USERMANAGER_PORT`、`UI_PORT`、`REDIS_PORT`）を指定し、`ui.env` に `VITE_FIREBASE_PROJECT_ID`、`VITE_FIREBASE_API_KEY`、`VITE_FIREBASE_APP_ID`、`VITE_FIREBASE_AUTH_DOMAIN` を指定する。各 API の env ファイルと `firebase-admin.json` も同じディレクトリに置く。Emulator のホストポートは `USERMANAGER_COSMOS_PORT` で変更できる。スクリプトが証明書を取得し、初回は業務 DB とコンテナを作成する。手動起動でポートを変更した場合は OpenSSL にも同じポートを指定する。
 
 ```powershell
 ./src/dockerbuild_firebase.ps1
@@ -115,6 +114,10 @@ docker build -f src/CatalogService/CatalogServce.API/Dockerfile -t moviecollecto
 docker build -f src/ImportService/MovieRegistry.Import.API/Dockerfile -t movieregister:local-firebase .
 docker build -f src/UserManager/UserManager.API/Dockerfile -t usermanager:local-firebase .
 docker build -f src/Web/MovieRegistry.Web/Dockerfile.dev -t moviecollector-ui:local-firebase src/Web/MovieRegistry.Web
+docker compose --env-file .env/compose.env -f src/compose.local-firebase.yml up -d --wait usermanager-cosmos
+openssl s_client -connect localhost:18081 -servername localhost </dev/null 2>/dev/null |
+  openssl x509 -out .env/cosmos-emulator.pem
+docker compose --env-file .env/compose.env -f src/compose.local-firebase.yml run --rm --no-deps usermanager initialize-cosmos-emulator
 docker compose --env-file .env/compose.env -f src/compose.local-firebase.yml up -d
 ```
 

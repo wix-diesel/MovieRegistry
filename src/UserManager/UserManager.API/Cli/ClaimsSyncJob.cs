@@ -47,7 +47,7 @@ internal static class ClaimsSyncJob
             builder.Services.AddFirebaseUserAdmin(builder.Configuration, builder.Environment);
             if (!builder.Configuration.GetValue<bool>("FirebaseAdmin:Enabled"))
                 throw new InvalidOperationException("Firebase 管理が無効です。");
-            Program.AddDatabase(builder.Services, builder.Configuration);
+            Program.AddCosmosDatabase(builder.Services, builder.Configuration, builder.Environment);
 
             using var host = builder.Build();
             await host.StartAsync(deadline.Token);

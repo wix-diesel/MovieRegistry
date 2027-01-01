@@ -12,7 +12,7 @@ using UserManager.API.Application.Services;
 namespace UserManager.API.Infrastructures.Repository;
 
 /// <summary>成功監査の受付フラグと一意制約により、業務操作の二重確定を防ぐ。</summary>
-public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver? currentUser = null) : IUserManagementUnitOfWork
+public class UserManagementUnitOfWork(UserDataSession context, CurrentUserResolver? currentUser = null) : IUserManagementUnitOfWork
 {
     /// <inheritdoc />
     public Task CommitAsync(UserAuditLog successAudit, byte[] requestHash, CancellationToken ct = default)
@@ -36,18 +36,18 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
         }
         catch (CurrentUserAuthorizationException ex)
         {
-            context.ChangeTracker.Clear();
+            context.Clear();
             return Result.FromException<bool>(ex);
         }
         catch (Exception ex) when (ex is DbException or TimeoutException)
         {
-            context.ChangeTracker.Clear();
+            context.Clear();
             ct.ThrowIfCancellationRequested();
             return Result.FromException<bool>(new CurrentUserAuthorizationException(CurrentUserAuthorizationFailure.Unavailable));
         }
         catch
         {
-            context.ChangeTracker.Clear();
+            context.Clear();
             throw;
         }
     }
@@ -91,7 +91,7 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
                 await LockInvitationAsync(id, ct);
             await LockAdminChangesAsync(ct);
             return await operation();
-        }, ct);
+        }, ct, retryGuardConflict: true);
 
     internal Task<Result<T>> ExecuteInvitationRegistrationAsync<T>(string issuer, string uid,
         Func<Task<Result<T>>> operation, CancellationToken ct)
@@ -107,27 +107,36 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
         => ExecuteChangeAsync(IsolationLevel.Serializable, async () =>
         {
             // 双方向の同時登録・解除とコードの再発行が競合しないようにする。
-            if (context.Database.IsSqlServer())
-                await LockAsync("UserManager:FriendChanges", ct);
+            await LockAsync("UserManager:FriendChanges", ct);
             return await operation();
-        }, ct);
+        }, ct, retryGuardConflict: true);
 
     internal Task LockInvitationAsync(Guid id, CancellationToken ct) =>
         LockAsync($"UserManager:Invitation:{id:D}", ct);
 
     private async Task<Result<T>> ExecuteChangeAsync<T>(IsolationLevel isolation, Func<Task<Result<T>>> operation,
-        CancellationToken ct)
+        CancellationToken ct, bool retryGuardConflict = false)
     {
         try
         {
-            await using var transaction = await context.Database.BeginTransactionAsync(isolation, ct);
-            var result = await operation();
-            if (!result.IsSuccessful)
-                return result;
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    await using var transaction = await context.BeginAsync(ct, isolation);
+                    var result = await operation();
+                    if (!result.IsSuccessful)
+                        return result;
 
-            await context.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return result;
+                    await context.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    return result;
+                }
+                catch (CosmosGuardConflictException) when (attempt < 2 && retryGuardConflict)
+                {
+                    context.Clear();
+                }
+            }
         }
         catch (DbUpdateConcurrencyException ex)
         {
@@ -145,7 +154,7 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
         }
         finally
         {
-            context.ChangeTracker.Clear();
+            context.Clear();
         }
     }
 
@@ -156,18 +165,10 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
     private Task LockAdminChangesAsync(CancellationToken ct) => LockAsync("UserManager:AdminChanges", ct);
 
     /// <summary>操作記録は共有、版の登録・取消は排他で、同じ文書種別をロックする。</summary>
-    internal static Task LockDocumentVersionAsync(UserDbContext db, string kind, CancellationToken ct, bool shared = false)
-        => LockAsync(db, $"UserManager:DocumentVersions:{kind}", shared ? "Shared" : "Exclusive", ct);
+    internal static Task LockDocumentVersionAsync(UserDataSession db, string kind, CancellationToken ct, bool shared = false)
+        => db.LockAsync($"UserManager:DocumentVersions:{kind}", ct, shared);
 
-    private Task LockAsync(string resource, CancellationToken ct) => LockAsync(context, resource, "Exclusive", ct);
-
-    private static Task LockAsync(UserDbContext db, string resource, string mode, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"""
-        DECLARE @result int;
-        EXEC @result = sys.sp_getapplock @Resource = {resource},
-            @LockMode = {mode}, @LockOwner = 'Transaction', @LockTimeout = 5000;
-        IF @result < 0 THROW 51000, N'更新の排他を取得できませんでした。', 1;
-        """, ct);
+    private Task LockAsync(string resource, CancellationToken ct) => context.LockAsync(resource, ct);
 
     private static void EnsureActor(Result<Guid> actor, UserAuditLog audit)
     {
@@ -180,26 +181,25 @@ public class UserManagementUnitOfWork(UserDbContext context, CurrentUserResolver
     private async Task CommitCoreAsync(UserAuditLog successAudit, byte[] requestHash, IsolationLevel isolation,
         Func<Task>? recheck, CancellationToken ct)
     {
-        if (context.Database.CurrentTransaction is not null)
+        if (context.InTransaction)
             throw new InvalidOperationException("業務確定境界は独立したトランザクションを所有します。");
 
         AddOperationReceipt(successAudit, requestHash);
         try
         {
-            await using var transaction = await context.Database.BeginTransactionAsync(isolation, ct);
+            await using var transaction = await context.BeginAsync(ct, isolation);
             if (recheck is not null)
             {
                 await LockAdminChangesAsync(ct);
                 await recheck();
             }
-            await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken: ct);
+            await context.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
-            context.ChangeTracker.AcceptAllChanges();
         }
         catch
         {
             // ロールバック済みの同期予定や成功監査を、後続の保存で再確定させない。
-            context.ChangeTracker.Clear();
+            context.Clear();
             throw;
         }
     }

@@ -344,6 +344,7 @@ public sealed partial class AdminUsersHttpTests
             });
             builder.ConfigureServices(services =>
             {
+                Program.AddLegacySqlTestDatabase(services, connection);
                 if (connection is not null)
                     services.AddControllers().AddApplicationPart(typeof(LifecycleReaderTestController).Assembly);
                 services.AddSingleton(CreateFirebase());

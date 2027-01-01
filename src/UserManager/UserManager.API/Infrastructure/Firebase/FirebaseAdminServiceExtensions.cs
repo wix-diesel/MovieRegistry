@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using UserManager.API.Application.Services;
 using UserManager.API.Infrastructures.Repository;
@@ -21,7 +20,7 @@ public static class FirebaseAdminServiceExtensions
             sp.GetRequiredService<ILogger<FirebaseUserAdmin>>()));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IClaimsSyncService>(sp => new ClaimsSyncService(
-            new ClaimsSyncExecutionRepository(sp.GetRequiredService<DbContextOptions<UserDbContext>>()),
+            sp.GetRequiredService<IClaimsSyncPersistence>(),
             sp.GetRequiredService<IFirebaseUserAdmin>(),
             $"https://securetoken.google.com/{settings.ProjectId}",
             sp.GetRequiredService<TimeProvider>(),
