@@ -107,6 +107,8 @@ python3 tools/broadcast-schedule/fetch_schedule.py --month 2026-11 --output broa
 
 ## セットアップ手順
 
+UserManager の Cosmos DB 基盤テストは [Emulator の起動と CI の再現手順](docs/authentication/UserManagerCosmosFoundation.md#ローカルと-ci) を参照してください。
+
 ### 前提条件
 
 - Docker Desktop または Docker Engine
