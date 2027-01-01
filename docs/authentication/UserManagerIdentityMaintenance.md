@@ -1,6 +1,6 @@
 # 初期 Admin・旧ユーザー移行・UID 復旧
 
-`IdentityMigration.CLI` の保守コマンドを Development または Testing で使用する。SQL Server のコピー DB とテスト Firebase プロジェクトを対象にリハーサルする。API ホストは起動せず、保守操作の監査受付用に UserManager の最新 migration をコピー DB へ適用する。実環境での切替は親 Issue #564 のゲートと [採用設計 D2](AdoptedDesign-20261115.md#d2-切替手順将来実施する工程) に従う。
+`IdentityMigration.CLI` の保守コマンドを Development または Testing で使用する。隔離した Cosmos DB とテスト Firebase プロジェクトを対象にリハーサルする。API ホストは起動せず、実環境での切替は [Cosmos 移行設計](UserManager-CosmosMigrationDesign.md#切替と旧版復旧)のゲートに従う。
 
 ## 実行前の確認
 
@@ -12,7 +12,7 @@
 ## 設定と実行
 
 - `DOTNET_ENVIRONMENT` に `Development` または `Testing` を設定する。
-- `IDENTITY_MIGRATION_USERMANAGER` に対象コピー DB の接続を安全に注入する。
+- `Cosmos__Endpoint` と、ユーザー割り当て ID を使う場合は `Cosmos__ManagedIdentityClientId` を設定する。ローカル Emulator は Development で `Cosmos__EmulatorCertificatePath` を使う。
 - `Firebase__ProjectId`、`FirebaseAdmin__Enabled=true`、`FirebaseAdmin__CredentialSource=ServiceAccountFile`、`FirebaseAdmin__CredentialFile` を設定する。資格情報の制約は [Firebase 管理 SDK の手順](FirebaseAdmin.md) を参照する。
 - 依頼ファイル、トークンファイル、報告ディレクトリは実行者だけがアクセスできるようにする。Linux のファイルは `0600` を使用する。Windows では ACL を設定する。
 
@@ -39,11 +39,11 @@ dotnet /tmp/identity-migration-cli/IdentityMigration.CLI.dll bootstrap-admin \
 - 途中障害後は作業を止めた状態で、**同じ依頼と OperationId**、新しい報告ファイルを指定して再実行する。紐付けが未確定のときは本人に再認証してもらい、新しいトークンファイルを使う。確定済みの依頼は現在の紐付けを照合して Claims 同期を再確認する。途中で UID や版が変わった場合は運用責任者が DB と Firebase を照合し、旧 UID の失効履歴を保持する。
 - 最新権限を確認する API は旧 UID を DB 失効後に拒否する。署名 JWT のみを確認する読み取り・単件操作には発行済み旧トークンが残りうる。停止・Claims 削除・失効の読戻し完了（削除済みの場合は削除確認）までは残存期間を確定できない。完了後に、最後に発行され得た旧トークンの `exp` と API の許容時刻差が経過したことを確認してから新 UID の運用を開始する。発行時刻が不明なら読戻し時刻を起点に対象設定の最大トークン有効期間と許容時刻差を待つ。
 - 新 UID で再認証し、新しい token の `app_user_id`、`role`、`claims_version` を対象 DB と照合する。旧 UID で重要操作が拒否されることと、同じ所有データ・画像へアクセスできることを確認する。
-- 中止時は CLI を停止し、監査、失効済み identity、確定した紐付け、対応表を保全する。旧 UID を再有効化しない。受付の保存後は migration を巻き戻さず、監査を保持する。
+- 中止時は CLI を停止し、監査、失効済み identity、確定した紐付け、対応表を保全する。旧 UID を再有効化しない。確定済みの操作受付と監査を保持する。
 
 ## ローカル再現
 
-使い捨て SQL Server の接続を `USERMANAGER_TEST_SQLSERVER` に設定して実行する。Firebase はテスト用 adapter に差し替えられる。
+旧版の回帰試験には使い捨て SQL Server の接続を `USERMANAGER_TEST_SQLSERVER` に設定して実行する。Firebase はテスト用 adapter に差し替えられる。
 
 ```bash
 dotnet test tests/UserManager.Tests/UserManager.Tests.csproj -c Release \

@@ -11,6 +11,9 @@ services:
     command: ["redis-server", "--save", "", "--appendonly", "no"]
   usermanager:
     image: usermanager:local-firebase
+    depends_on:
+      usermanager-cosmos:
+        condition: service_healthy
     container_name: "${MOVIEREGISTRY_USERMANAGER_CONTAINER:-UserManagerService}"
     restart: unless-stopped
     ports: ["127.0.0.1:${USERMANAGER_PORT:-8086}:${USERMANAGER_INTERNAL_PORT:-8080}"]
@@ -22,14 +25,23 @@ services:
         source: "${MOVIEREGISTRY_FIREBASE_CREDENTIAL:?}"
         target: /run/secrets/firebase-admin.json
         read_only: true
+      - type: bind
+        source: "${MOVIEREGISTRY_COSMOS_CERTIFICATE:-../.env/cosmos-emulator.pem}"
+        target: /run/secrets/cosmos-emulator.pem
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      DOTNET_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "${USERMANAGER_INTERNAL_PORT:-8080}"
       Cors__AllowedOrigins__3: "http://localhost:${UI_PORT:-8082}"
       Firebase__ProjectId: "${MOVIEREGISTRY_FIREBASE_PROJECT:?}"
       FirebaseAdmin__Enabled: "true"
       FirebaseAdmin__CredentialSource: ServiceAccountFile
       FirebaseAdmin__CredentialFile: /run/secrets/firebase-admin.json
+      Cosmos__Endpoint: https://usermanager-cosmos:8081/
+      Cosmos__EmulatorCertificatePath: /run/secrets/cosmos-emulator.pem
       InternalAuthorization__Enabled: "true"
       InvitationRegistration__Enabled: "true"
       InvitationApproval__Enabled: "true"

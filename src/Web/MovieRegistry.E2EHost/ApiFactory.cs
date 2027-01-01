@@ -79,7 +79,6 @@ internal static class TestDatabase
         services.AddSingleton(_ => new DatabaseFile());
         services.AddDbContextFactory<TContext>((provider, options) => options
             .UseSqlite($"Data Source={provider.GetRequiredService<DatabaseFile>().Path};Pooling=False;Default Timeout=30")
-            .ReplaceService<IModelCustomizer, E2EModelCustomizer>()
             .AddInterceptors(new GuidFunctionInterceptor()));
         services.Insert(0, ServiceDescriptor.Singleton<IHostedService, DatabaseInitializer<TContext>>());
     }
@@ -123,79 +122,4 @@ internal sealed class DatabaseInitializer<TContext>(IServiceProvider services) :
 
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-}
-
-/// <summary>SQL Server 専用の列定義を UI テスト内だけで SQLite に適合させる。</summary>
-internal sealed class E2EModelCustomizer : ModelCustomizer
-{
-    /// <summary>EF Core のモデル構築依存を受け取る。</summary>
-    public E2EModelCustomizer(ModelCustomizerDependencies dependencies) : base(dependencies)
-    {
-    }
-
-    /// <inheritdoc />
-    public override void Customize(ModelBuilder modelBuilder, DbContext context)
-    {
-        base.Customize(modelBuilder, context);
-        if (context is not UserManager.API.Infrastructures.Repository.UserDbContext) return;
-
-        modelBuilder.Entity<UserManager.API.Domain.Entities.DocumentVersion>()
-            .Property(d => d.Kind).UseCollation("BINARY");
-
-        var actions = modelBuilder.Entity<UserManager.API.Domain.Entities.DocumentAction>();
-        actions.Property(a => a.Kind).UseCollation("BINARY");
-        actions.Property(a => a.Action).UseCollation("BINARY");
-        actions.Property(a => a.ActedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
-        actions.ToTable("DocumentActions", table =>
-            table.HasCheckConstraint("CK_DocumentActions_Source", "length(rtrim([Source])) > 0"));
-        modelBuilder.Entity<UserManager.API.Domain.Entities.InitialDocumentExemption>()
-            .Property(e => e.Kind).UseCollation("BINARY");
-
-        var users = modelBuilder.Entity<UserManager.API.Domain.Entities.User>();
-        users.Property(u => u.NormalizedEmail)
-            .HasComputedColumnSql("upper(trim([Email]))", stored: true)
-            .UseCollation("BINARY");
-        // SQLite は rowversion を生成しない。実際の競合検証は SQL Server 結合テストで行う。
-        users.Property(u => u.RowVersion).HasColumnType("BLOB").ValueGeneratedNever();
-
-        var identities = modelBuilder.Entity<UserManager.API.Domain.Entities.UserIdentity>();
-        identities.Property(i => i.IdentityProvider).UseCollation("BINARY");
-        identities.Property(i => i.Issuer).UseCollation("BINARY");
-        identities.Property(i => i.ExternalUserId).UseCollation("BINARY");
-        identities.ToTable("UserIdentities", table =>
-            table.HasCheckConstraint("CK_UserIdentities_IdentityProvider", "[IdentityProvider] = 'Firebase'"));
-
-        var invitations = modelBuilder.Entity<UserManager.API.Domain.Entities.UserInvitation>();
-        invitations.Property(i => i.RowVersion).HasColumnType("BLOB").ValueGeneratedNever();
-        invitations.Property(i => i.CandidateIssuer).UseCollation("BINARY");
-        invitations.Property(i => i.CandidateFirebaseUid).UseCollation("BINARY");
-        invitations.Property(i => i.CandidateProviderSubject).UseCollation("BINARY");
-        invitations.ToTable("UserInvitations", table =>
-            table.HasCheckConstraint("CK_UserInvitations_InitialRole", "[InitialRole] IN ('User', 'Writer', 'Admin')"));
-
-        var sync = modelBuilder.Entity<UserManager.API.Domain.Entities.ClaimsSyncState>();
-        sync.Property(s => s.RowVersion).HasColumnType("BLOB").ValueGeneratedNever();
-        sync.ToTable("ClaimsSyncStates", table =>
-            table.HasCheckConstraint("CK_ClaimsSyncStates_Status", "[Status] IN ('Pending', 'Synced', 'Error', 'Unknown')"));
-
-        var audit = modelBuilder.Entity<UserManager.API.Domain.Entities.UserAuditLog>();
-        audit.Property(a => a.OperationId).UseCollation("BINARY");
-        audit.Property(a => a.ActorFirebaseIssuer).UseCollation("BINARY");
-        audit.Property(a => a.ActorFirebaseUid).UseCollation("BINARY");
-        audit.HasIndex(a => new { a.ActorUserId, a.Action, a.OperationId })
-            .HasFilter("[IsOperationReceipt] = 1 AND [ActorIdKind] = 'InternalUserId'");
-        audit.HasIndex(a => new { a.ActorFirebaseIssuer, a.ActorFirebaseUid, a.Action, a.OperationId })
-            .HasFilter("[IsOperationReceipt] = 1 AND [ActorIdKind] = 'FirebaseUid'");
-        audit.ToTable("UserAuditLogs", table => table.HasCheckConstraint("CK_UserAuditLogs_OperationReceipt",
-            """
-            [IsOperationReceipt] = 0 OR (
-                [OperationId] IS NOT NULL AND length([OperationId]) > 0 AND [RequestHash] IS NOT NULL AND (
-                    ([Result] = 'Success' AND [ActorIdKind] = 'InternalUserId' AND [TargetIdKind] = 'InternalUserId')
-                    OR ([ActorIdKind] = 'FirebaseUid' AND [ActorFirebaseIssuer] IS NOT NULL
-                        AND [ActorFirebaseUid] IS NOT NULL AND [TargetIdKind] = 'InvitationId'
-                        AND [Result] IN ('Success', 'Failure'))
-                )
-            )
-            """));
-    }
 }

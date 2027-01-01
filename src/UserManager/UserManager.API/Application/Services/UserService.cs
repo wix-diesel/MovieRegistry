@@ -15,12 +15,12 @@ public partial class UserService : IUserService
     private readonly UserMapper _mapper;
     private readonly IThumbnailStorageService _thumbnailStorage;
 
-    private readonly UserDbContext _db;
+    private readonly UserDataSession _db;
     private readonly LocalDocumentAuthorization _documents;
 
     /// <summary>プロフィールと画像の永続化に使う依存関係を受け取る。</summary>
     public UserService(ILogger<UserService> logger, IUserRepository userRepository, UserMapper mapper, IThumbnailStorageService thumbnailStorage,
-        UserDbContext db, LocalDocumentAuthorization documents)
+        UserDataSession db, LocalDocumentAuthorization documents)
     {
         _logger = logger;
         _userRepository = userRepository;

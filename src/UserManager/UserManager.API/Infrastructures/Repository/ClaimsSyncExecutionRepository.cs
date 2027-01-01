@@ -8,12 +8,14 @@ namespace UserManager.API.Infrastructures.Repository;
 
 internal sealed record ClaimsSyncTarget(ClaimsSyncState State, User User, UserIdentity? Identity, bool ResumeRequested);
 
-internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbContext> options)
+internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbContext> options) : IClaimsSyncPersistence
 {
     internal static IQueryable<UserAuditLog> ResumeReceipts(UserDbContext db, Guid userId) => db.UserAuditLogs
         .Where(audit => audit.TargetUserId == userId && audit.IsOperationReceipt &&
             audit.Action == UserAuditActions.StatusChange &&
             audit.BeforeState == UserStatuses.Suspended && audit.AfterState == UserStatuses.Active);
+
+    IClaimsSyncSession IClaimsSyncPersistence.CreateSession() => CreateSession();
 
     internal Session CreateSession()
     {
@@ -38,11 +40,13 @@ internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbConte
         }
     }
 
-    internal sealed class Session(UserDbContext db) : IAsyncDisposable
+    internal sealed class Session(UserDbContext db) : IClaimsSyncSession
     {
-        internal Task OpenAsync(CancellationToken ct) => db.Database.OpenConnectionAsync(ct);
+        /// <inheritdoc />
+        public Task OpenAsync(CancellationToken ct) => db.Database.OpenConnectionAsync(ct);
 
-        internal Task<ClaimsSyncTarget?> ReadAsync(Guid userId, CancellationToken ct)
+        /// <inheritdoc />
+        public Task<ClaimsSyncTarget?> ReadAsync(Guid userId, CancellationToken ct)
         {
             var resumeReceipts = ResumeReceipts(db, userId);
             return (from state in db.ClaimsSyncStates.AsNoTracking()
@@ -53,7 +57,8 @@ internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbConte
                  resumeReceipts.Any(audit => audit.DesiredVersion == state.DesiredVersion))).SingleOrDefaultAsync(ct);
         }
 
-        internal async Task<bool> TryLockAsync(string issuer, string uid, CancellationToken ct)
+        /// <inheritdoc />
+        public async Task<bool> TryLockAsync(string issuer, string uid, CancellationToken ct)
         {
             var resource = "ClaimsSync:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{issuer}\n{uid}")));
             await using var command = db.Database.GetDbConnection().CreateCommand();
@@ -73,7 +78,8 @@ internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbConte
             };
         }
 
-        internal async Task<bool> SaveAsync(ClaimsSyncTarget target, CancellationToken ct)
+        /// <inheritdoc />
+        public async Task<bool> SaveAsync(ClaimsSyncTarget target, CancellationToken ct)
         {
             var state = target.State;
             var active = ActiveIdentities(state.UserId);

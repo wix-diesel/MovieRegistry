@@ -1,10 +1,8 @@
 using System.Data.Common;
 using System.Diagnostics;
 using DotNext;
-using Microsoft.EntityFrameworkCore;
 using MovieCollector.Shared.Authorization;
 using UserManager.API.Application.Interfaces;
-using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Application.Services;
@@ -28,7 +26,7 @@ public sealed record DocumentStatusSnapshot(DateTime EvaluatedAt, DocumentStatus
     DocumentStatus Privacy, DateTime? NextEffectiveAt);
 
 /// <summary>利用規約とプライバシーポリシーの対応要否を取得する。</summary>
-public sealed class DocumentStatusService(UserDbContext db, IUserIdentityRepository identities)
+public sealed class DocumentStatusService(UserDataSession db, IUserIdentityRepository identities)
 {
     internal async Task<DocumentAuthorizationStatus> CheckAuthorizationAsync(Guid userId, CancellationToken ct)
     {
@@ -66,21 +64,20 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
     {
         try
         {
-            var now = await ReadClockAsync(ct);
-            var revisions = await ReadRevisionsAsync(includeChanges: false, ct);
-
-            List<Coverage> history = [];
-            if (userId is Guid id)
+            return Result.FromValue(await db.ReadConsistentAsync(async () =>
             {
-                var actions = db.DocumentActions.Where(a => a.UserId == id).Select(a => new { a.Kind, a.Version });
-                var exemptions = db.InitialDocumentExemptions.Where(e => e.UserId == id).Select(e => new { e.Kind, e.Version });
-                history = await actions.Concat(exemptions)
-                    .GroupBy(d => d.Kind)
-                    .Select(g => new Coverage(g.Key, g.Max(d => d.Version)))
-                    .ToListAsync(ct);
-            }
+                var revisions = await ReadRevisionsAsync(includeChanges: false, ct);
+                List<Coverage> history = [];
+                if (userId is Guid id)
+                {
+                    var actions = await db.QueryAsync((DocumentAction a) => a.UserId == id, ct);
+                    var exemptions = await ReadExemptionsAsync(id, ct);
+                    history.AddRange(actions.Select(a => new Coverage(a.Kind, a.Version)));
+                    history.AddRange(exemptions.Select(e => new Coverage(e.Kind, e.Version)));
+                }
 
-            return Result.FromValue(Evaluate(now, revisions, history));
+                return Evaluate(await db.UtcNowAsync(ct), revisions, history);
+            }, ct));
         }
         catch (Exception error) when (error is DbException or TimeoutException or InvalidOperationException)
         {
@@ -96,42 +93,45 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
         var token = budget.Token;
         try
         {
-            var identity = await identities.GetActiveFirebaseAsync(issuer, uid, token);
-            if (identity is null)
-                return Result.FromValue<UserDocumentStatusDto?>(null);
+            return await db.ReadConsistentAsync(ReadAsync, token);
 
-            var now = await ReadClockAsync(token);
-            var revisions = await ReadRevisionsAsync(includeChanges: true, token);
-            var actions = await db.DocumentActions.AsNoTracking()
-                .Where(a => a.UserId == identity.UserId && a.ActedAt <= now).ToListAsync(token);
-            var exemptions = await db.InitialDocumentExemptions.AsNoTracking()
-                .Where(e => e.UserId == identity.UserId).ToListAsync(token);
-            token.ThrowIfCancellationRequested();
-
-            var history = actions.Select(a => new Coverage(a.Kind, a.Version))
-                .Concat(exemptions.Select(e => new Coverage(e.Kind, e.Version))).ToArray();
-            var snapshot = Evaluate(now, revisions, history);
-            if (snapshot.Terms.CurrentVersion is not int termsVersion || snapshot.Privacy.CurrentVersion is not int privacyVersion)
-                return Result.FromException<UserDocumentStatusDto?>(new InvalidOperationException("施行済みの現行版がありません。"));
-
-            var terms = Describe("Terms", termsVersion, snapshot.Terms.Status);
-            var privacy = Describe("Privacy", privacyVersion, snapshot.Privacy.Status);
-            return Result.FromValue<UserDocumentStatusDto?>(new(now, snapshot.NextEffectiveAt,
-                GetRequiredActions(snapshot), [terms, privacy]));
-
-            UserDocumentDto Describe(string kind, int version, DocumentActionStatus status)
+            async Task<Result<UserDocumentStatusDto?>> ReadAsync()
             {
-                var lastAction = actions.Where(a => a.Kind == kind)
-                    .OrderByDescending(a => a.ActedAt).ThenByDescending(a => a.Version).FirstOrDefault();
-                var exemption = exemptions.SingleOrDefault(e => e.Kind == kind);
-                var covered = CoveredVersion(kind, history);
-                DocumentChangeDto[] changes = [];
-                if (status == DocumentActionStatus.Required)
+                var identity = await identities.GetActiveFirebaseAsync(issuer, uid, token);
+                if (identity is null)
+                    return Result.FromValue<UserDocumentStatusDto?>(null);
+
+                var now = await db.UtcNowAsync(token);
+                var revisions = await ReadRevisionsAsync(includeChanges: true, token);
+                var actions = await db.QueryAsync((DocumentAction a) => a.UserId == identity.UserId && a.ActedAt <= now, token);
+                var exemptions = await ReadExemptionsAsync(identity.UserId, token);
+                token.ThrowIfCancellationRequested();
+
+                var history = actions.Select(a => new Coverage(a.Kind, a.Version))
+                    .Concat(exemptions.Select(e => new Coverage(e.Kind, e.Version))).ToArray();
+                var snapshot = Evaluate(now, revisions, history);
+                if (snapshot.Terms.CurrentVersion is not int termsVersion || snapshot.Privacy.CurrentVersion is not int privacyVersion)
+                    return Result.FromException<UserDocumentStatusDto?>(new InvalidOperationException("施行済みの現行版がありません。"));
+
+                var terms = Describe("Terms", termsVersion, snapshot.Terms.Status);
+                var privacy = Describe("Privacy", privacyVersion, snapshot.Privacy.Status);
+                return Result.FromValue<UserDocumentStatusDto?>(new(now, snapshot.NextEffectiveAt,
+                    GetRequiredActions(snapshot), [terms, privacy]));
+
+                UserDocumentDto Describe(string kind, int version, DocumentActionStatus status)
                 {
-                    changes = revisions.Where(r => r.Kind == kind && r.Version > covered && IsEffective(r, now))
-                        .OrderBy(r => r.Version).Select(r => new DocumentChangeDto(r.Version, r.Changes)).ToArray();
+                    var lastAction = actions.Where(a => a.Kind == kind)
+                        .OrderByDescending(a => a.ActedAt).ThenByDescending(a => a.Version).FirstOrDefault();
+                    var exemption = exemptions.SingleOrDefault(e => e.Kind == kind);
+                    var covered = CoveredVersion(kind, history);
+                    DocumentChangeDto[] changes = [];
+                    if (status == DocumentActionStatus.Required)
+                    {
+                        changes = revisions.Where(r => r.Kind == kind && r.Version > covered && IsEffective(r, now))
+                            .OrderBy(r => r.Version).Select(r => new DocumentChangeDto(r.Version, r.Changes)).ToArray();
+                    }
+                    return new(kind, status.ToString(), version, ToLastAction(lastAction), exemption?.Version, changes);
                 }
-                return new(kind, status.ToString(), version, ToLastAction(lastAction), exemption?.Version, changes);
             }
         }
         catch (Exception error) when (error is DbException or TimeoutException or InvalidOperationException ||
@@ -153,17 +153,18 @@ public sealed class DocumentStatusService(UserDbContext db, IUserIdentityReposit
         return required;
     }
 
-    private async Task<DateTime> ReadClockAsync(CancellationToken ct)
+    private async Task<List<InitialDocumentExemption>> ReadExemptionsAsync(Guid id, CancellationToken ct)
     {
-        var now = await db.Database.SqlQuery<DateTime>($"SELECT SYSUTCDATETIME() AS [Value]").SingleAsync(ct);
-        return DateTime.SpecifyKind(now, DateTimeKind.Utc);
+        if (db is CosmosUserDataSession && await db.FindAsync("exemption-run:1",
+                (InitialDocumentExemptionRun r) => r.Id == 1, ct, track: false) is null)
+            return [];
+        return await db.QueryAsync((InitialDocumentExemption e) => e.UserId == id, ct);
     }
 
-    private Task<List<Revision>> ReadRevisionsAsync(bool includeChanges, CancellationToken ct) =>
-        db.DocumentVersions
+    private async Task<List<Revision>> ReadRevisionsAsync(bool includeChanges, CancellationToken ct) =>
+        (await db.QueryAsync((DocumentVersion _) => true, ct))
             .Select(d => new Revision(d.Kind, d.Version, d.PublishedAt, d.EffectiveAt, d.CancelledAt,
-                d.RequiresAction, includeChanges ? d.Changes : ""))
-            .ToListAsync(ct);
+                d.RequiresAction, includeChanges ? d.Changes : "")).ToList();
 
     private static LastDocumentActionDto? ToLastAction(DocumentAction? action) =>
         action is null ? null : new(action.Version, action.Action, DateTime.SpecifyKind(action.ActedAt, DateTimeKind.Utc));

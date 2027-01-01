@@ -5,6 +5,7 @@ on:
     branches: [main, master]
     paths:
       - 'src/UserManager/**'
+      - 'infra/usermanager-cosmos/**'
       - 'src/compose.usermanager-cosmos.yml'
       - 'src/compose.local-firebase.yml'
       - 'tests/UserManager.Cosmos.Tests/**'
@@ -38,6 +39,8 @@ jobs:
           global-json-file: global.json
       - name: Start isolated Cosmos DB Emulator
         run: docker compose up -d --wait --wait-timeout 150 usermanager-cosmos
+      - name: Check server-side script syntax
+        run: node --check infra/usermanager-cosmos/commit-before.js
       - name: Run UserManager persistence integration tests
         run: tools/test-usermanager-cosmos.sh --configuration Release
       - name: Read Emulator logs after failure

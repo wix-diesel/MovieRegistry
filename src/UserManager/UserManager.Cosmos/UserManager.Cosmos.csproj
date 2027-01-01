@@ -4,5 +4,7 @@
     <PackageReference Include="Microsoft.Azure.Cosmos" />
     <PackageReference Include="Newtonsoft.Json" />
     <InternalsVisibleTo Include="UserManager.Cosmos.Tests" />
+    <InternalsVisibleTo Include="UserManager.API" />
+    <InternalsVisibleTo Include="MovieRegistry.E2EHost" />
   </ItemGroup>
 </Project>

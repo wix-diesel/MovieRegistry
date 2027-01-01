@@ -10,7 +10,7 @@ using Action = UserManager.API.Domain.Entities.ClaimsSyncActions;
 namespace UserManager.API.Application.Services;
 
 internal sealed class ClaimsSyncService(
-    ClaimsSyncExecutionRepository repository,
+    IClaimsSyncPersistence repository,
     IFirebaseUserAdmin firebase,
     string issuer,
     TimeProvider clock,
@@ -53,7 +53,7 @@ internal sealed class ClaimsSyncService(
 
             return Result.FromValue(await ReconcileAsync(session, target, current.ExternalUserId, ct));
         }
-        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException)
+        catch (Exception ex) when (ex is DbException or DbUpdateException or InvalidOperationException or TimeoutException)
         {
             ct.ThrowIfCancellationRequested();
             logger.LogWarning("Claims 同期の DB 処理に失敗しました。");
@@ -72,7 +72,7 @@ internal sealed class ClaimsSyncService(
     }
 
     private async Task<ClaimsSyncOutcome> ReconcileAsync(
-        ClaimsSyncExecutionRepository.Session session, ClaimsSyncTarget target, string uid, CancellationToken ct)
+        IClaimsSyncSession session, ClaimsSyncTarget target, string uid, CancellationToken ct)
     {
         var state = target.State;
         var user = target.User;
@@ -130,7 +130,10 @@ internal sealed class ClaimsSyncService(
                 if (!await session.SaveAsync(target, ct))
                     return ClaimsSyncOutcome.Superseded;
 
+                await session.BeginFirebaseWriteAsync(state.DesiredVersion, ct);
                 var write = await WriteAsync(uid, action, claims, cutoff, budget.Token, ct);
+                if (write.IsSuccessful || Failure(write.Error) != FirebaseAdminFailure.Unavailable)
+                    await session.EndFirebaseWriteAsync(ct);
                 if (!write.IsSuccessful || !write.Value)
                 {
                     var failure = Failure(write.Error);
@@ -166,7 +169,7 @@ internal sealed class ClaimsSyncService(
     }
 
     private async Task<ClaimsSyncOutcome> FinishAsync(
-        ClaimsSyncExecutionRepository.Session session, ClaimsSyncTarget target, ClaimsSyncOutcome outcome, string? error, CancellationToken ct)
+        IClaimsSyncSession session, ClaimsSyncTarget target, ClaimsSyncOutcome outcome, string? error, CancellationToken ct)
     {
         var state = target.State;
         state.UpdatedAt = clock.GetUtcNow().UtcDateTime;

@@ -1,12 +1,11 @@
 using DotNext;
-using Microsoft.EntityFrameworkCore;
 using UserManager.API.Application.Errors;
 using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Application.Services;
 
 /// <summary>招待の消費、本人の紐付け、権限同期の予約を同じトランザクションで行う。</summary>
-public sealed class InvitationActivationService(UserDbContext db, IUserRepository users)
+public sealed class InvitationActivationService(UserDataSession db, IUserRepository users)
 {
     internal async Task<Result<Activation>> StageAsync(UserInvitation invitation, string issuer, string uid,
         string? newUserName, string verificationMethod, DateTime now, CancellationToken ct)
@@ -16,8 +15,7 @@ public sealed class InvitationActivationService(UserDbContext db, IUserRepositor
                 new FirebaseAdminUserError(FirebaseAdminUserErrorKind.Validation, "invalid_invitation_input"));
 
         // 失効済みの紐付けも UID の再利用を禁止する。
-        if (await db.UserIdentities.AnyAsync(identity => identity.IdentityProvider == "Firebase" &&
-            identity.Issuer == issuer && identity.ExternalUserId == uid, ct))
+        if (await CosmosIdentityRepository.FindByUidAsync(db, issuer, uid, ct, active: false) is not null)
             return Reject("invitation_identity_bound");
 
         User user;
@@ -26,12 +24,12 @@ public sealed class InvitationActivationService(UserDbContext db, IUserRepositor
         if (invitation.TargetUserId is { } target)
         {
             // 移行先の状態を確認してから紐付けを確定するまで、同じユーザーの更新を待たせる。
-            var targetUser = await db.UserForUpdate(target).SingleOrDefaultAsync(ct);
+            var targetUser = await db.UserForUpdateAsync(target, ct);
             if (targetUser is null || !await FirebaseAdminInvitationService.IsMigrationTargetAsync(db, target, ct))
                 return Reject("invitation_target_unavailable");
             user = targetUser;
             beforeStatus = user.Status;
-            state = await db.ClaimsSyncStates.SingleOrDefaultAsync(row => row.UserId == target, ct);
+            state = await db.ClaimsAsync(target, ct);
             if (state?.DesiredVersion == FirebaseAdminUserService.MaxClaimsVersion)
                 return Reject("claims_version_exhausted");
         }
@@ -65,6 +63,7 @@ public sealed class InvitationActivationService(UserDbContext db, IUserRepositor
         state.LastErrorCode = null;
         FirebaseAdminUserService.QueueSync(state, now);
 
+        db.RequireBefore(invitation.ExpiresAt);
         invitation.AcceptedAt = now;
         invitation.VerificationMethod = verificationMethod;
         if (verificationMethod != InvitationChallenge.MailboxConfirmed)

@@ -69,6 +69,13 @@ jobs:
         if: inputs.firebase || steps.impact.outputs.e2e == 'true'
         working-directory: src/Web/MovieRegistry.Web
         run: dotnet build ../MovieRegistry.E2EHost -m:1 --nologo
+      - name: Start UserManager Cosmos DB Emulator
+        if: inputs.firebase || steps.impact.outputs.e2e == 'true'
+        run: |
+          docker compose -p usermanager-e2e -f src/compose.usermanager-cosmos.yml up -d --wait --wait-timeout 150 usermanager-cosmos
+          cert="$RUNNER_TEMP/usermanager-cosmos.pem"
+          openssl s_client -connect localhost:18081 -servername localhost </dev/null 2>/dev/null | openssl x509 -out "$cert"
+          echo "USERMANAGER_COSMOS_TEST_CERT=$cert" >> "$GITHUB_ENV"
       - name: Run E2E
         id: playwright
         env:
@@ -102,3 +109,6 @@ jobs:
             src/Web/MovieRegistry.Web/playwright-report/
             src/Web/MovieRegistry.Web/test-results/
           retention-days: 14
+      - name: Remove UserManager Emulator
+        if: ${{ always() && (inputs.firebase || steps.impact.outputs.e2e == 'true') }}
+        run: docker compose -p usermanager-e2e -f src/compose.usermanager-cosmos.yml down --volumes

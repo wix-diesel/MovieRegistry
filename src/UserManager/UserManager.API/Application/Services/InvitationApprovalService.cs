@@ -10,7 +10,7 @@ using UserManager.API.Infrastructures.Repository;
 namespace UserManager.API.Application.Services;
 
 /// <summary>本人確認とユーザー紐付けを確定し、確定後の DB 状態を Claims に配布する。</summary>
-public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationRepository invitations, InvitationActivationService activation,
+public sealed class InvitationApprovalService(UserDataSession db, IUserInvitationRepository invitations, InvitationActivationService activation,
     UserManagementUnitOfWork unitOfWork, IClaimsSyncService claimsSync, TimeProvider clock,
     ILogger<InvitationApprovalService> logger)
 {
@@ -36,9 +36,7 @@ public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationR
         }));
         var approved = await unitOfWork.ExecuteAsVerifiedFirebaseAdminAsync(principal, async actor =>
         {
-            var receipt = await db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(log =>
-                log.ActorUserId == actor && log.Action == UserAuditActions.InvitationApprove &&
-                log.OperationId == operationId && log.IsOperationReceipt, ct);
+            var receipt = await db.ReceiptAsync(actor, UserAuditActions.InvitationApprove, operationId, ct);
             if (receipt is not null)
                 return CryptographicOperations.FixedTimeEquals(receipt.RequestHash!, hash)
                     ? Result.FromValue(receipt.TargetUserId)
@@ -62,10 +60,14 @@ public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationR
         await claimsSync.SyncAsync(userId, ct: ct);
         try
         {
-            var current = await (from user in db.Users.AsNoTracking()
-                join state in db.ClaimsSyncStates.AsNoTracking() on user.UserId equals state.UserId
-                where user.UserId == userId
-                select new { user.Status, Sync = state }).SingleAsync(ct);
+            var current = await db.ReadConsistentAsync(async () =>
+            {
+                var user = await db.UserAsync(userId, ct, track: false) ??
+                    throw new InvalidOperationException("承認済みユーザーが見つかりません。");
+                var state = await db.ClaimsAsync(userId, ct, track: false) ??
+                    throw new InvalidOperationException("承認済みユーザーの同期状態が見つかりません。");
+                return new { user.Status, Sync = state };
+            }, ct);
             var sync = AdminClaimsSyncStateDto.From(current.Sync);
             var status = current.Status == UserStatuses.Active && !sync.IsSynced
                 ? UserStatuses.PendingActivation : current.Status;
@@ -110,6 +112,7 @@ public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationR
         {
             if (invitation.VerificationExpiresAt is not { } expiry || expiry <= now)
                 return Reject<Guid>(FirebaseAdminUserErrorKind.Gone, "invitation_challenge_expired");
+            db.RequireBefore(expiry);
             if (invitation.VerificationChallengeHash is not { } expected ||
                 !CryptographicOperations.FixedTimeEquals(expected, codeHash))
                 return Reject<Guid>(FirebaseAdminUserErrorKind.Forbidden, "invitation_challenge_incorrect");
@@ -123,6 +126,7 @@ public sealed class InvitationApprovalService(UserDbContext db, IUserInvitationR
                 return Reject<Guid>(FirebaseAdminUserErrorKind.Conflict, "invitation_mailbox_not_verified");
             if (invitation.MailboxExpiresAt is not { } expiry || expiry <= now)
                 return Reject<Guid>(FirebaseAdminUserErrorKind.Gone, "invitation_challenge_expired");
+            db.RequireBefore(expiry);
         }
 
         // 承認は本人確認と紐付けを確定し、文書への同意・確認は本人の操作で記録する。

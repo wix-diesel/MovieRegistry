@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Mail;
+using System.Linq.Expressions;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -15,7 +16,7 @@ using UserManager.API.Infrastructures.Repository;
 namespace UserManager.API.Application.Services;
 
 /// <summary>招待の発行・閲覧・取消・再発行と成功監査を管理する。</summary>
-public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvitationRepository invitations,
+public sealed class FirebaseAdminInvitationService(UserDataSession db, IUserInvitationRepository invitations,
     UserManagementUnitOfWork unitOfWork, TimeProvider clock, IOptions<AdminInvitationOptions> options)
 {
     private const string Issued = "Issued";
@@ -35,7 +36,23 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
             var now = clock.GetUtcNow().UtcDateTime;
             page = Math.Max(1, page);
             pageSize = pageSize < 1 ? 20 : Math.Min(pageSize, 100);
-            var query = db.UserInvitations.AsNoTracking().Select(invitation => new
+            Expression<Func<UserInvitation, bool>> filter = status switch
+            {
+                Accepted => row => row.AcceptedAt != null,
+                Revoked => row => row.AcceptedAt == null && row.RevokedAt != null,
+                Expired => row => row.AcceptedAt == null && row.RevokedAt == null && row.ExpiresAt <= now,
+                UserStatuses.PendingApproval => row => row.AcceptedAt == null && row.RevokedAt == null &&
+                    row.ExpiresAt > now && row.ClaimedAt != null,
+                Issued => row => row.AcceptedAt == null && row.RevokedAt == null &&
+                    row.ExpiresAt > now && row.ClaimedAt == null,
+                _ => _ => true
+            };
+            var total = await db.CountAsync(filter, ct);
+            var offset = (long)(page - 1) * pageSize;
+            var invitationsForList = offset >= total ? [] : await db.QueryAsync(filter, ct,
+                order: rows => rows.OrderByDescending(row => row.CreatedAt).ThenBy(row => row.Id)
+                    .Skip((int)offset).Take(pageSize));
+            var items = invitationsForList.Select(invitation => new
             {
                 invitation.Id, invitation.Email, invitation.InitialRole, invitation.TargetUserId,
                 invitation.CreatedAt, invitation.ExpiresAt, invitation.RowVersion,
@@ -48,14 +65,6 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
                     : invitation.ExpiresAt <= now ? Expired
                     : invitation.ClaimedAt != null ? UserStatuses.PendingApproval : Issued
             });
-            if (status is not null)
-                query = query.Where(row => row.Status == status);
-
-            var total = await query.CountAsync(ct);
-            var offset = (long)(page - 1) * pageSize;
-            var items = offset >= total ? [] : await query.OrderByDescending(row => row.CreatedAt)
-                .ThenBy(row => row.Id).Skip((int)offset).Take(pageSize).ToListAsync(ct);
-
             db.UserAuditLogs.Add(Audit(actorId, UserAuditActions.InvitationList, now));
             return Result.FromValue(new AdminInvitationListDto(items.Select(row => new AdminInvitationListItemDto(
                 row.Id, MaskEmail(row.Email), row.InitialRole, row.TargetUserId,
@@ -107,8 +116,15 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
     {
         if (!Guid.TryParse(principal.FindFirstValue("app_user_id"), out var id))
             return Reject<bool>(FirebaseAdminUserErrorKind.Forbidden, "invitation_permission_required");
-        return Result.FromValue(await db.Users.AnyAsync(user => user.UserId == id && user.CanInvite &&
-            user.Role != AppRoles.Admin && user.Status == UserStatuses.Active, ct));
+        try
+        {
+            var user = await db.UserAsync(id, ct, track: false);
+            return Result.FromValue(user is { CanInvite: true, Status: UserStatuses.Active } && user.Role != AppRoles.Admin);
+        }
+        catch (Exception ex) when (ex is System.Data.Common.DbException or TimeoutException)
+        {
+            return Reject<bool>(FirebaseAdminUserErrorKind.Unavailable, "database_unavailable");
+        }
     }
 
     /// <summary>発行権限を持つ利用者が、新規ユーザー専用の招待を発行する。</summary>
@@ -225,8 +241,7 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
     {
         async Task<Result<InvitationChange>> ApplyAsync(Guid actorId)
         {
-            var receipt = await db.UserAuditLogs.AsNoTracking().SingleOrDefaultAsync(log =>
-                log.ActorUserId == actorId && log.Action == action && log.OperationId == operationId && log.IsOperationReceipt, ct);
+            var receipt = await db.ReceiptAsync(actorId, action, operationId, ct);
             if (receipt is not null)
             {
                 if (!receipt.RequestHash!.AsSpan().SequenceEqual(hash))
@@ -274,11 +289,12 @@ public sealed class FirebaseAdminInvitationService(UserDbContext db, IUserInvita
         return Result.FromValue(existing);
     }
 
-    internal static Task<bool> IsMigrationTargetAsync(UserDbContext db, Guid id, CancellationToken ct) =>
-        db.Users.AnyAsync(user => user.UserId == id && user.EntraObjectId != null &&
-            (user.Status == UserStatuses.Active || user.Status == UserStatuses.Pending) &&
-            !db.UserIdentities.Any(identity => identity.UserId == id &&
-                identity.IdentityProvider == "Firebase" && identity.RevokedAt == null), ct);
+    internal static async Task<bool> IsMigrationTargetAsync(UserDataSession db, Guid id, CancellationToken ct)
+    {
+        var user = await db.UserAsync(id, ct, track: false);
+        return user is { EntraObjectId: not null, Status: UserStatuses.Active or UserStatuses.Pending } &&
+            await CosmosIdentityRepository.FindForUserAsync(db, id, ct) is null;
+    }
 
     private InvitationChange StageIssue(Guid actor, string email, string initialRole, Guid? target,
         DateTime now, DateTime expiry)

@@ -31,6 +31,7 @@ internal sealed class AuthorizationApiFactory<TProgram>(string environment)
         ["M2MClients:UserAuthorization:Scope"] = "api://authorization/.default",
         ["ConnectionStrings:DefaultConnection"] = "Server=unused;Database=authorization;Trusted_Connection=True",
         ["ImportJob:ExecutionMode"] = "Local",
+        ["Cosmos:Endpoint"] = "https://cosmos.example.test/",
         ["ConnectionStrings:ImportTasks"] = "Server=unused;Database=authorization;Trusted_Connection=True",
         ["ConnectionStrings:Redis"] = "",
         ["BlobStorage:ConnectionString"] = "UseDevelopmentStorage=true",

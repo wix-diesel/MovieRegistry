@@ -9,12 +9,16 @@ using UserManager.API.Infrastructures.Repository;
 namespace UserManager.API.Application.Services;
 
 /// <summary>招待受諾と登録済み本人の再確認が共有する文書操作の記録処理。</summary>
-public sealed class DocumentActionService(UserDbContext db, DocumentStatusService statusService, IUserIdentityRepository identities)
+public sealed class DocumentActionService(UserDataSession db, DocumentStatusService statusService, IUserIdentityRepository identities)
 {
     /// <summary>登録済み本人の操作を確定し、再送には保存済みの操作日時を返す。</summary>
-    public async Task<Result<DocumentActionsResponseDto>> RecordForUserAsync(
+    public Task<Result<DocumentActionsResponseDto>> RecordForUserAsync(
         string issuer, string uid, DateTime authenticatedAt, IReadOnlyList<DocumentActionSubmissionDto?>? actions,
-        CancellationToken ct)
+        CancellationToken ct) => RecordForUserCoreAsync(issuer, uid, authenticatedAt, actions, ct, 2);
+
+    private async Task<Result<DocumentActionsResponseDto>> RecordForUserCoreAsync(
+        string issuer, string uid, DateTime authenticatedAt, IReadOnlyList<DocumentActionSubmissionDto?>? actions,
+        CancellationToken ct, int retries)
     {
         if (Validate(actions) is not { Count: > 0 } submitted)
             return Reject<DocumentActionsResponseDto>(FirebaseAdminUserErrorKind.Validation, "invalid_document_actions");
@@ -28,8 +32,8 @@ public sealed class DocumentActionService(UserDbContext db, DocumentStatusServic
             if (identity is null)
                 return Reject<DocumentActionsResponseDto>(FirebaseAdminUserErrorKind.NotFound, "document_user_not_found");
 
-            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, token);
-            var user = await db.UserForUpdate(identity.UserId).AsNoTracking().SingleOrDefaultAsync(token);
+            await using var transaction = await db.BeginAsync(token, IsolationLevel.RepeatableRead);
+            var user = await db.UserForUpdateAsync(identity.UserId, token);
             // 本人行のロック待機中に紐付けが失効していないかを再確認し、確定まで読み取りロックを保持する。
             var currentIdentity = await identities.GetActiveFirebaseAsync(issuer, uid, token);
             if (user is null || currentIdentity is null || currentIdentity.Id != identity.Id || currentIdentity.UserId != identity.UserId)
@@ -47,6 +51,11 @@ public sealed class DocumentActionService(UserDbContext db, DocumentStatusServic
             await transaction.CommitAsync(token);
             return Result.FromValue(new DocumentActionsResponseDto(result.Value.Actions));
         }
+        catch (DbUpdateConcurrencyException) when (retries > 0)
+        {
+            db.Clear();
+            return await RecordForUserCoreAsync(issuer, uid, authenticatedAt, actions, ct, retries - 1);
+        }
         catch (Exception error) when (error is DbException or DbUpdateException or TimeoutException or InvalidOperationException ||
                                       error is OperationCanceledException && !ct.IsCancellationRequested)
         {
@@ -63,7 +72,7 @@ public sealed class DocumentActionService(UserDbContext db, DocumentStatusServic
     public async Task<Result<DateTime>> StageAsync(Guid userId, IReadOnlyList<DocumentActionSubmissionDto?>? actions,
         string source, CancellationToken ct)
     {
-        if (db.Database.CurrentTransaction is null)
+        if (!db.InTransaction)
             throw new InvalidOperationException("文書操作の記録には呼び出し元のトランザクションが必要です。");
         if (string.IsNullOrWhiteSpace(source) || source.Length > 64)
             throw new ArgumentException("記録元は 1〜64 文字で指定してください。", nameof(source));
@@ -71,7 +80,7 @@ public sealed class DocumentActionService(UserDbContext db, DocumentStatusServic
         if (Validate(actions) is not { } submitted)
             return Reject<DateTime>(FirebaseAdminUserErrorKind.Validation, "invalid_document_actions");
 
-        var user = await db.UserForUpdate(userId).AsNoTracking().SingleOrDefaultAsync(ct);
+        var user = await db.UserForUpdateAsync(userId, ct);
         if (user is null)
             return Reject<DateTime>(FirebaseAdminUserErrorKind.NotFound, "document_user_not_found");
 
@@ -108,6 +117,7 @@ public sealed class DocumentActionService(UserDbContext db, DocumentStatusServic
             return Result.FromException<StagedSubmission>(result.Error!);
 
         var status = result.Value;
+        db.RequireBefore(status.NextEffectiveAt);
         if (status.Terms.CurrentVersion is null || status.Privacy.CurrentVersion is null)
             return Reject<StagedSubmission>(FirebaseAdminUserErrorKind.Unavailable, "document_status_unavailable");
 
@@ -137,12 +147,12 @@ public sealed class DocumentActionService(UserDbContext db, DocumentStatusServic
     {
         var termsVersion = submitted.GetValueOrDefault("Terms")?.Version;
         var privacyVersion = submitted.GetValueOrDefault("Privacy")?.Version;
-        var recorded = await db.DocumentActions.AsNoTracking().Where(action => action.UserId == userId &&
+        var recorded = (await db.QueryAsync((DocumentAction action) => action.UserId == userId &&
             (action.Kind == "Terms" && action.Version == termsVersion ||
-             action.Kind == "Privacy" && action.Version == privacyVersion))
+             action.Kind == "Privacy" && action.Version == privacyVersion), ct))
             .OrderByDescending(action => action.Kind)
             .Select(action => new RecordedDocumentActionDto(action.Kind, action.Version, action.Action, action.ActedAt))
-            .ToListAsync(ct);
+            .ToList();
 
         return recorded.Count == submitted.Count && recorded.All(action => submitted[action.Kind].Action == action.Action)
             ? recorded : null;

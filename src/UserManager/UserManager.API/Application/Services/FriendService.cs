@@ -1,24 +1,31 @@
 using System.Data.Common;
 using System.Security.Cryptography;
 using DotNext;
-using Microsoft.EntityFrameworkCore;
 using MovieCollector.Shared.Authorization;
 using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Application.Services;
 
 /// <summary>フレンドコードと相互登録の成立・解除を管理する。</summary>
-public sealed class FriendService(UserDbContext db, UserManagementUnitOfWork changes)
+public sealed class FriendService(UserDataSession db, UserManagementUnitOfWork changes)
 {
-    private IQueryable<User> ActiveUsers => db.Users.AsNoTracking().Where(u => u.Status == UserStatuses.Active);
+    private async Task<User?> ActiveAsync(Guid id, CancellationToken ct)
+    {
+        var user = await db.UserAsync(id, ct, track: false);
+        return user?.Status == UserStatuses.Active ? user : null;
+    }
+
+    private Task<FriendRegistration?> DirectionAsync(Guid actor, Guid target, CancellationToken ct, bool track = false) =>
+        db.FindAsync(UserDataKeys.Friend(actor, target), (FriendRegistration r) => r.UserId == actor &&
+            r.FriendId == target, ct, track);
 
     internal Task<Result<string>> GetCodeAsync(Guid actor, bool regenerate, CancellationToken ct) =>
         changes.ExecuteFriendChangeAsync(async () =>
         {
-            if (!await ActiveUsers.AnyAsync(u => u.UserId == actor, ct))
+            if (await ActiveAsync(actor, ct) is null)
                 return Invalid<string>();
 
-            var current = await db.FriendCodes.SingleOrDefaultAsync(c => c.UserId == actor, ct);
+            var current = await db.FindAsync(UserDataKeys.Code(actor), (FriendCode c) => c.UserId == actor, ct);
             if (current is not null && !regenerate)
                 return Result.FromValue(current.Code);
 
@@ -38,30 +45,29 @@ public sealed class FriendService(UserDbContext db, UserManagementUnitOfWork cha
 
         return changes.ExecuteFriendChangeAsync(async () =>
         {
-            var target = await (from c in db.FriendCodes
-                                join u in ActiveUsers on c.UserId equals u.UserId
-                                where c.Code == code
-                                select c.UserId).SingleOrDefaultAsync(ct);
-            if (target == Guid.Empty || target == actor || !await ActiveUsers.AnyAsync(u => u.UserId == actor, ct))
+            var found = await db.FindUniqueAsync("friend-code", [code], (FriendCode c) => c.Code == code, ct);
+            if (found is null || found.UserId == actor || await ActiveAsync(actor, ct) is null ||
+                await ActiveAsync(found.UserId, ct) is null)
                 return Invalid<bool>();
 
-            var registrations = db.FriendRegistrations;
-            if (!await registrations.AnyAsync(r => r.UserId == actor && r.FriendId == target, ct))
-                registrations.Add(new FriendRegistration { UserId = actor, FriendId = target });
+            var target = found.UserId;
+            if (await DirectionAsync(actor, target, ct) is null)
+                db.FriendRegistrations.Add(new FriendRegistration { UserId = actor, FriendId = target });
 
-            return Result.FromValue(await registrations.AnyAsync(r => r.UserId == target && r.FriendId == actor, ct));
+            return Result.FromValue(await DirectionAsync(target, actor, ct) is not null);
         }, ct);
     }
 
     internal Task<Result<bool>> RemoveAsync(Guid actor, Guid target, CancellationToken ct) =>
         changes.ExecuteFriendChangeAsync(async () =>
         {
-            var pair = await db.FriendRegistrations.Where(r =>
-                (r.UserId == actor && r.FriendId == target) ||
-                (r.UserId == target && r.FriendId == actor)).ToListAsync(ct);
             // 未成立の相手側の登録有無を応答で明かさない。
-            if (pair.Any(r => r.UserId == actor))
-                db.FriendRegistrations.RemoveRange(pair);
+            if (await DirectionAsync(actor, target, ct, track: true) is { } own)
+            {
+                db.Remove(own);
+                if (await DirectionAsync(target, actor, ct, track: true) is { } reverse && !ReferenceEquals(own, reverse))
+                    db.Remove(reverse);
+            }
             return Result.FromValue(true);
         }, ct);
 
@@ -70,14 +76,22 @@ public sealed class FriendService(UserDbContext db, UserManagementUnitOfWork cha
     {
         try
         {
-            var friends = await (from outgoing in db.FriendRegistrations
-                                 join u in ActiveUsers on outgoing.FriendId equals u.UserId
-                                 where outgoing.UserId == actor && u.UserId != actor &&
-                                     ActiveUsers.Any(a => a.UserId == actor) &&
-                                     db.FriendRegistrations.Any(r => r.UserId == u.UserId && r.FriendId == actor)
-                                 orderby u.UserName, u.UserId
-                                 select new FriendIdentity(u.UserId, Alias(u.UserName))).ToArrayAsync(ct);
-            return Result.FromValue(friends);
+            return Result.FromValue(await db.ReadConsistentAsync(async () =>
+            {
+                if (await ActiveAsync(actor, ct) is null)
+                    return [];
+                var outgoing = await db.QueryAsync((FriendRegistration r) => r.UserId == actor, ct);
+                List<User> friends = [];
+                foreach (var link in outgoing)
+                {
+                    if (link.FriendId != actor && await DirectionAsync(link.FriendId, actor, ct) is not null &&
+                        await ActiveAsync(link.FriendId, ct) is { } active)
+                        friends.Add(active);
+                }
+
+                return friends.OrderBy(u => u.UserName, StringComparer.Ordinal).ThenBy(u => u.UserId)
+                    .Select(u => new FriendIdentity(u.UserId, Alias(u.UserName))).ToArray();
+            }, ct));
         }
         catch (Exception ex) when (ex is DbException or TimeoutException or InvalidOperationException)
         {

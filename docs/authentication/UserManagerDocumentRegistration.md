@@ -1,6 +1,6 @@
 # 規約とポリシーの新版登録
 
-`StoreDocumentMarkdownReference` マイグレーションを適用する。UserManager API と登録コマンドの両方で、`ConnectionStrings__DefaultConnection` を対象の UserManager DB、`BlobStorage__ConnectionString` を対象環境のストレージアカウント、`Documents__MarkdownContainer` を規約・ポリシー用の非公開コンテナ名（例 `legal-documents`）に設定する。
+UserManager API と登録コマンドの両方で、`Cosmos__Endpoint`、`BlobStorage__ConnectionString`、`Documents__MarkdownContainer` を対象環境に合わせて設定する。Cosmos DB の認証とローカル Emulator の設定は [接続手順](UserManagerCosmosFoundation.md#api-と-cli-の接続設定)を参照。本文の非公開 Blob コンテナ名には、たとえば `legal-documents` を指定する。
 
 ## Markdown の配置と版の登録
 

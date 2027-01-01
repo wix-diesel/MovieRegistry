@@ -40,6 +40,7 @@ $variables = @{
   MOVIEREGISTRY_REGISTER_ENV = Resolve-Input $RegisterEnvFile 'register.env'
   MOVIEREGISTRY_USERMANAGER_ENV = Resolve-Input $UserManagerEnvFile 'usermanager.env'
   MOVIEREGISTRY_FIREBASE_CREDENTIAL = Resolve-Input $FirebaseAdminCredentialFile 'firebase-admin.json'
+  MOVIEREGISTRY_COSMOS_CERTIFICATE = Join-Path $environment 'cosmos-emulator.pem'
   MOVIEREGISTRY_IMPORT_ENABLED = if ($WithoutImport) { 'false' } else { 'true' }
 }
 if ($project -ne 'movieregistry-local') {
@@ -73,6 +74,10 @@ try {
     docker build -f (Join-Path $PSScriptRoot 'ImportService/MovieRegistry.Import.API/Dockerfile') -t movieregister:local-firebase $root
     docker build -f (Join-Path $PSScriptRoot 'UserManager/UserManager.API/Dockerfile') -t usermanager:local-firebase $root
     docker build -f (Join-Path $PSScriptRoot 'Web/MovieRegistry.Web/Dockerfile.dev') -t moviecollector-ui:local-firebase (Join-Path $PSScriptRoot 'Web/MovieRegistry.Web')
+    docker @composeArgs up -d --wait --wait-timeout 150 usermanager-cosmos
+    $certificate = docker @composeArgs exec -T usermanager-cosmos bash -o pipefail -c 'openssl s_client -connect localhost:8081 -servername localhost </dev/null 2>/dev/null | openssl x509'
+    $certificate | Set-Content -LiteralPath $variables['MOVIEREGISTRY_COSMOS_CERTIFICATE'] -Encoding ascii
+    docker @composeArgs run --rm --no-deps usermanager initialize-cosmos-emulator
     docker @composeArgs up -d
   }
 }

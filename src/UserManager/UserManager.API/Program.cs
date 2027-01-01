@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using OpenTelemetry.Metrics;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using UserManager.Cosmos;
 using UserManager.API.Application.Interfaces;
 using UserManager.API.Application.Mappers;
 using UserManager.API.Application.Services;
@@ -22,6 +24,8 @@ public class Program
     /// <summary>HTTP API または運用コマンドを実行する。</summary>
     public static async Task<int> Main(string[] args)
     {
+        if (args is [InitializeCosmosEmulatorCommand.Name, ..])
+            return await InitializeCosmosEmulatorCommand.RunAsync(args[1..]);
         if (args is [ClaimsSyncJob.Command, ..])
             return await ClaimsSyncJob.RunAsync(args[1..]);
         if (args is [RegisterDocumentCommand.Name, ..])
@@ -33,7 +37,7 @@ public class Program
 
         var builder = WebApplication.CreateBuilder(args);
         builder.AddServiceDefaults();
-        builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter(DocumentMonitoring.MeterName));
+        builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddMeter(DocumentMonitoring.MeterName, CosmosStateStore.MeterName));
 
         builder.Services.AddFirebaseUserAdmin(builder.Configuration, builder.Environment);
         var firebaseAdminEnabled = builder.Configuration.GetValue<bool>("FirebaseAdmin:Enabled");
@@ -61,14 +65,6 @@ public class Program
             builder.Services.AddScoped<InvitationApprovalService>();
 
         var app = builder.Build();
-
-        // 開発・検証環境に限り設定に従って移行する。
-        if (ShouldRunMigrations(app.Configuration, app.Environment))
-        {
-            using var scope = app.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
-            db.Database.Migrate();
-        }
 
         app.MapDefaultEndpoints();
         // ACA のプローブはプロセスの応答だけを確認する。
@@ -188,12 +184,10 @@ public class Program
                 .ValidateOnStart();
         }
 
-        AddDatabase(builder.Services, builder.Configuration);
+        AddCosmosDatabase(builder.Services, builder.Configuration, builder.Environment);
         AddDocumentMarkdownStorage(builder.Services, builder.Configuration);
 
         builder.Services.AddScoped<IUserRepository, UserRepository>();
-        builder.Services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();
-        builder.Services.AddScoped<IUserInvitationRepository, UserInvitationRepository>();
         builder.Services.AddScoped<UserManagementUnitOfWork>();
         builder.Services.AddScoped<IUserManagementUnitOfWork>(sp => sp.GetRequiredService<UserManagementUnitOfWork>());
         builder.Services.AddScoped<IUserService, UserService>();
@@ -223,11 +217,42 @@ public class Program
         new(configuration["BlobStorage:ConnectionString"],
             new BlobClientOptions(BlobClientOptions.ServiceVersion.V2024_11_04));
 
-    internal static void AddDatabase(IServiceCollection services, IConfiguration configuration)
+    internal static void AddCosmosDatabase(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
     {
-        var connectionString = ConfigureSqlConnectionPool(configuration.GetConnectionString("DefaultConnection"));
-        services.AddDbContext<UserDbContext>(options => options.UseSqlServer(connectionString));
-        services.AddScoped<IClaimsSyncStateRepository, ClaimsSyncStateRepository>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton(_ =>
+        {
+            var endpoint = new Uri(configuration["Cosmos:Endpoint"] ??
+                throw new InvalidOperationException("Cosmos:Endpoint を設定してください。"));
+            if (environment.IsDevelopment() && configuration["Cosmos:EmulatorCertificatePath"] is { Length: > 0 } certificate)
+                return UserManagerCosmosClient.CreateEmulator(endpoint, certificate);
+            return UserManagerCosmosClient.Create(endpoint, configuration["Cosmos:ManagedIdentityClientId"]);
+        });
+        services.TryAddSingleton(sp => new CosmosStateStore(sp.GetRequiredService<Microsoft.Azure.Cosmos.CosmosClient>())
+        {
+            UseServerDeadlines = !(environment.IsDevelopment() &&
+                configuration["Cosmos:EmulatorCertificatePath"] is { Length: > 0 })
+        });
+        services.TryAddScoped<UserDataSession, CosmosUserDataSession>();
+        services.TryAddScoped<IUserIdentityRepository, CosmosIdentityRepository>();
+        services.TryAddScoped<IUserInvitationRepository, CosmosInvitationRepository>();
+        services.TryAddScoped<IClaimsSyncPersistence, CosmosClaimsSyncPersistence>();
+        services.TryAddScoped<IClaimsSyncStateRepository, ClaimsSyncStateRepository>();
+    }
+
+    // 旧版の SQL 回帰試験専用。実行ホストの設定からは選択できない。
+    internal static void AddLegacySqlTestDatabase(IServiceCollection services, string? connection)
+    {
+        services.AddDbContext<UserDbContext>(options => options.UseSqlServer(ConfigureSqlConnectionPool(connection)));
+        AddLegacySqlTestServices(services);
+    }
+
+    internal static void AddLegacySqlTestServices(IServiceCollection services)
+    {
+        services.AddScoped<UserDataSession>(sp => new SqlUserDataSession(sp.GetRequiredService<UserDbContext>()));
+        services.AddScoped<ICurrentUserStateReader, CurrentUserSqlStateReader>();
+        services.AddScoped<IUserIdentityRepository, UserIdentityRepository>();
+        services.AddScoped<IUserInvitationRepository, UserInvitationRepository>();
+        services.AddScoped<IClaimsSyncPersistence, ClaimsSyncExecutionRepository>();
     }
 }
-

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -50,19 +49,18 @@ internal static class IdentityMaintenanceCommand
                 EnvironmentName = environment
             });
             host.Configuration.AddEnvironmentVariables();
-            var connection = host.Configuration["IDENTITY_MIGRATION_USERMANAGER"];
             var project = host.Configuration["Firebase:ProjectId"];
-            if (string.IsNullOrWhiteSpace(connection) || string.IsNullOrWhiteSpace(project) || request is null ||
+            if (string.IsNullOrWhiteSpace(project) || request is null ||
                 !IdentityMaintenanceService.IsValid(mode, request, project))
                 throw new ArgumentException();
-            host.Services.AddDbContext<UserDbContext>(builder => builder.UseSqlServer(connection));
+            UserManager.API.Program.AddCosmosDatabase(host.Services, host.Configuration, host.Environment);
             host.Services.AddFirebaseUserAdmin(host.Configuration, host.Environment);
 
             await using var services = host.Services.BuildServiceProvider();
             await using var scope = services.CreateAsyncScope();
             var sp = scope.ServiceProvider;
-            var service = new IdentityMaintenanceService(sp.GetRequiredService<UserDbContext>(),
-                sp.GetRequiredService<DbContextOptions<UserDbContext>>(), sp.GetRequiredService<IFirebaseUserAdmin>(),
+            var service = new IdentityMaintenanceService(sp.GetRequiredService<UserDataSession>(),
+                sp.GetRequiredService<IClaimsSyncPersistence>(), sp.GetRequiredService<IFirebaseUserAdmin>(),
                 sp.GetRequiredService<IClaimsSyncService>(), TimeProvider.System, project);
             var idToken = (await ReadPrivateAsync(values["--id-token-file"], ct)).Trim();
 

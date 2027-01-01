@@ -31,12 +31,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\UserManager.Cosmos\UserManager.Cosmos.csproj" />
     <ProjectReference Include="..\..\Shared\MovieCollector.Shared\MovieCollector.Shared.csproj" />
     <ProjectReference Include="..\..\Shared\MovieCollector.ServiceDefaults\MovieCollector.ServiceDefaults.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="UserManager.Tests" />
+    <InternalsVisibleTo Include="UserManager.Cosmos.Tests" />
+    <InternalsVisibleTo Include="MovieRegistry.E2EHost" />
     <InternalsVisibleTo Include="IdentityMigration.CLI" />
   </ItemGroup>
 

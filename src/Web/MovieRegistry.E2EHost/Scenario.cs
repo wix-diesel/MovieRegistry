@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using UserManager.Cosmos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MovieRegistry.Catalog.API.Application.FileStorage;
@@ -57,8 +58,11 @@ internal sealed class Scenario : IAsyncDisposable
     internal long TagId { get; private set; }
     private readonly string payloadRoot = Path.Combine(Path.GetTempPath(), "movie-registry-e2e", Guid.NewGuid().ToString("N"));
 
-    internal Scenario(string sourceRoot, bool emulator, bool friendsEnabled)
+    private readonly Microsoft.Azure.Cosmos.Container state;
+
+    internal Scenario(string sourceRoot, bool emulator, bool friendsEnabled, Microsoft.Azure.Cosmos.Container state)
     {
+        this.state = state;
         Images = new TestImages(Id);
         var collectorSettings = EntraSettings(ApplicationPermissions.CatalogImport, RegisterCaller);
         collectorSettings["Friends:Enabled"] = friendsEnabled.ToString();
@@ -95,7 +99,7 @@ internal sealed class Scenario : IAsyncDisposable
         CollectorClient = Collector.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         UserManager = new(Path.Combine(sourceRoot, "UserManager/UserManager.API"), services =>
         {
-            TestDatabase.Replace<UserDbContext>(services);
+            services.AddSingleton(new CosmosStateStore(state));
             services.AddSingleton<IFirebaseUserAdmin, TestFirebaseAdmin>();
             services.RemoveAll<IThumbnailStorageService>();
             services.AddSingleton<IThumbnailStorageService>(Images);
@@ -129,16 +133,15 @@ internal sealed class Scenario : IAsyncDisposable
     internal async Task InitializeAsync()
     {
         await TestDatabase.CreateAsync<MovieDbContext>(Collector.Services);
-        await TestDatabase.CreateAsync<UserDbContext>(UserManager.Services);
         await TestDatabase.CreateAsync<ImportTaskDbContext>(Register.Services);
         await using (var scope = UserManager.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<UserDataSession>();
             foreach (var (key, user) in Users.Where(entry => entry.Key is not ("newUser" or "noRole")))
             {
                 db.Users.Add(new UserEntity
                 {
-                    UserId = user.Id, UserName = user.Name, RowVersion = Guid.NewGuid().ToByteArray(),
+                    UserId = user.Id, UserName = user.Name,
                     Email = $"{user.Id}@example.test", Role = user.Role, Status = "Active",
                 });
                 db.UserIdentities.Add(new UserIdentity
@@ -148,7 +151,7 @@ internal sealed class Scenario : IAsyncDisposable
                 db.ClaimsSyncStates.Add(new ClaimsSyncState
                 {
                     UserId = user.Id, DesiredVersion = 1, SyncedVersion = 1, PendingActions = ClaimsSyncActions.None,
-                    Status = ClaimsSyncStatuses.Synced, RowVersion = Guid.NewGuid().ToByteArray(),
+                    Status = ClaimsSyncStatuses.Synced,
                 });
             }
             await db.SaveChangesAsync();
@@ -195,6 +198,7 @@ internal sealed class Scenario : IAsyncDisposable
     {
         RegisterClient.Dispose(); UserClient.Dispose(); CollectorClient.Dispose();
         await Register.DisposeAsync(); await UserManager.DisposeAsync(); await Collector.DisposeAsync();
+        await state.DeleteContainerAsync();
         if (Directory.Exists(payloadRoot)) Directory.Delete(payloadRoot, true);
     }
 }

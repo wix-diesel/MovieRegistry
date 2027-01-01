@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.EntityFrameworkCore;
 using UserManager.API.Infrastructures.Repository;
 
 namespace UserManager.API.Cli;
@@ -23,7 +22,7 @@ internal static class CancelDocumentCommand
         {
             using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<UserDataSession>();
             if (!await CancelAsync(db, args[0], version, CancellationToken.None))
             {
                 Console.Error.WriteLine("指定した版が存在しないか、施行済みまたは取消済みです。");
@@ -40,19 +39,19 @@ internal static class CancelDocumentCommand
         }
     }
 
-    /// <summary>DB の UTC 時刻を一度だけ取得し、施行前の判定と取消日時の記録に使用する。</summary>
-    internal static async Task<bool> CancelAsync(UserDbContext db, string kind, int version, CancellationToken ct)
+    internal static async Task<bool> CancelAsync(UserDataSession db, string kind, int version, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await db.BeginAsync(ct);
         await UserManagementUnitOfWork.LockDocumentVersionAsync(db, kind, ct);
-        var count = await db.Database.ExecuteSqlAsync($"""
-            DECLARE @now datetime2(7) = SYSUTCDATETIME();
-            UPDATE [DocumentVersions]
-            SET [CancelledAt] = @now
-            WHERE [Kind] = {kind} AND [Version] = {version}
-                AND [CancelledAt] IS NULL AND @now < [EffectiveAt];
-            """, ct);
+        var document = await db.FindAsync(UserDataKeys.Document(kind, version),
+            (DocumentVersion d) => d.Kind == kind && d.Version == version, ct);
+        var now = await db.UtcNowAsync(ct);
+        if (document is null || document.CancelledAt is not null || now >= document.EffectiveAt)
+            return false;
+        db.RequireBefore(document.EffectiveAt);
+        document.CancelledAt = now;
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return count == 1;
+        return true;
     }
 }

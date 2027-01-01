@@ -2,8 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Azure;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
-using UserManager.API.Domain.Entities;
 using UserManager.API.Infrastructure.Storage;
 using UserManager.API.Infrastructures.Repository;
 
@@ -42,11 +40,8 @@ internal static class RegisterDocumentCommand
             stage = "サービスの初期化";
             using var host = DocumentCommandHost.Build();
             await using var scope = host.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
+            var db = scope.ServiceProvider.GetRequiredService<UserDataSession>();
             var storage = scope.ServiceProvider.GetRequiredService<DocumentMarkdownStorage>();
-            stage = "DB マイグレーションの確認";
-            if ((await db.Database.GetPendingMigrationsAsync(CancellationToken.None)).Any())
-                throw new InvalidDataException("UserManager DB に未適用のマイグレーションがあります。Prepare MovieRegistry databases の Apply を実行してください。");
             await RegisterAsync(db, storage, document, CancellationToken.None, current => stage = current);
             Console.WriteLine($"{document.Kind} 第 {document.Version} 版を登録しました。");
             return 0;
@@ -100,7 +95,7 @@ internal static class RegisterDocumentCommand
     }
 
     /// <summary>配信済みの本文を確認し、照合値と版情報を DB に登録する。</summary>
-    internal static async Task RegisterAsync(UserDbContext db, DocumentMarkdownStorage storage, DocumentVersion document,
+    internal static async Task RegisterAsync(UserDataSession db, DocumentMarkdownStorage storage, DocumentVersion document,
         CancellationToken ct, Action<string>? setStage = null)
     {
         setStage?.Invoke("Markdown の取得");
@@ -111,15 +106,15 @@ internal static class RegisterDocumentCommand
     }
 
     /// <summary>初版の競合も防ぐため文書単位で排他し、取消済みを含む全版と比較する。</summary>
-    internal static async Task InsertAsync(UserDbContext db, DocumentVersion document, CancellationToken ct)
+    internal static async Task InsertAsync(UserDataSession db, DocumentVersion document, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await using var transaction = await db.BeginAsync(ct);
         await UserManagementUnitOfWork.LockDocumentVersionAsync(db, document.Kind, ct);
 
-        var versions = db.DocumentVersions.Where(d => d.Kind == document.Kind);
-        if (document.Version != 1 && !await versions.AnyAsync(ct))
+        var versions = await db.QueryAsync((DocumentVersion d) => d.Kind == document.Kind, ct);
+        if (document.Version != 1 && versions.Count == 0)
             throw new InvalidDataException("初版は版番号 1 で登録してください。");
-        if (await versions.AnyAsync(d => d.Version >= document.Version || d.EffectiveAt >= document.EffectiveAt, ct))
+        if (versions.Any(d => d.Version >= document.Version || d.EffectiveAt >= document.EffectiveAt))
             throw new InvalidDataException("版番号と施行日時はどちらも登録済みの全版より後にしてください。");
 
         db.DocumentVersions.Add(document);

@@ -74,19 +74,22 @@ public sealed class CancelDocumentCommandSqlServerTests
         PublishedAt = effective.AddDays(-1), EffectiveAt = effective, RequiresAction = true
     };
 
-    /// <summary>境界テストの更新 SQL に限り、DB の現在時刻を固定する。</summary>
+    /// <summary>境界テストの時刻取得 SQL に限り、DB の現在時刻を固定する。</summary>
     private sealed class DatabaseClock : DbCommandInterceptor
     {
         /// <summary>判定に使用する UTC 時刻。</summary>
         public DateTime Now { get; set; }
 
         /// <summary>SQL Server の時刻関数を同じ精度のパラメーターに置き換える。</summary>
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            command.CommandText = command.CommandText.Replace("SYSUTCDATETIME()", "@fixedTime");
-            command.Parameters.Add(new SqlParameter("@fixedTime", System.Data.SqlDbType.DateTime2) { Value = Now });
+            if (command.CommandText.Contains("SYSUTCDATETIME()", StringComparison.Ordinal))
+            {
+                command.CommandText = command.CommandText.Replace("SYSUTCDATETIME()", "@fixedTime", StringComparison.Ordinal);
+                command.Parameters.Add(new SqlParameter("@fixedTime", System.Data.SqlDbType.DateTime2) { Value = Now });
+            }
             return ValueTask.FromResult(result);
         }
     }

@@ -5,9 +5,10 @@ namespace UserManager.API.Infrastructures.Repository;
 /// </summary>
 public class UserAuditLogRepository : IUserAuditLogRepository
 {
-    private readonly UserDbContext _context;
+    private readonly UserDataSession _context;
 
-    public UserAuditLogRepository(UserDbContext context)
+    /// <summary>監査ログを保存するセッションを受け取る。</summary>
+    public UserAuditLogRepository(UserDataSession context)
     {
         _context = context;
     }
