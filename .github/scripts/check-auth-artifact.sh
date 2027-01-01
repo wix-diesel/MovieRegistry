@@ -73,6 +73,10 @@ else
     container=
 fi
 
+if [[ "$service" == usermanager-api ]]; then
+    options+=(-e Cosmos__Endpoint=https://cosmos.example.test/)
+fi
+
 if [[ "$service" == import-api ]]; then
     # 単発モードの入口と、本番環境で明示したローカル実行方式の両方を確認する。
     docker run --rm "$image" import --help | grep -F 'import --task-id' >/dev/null
