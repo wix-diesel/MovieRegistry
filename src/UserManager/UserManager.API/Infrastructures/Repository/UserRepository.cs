@@ -7,6 +7,7 @@ public class UserRepository : IUserRepository
 {
     private readonly UserDataSession _context;
 
+    /// <summary>ユーザーを読み書きするセッションを受け取る。</summary>
     public UserRepository(UserDataSession context)
     {
         _context = context;

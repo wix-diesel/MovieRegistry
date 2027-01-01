@@ -13,12 +13,19 @@ public class UserMapper
         UserId = entity.UserId,
         Email = entity.Email,
         UserName = entity.UserName,
-        ThumbnailBlobName = entity.ThumbnailUrl?.StartsWith($"thumbnails/{entity.UserId:D}/", StringComparison.Ordinal) == true
-            ? entity.ThumbnailUrl : null,
+        ThumbnailBlobName = GetThumbnailBlobName(entity),
         ThumbnailUrl = entity.ThumbnailUrl != null
             ? $"/api/v1/users/{entity.UserId}/thumbnail?v={entity.UpdatedAt.Ticks}"
             : null,
     };
+
+    internal static string? GetThumbnailBlobName(User entity) =>
+        entity.ThumbnailUrl switch
+        {
+            null => null,
+            var name when name.StartsWith($"thumbnails/{entity.UserId:D}/", StringComparison.Ordinal) => name,
+            _ => $"thumbnails/{entity.UserId:D}"
+        };
 
     internal UserDto ToFirebaseDto(User entity, ClaimsSyncState? sync)
     {

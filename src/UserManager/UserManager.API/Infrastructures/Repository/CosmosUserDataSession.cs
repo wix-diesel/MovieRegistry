@@ -446,9 +446,11 @@ internal sealed class CosmosUserDataSession(CosmosStateStore store, TimeProvider
     private sealed record Document<T>(string Id, string Pk, string Type, int SchemaVersion, T Value)
     {
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        /// <summary>候補者の発行者と UID を照会するためのダイジェスト。</summary>
         public string? ApplicantKey { get; init; }
 
         [JsonProperty("_etag", NullValueHandling = NullValueHandling.Ignore)]
+        /// <summary>Cosmos DB が付与した項目の版。</summary>
         public string? ETag { get; init; }
     }
 
@@ -479,6 +481,7 @@ internal sealed class CosmosUserDataSession(CosmosStateStore store, TimeProvider
             committed = true;
         }
 
+        /// <inheritdoc />
         public override ValueTask DisposeAsync()
         {
             session.transaction = null;

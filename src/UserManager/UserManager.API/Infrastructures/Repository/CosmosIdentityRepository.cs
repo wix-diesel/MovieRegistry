@@ -2,12 +2,15 @@ namespace UserManager.API.Infrastructures.Repository;
 
 internal sealed class CosmosIdentityRepository(UserDataSession db) : IUserIdentityRepository
 {
+    /// <inheritdoc />
     public Task<UserIdentity?> GetActiveFirebaseAsync(string issuer, string uid, CancellationToken ct = default) =>
         FindByUidAsync(db, issuer, uid, ct, active: true);
 
+    /// <inheritdoc />
     public Task<UserIdentity?> GetActiveForUserAsync(Guid userId, CancellationToken ct = default) =>
         FindForUserAsync(db, userId, ct, track: true);
 
+    /// <inheritdoc />
     public async Task AddAsync(UserIdentity identity, CancellationToken ct = default)
     {
         db.Add(identity);

@@ -7,11 +7,14 @@ namespace UserManager.API.Infrastructures.Repository;
 internal sealed class CurrentUserCosmosStateReader(UserDataSession db, ILogger<CurrentUserCosmosStateReader> logger)
     : ICurrentUserStateReader
 {
+    /// <summary>同じ業務トランザクション内で最新権限を再確認できるかを示す。</summary>
     public bool CanRecheckInCurrentTransaction => db.CanRecheck;
 
+    /// <summary>Firebase UID で最新権限の状態を取得する。</summary>
     public Task<Result<CurrentUserState?>> ReadByUidAsync(string issuer, string uid, CancellationToken ct) =>
         ReadAsync(issuer, token => CosmosIdentityRepository.FindByUidAsync(db, issuer, uid, token, active: true), ct);
 
+    /// <summary>内部ユーザー ID で最新権限の状態を取得する。</summary>
     public Task<Result<CurrentUserState?>> ReadByUserIdAsync(string issuer, Guid userId, CancellationToken ct) =>
         ReadAsync(issuer, token => CosmosIdentityRepository.FindForUserAsync(db, userId, token), ct);
 

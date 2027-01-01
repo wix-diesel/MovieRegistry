@@ -4,9 +4,11 @@ namespace UserManager.API.Infrastructures.Repository;
 
 internal sealed class CosmosInvitationRepository(UserDataSession db) : IUserInvitationRepository
 {
+    /// <inheritdoc />
     public Task<UserInvitation?> GetAsync(Guid id, CancellationToken ct = default) =>
         db.FindAsync(UserDataKeys.Invite(id), (UserInvitation i) => i.Id == id, ct);
 
+    /// <inheritdoc />
     public Task<UserInvitation?> GetByTokenHashAsync(byte[] tokenHash, CancellationToken ct = default) =>
         FindByTokenAsync(db, tokenHash, ct);
 
@@ -19,6 +21,7 @@ internal sealed class CosmosInvitationRepository(UserDataSession db) : IUserInvi
             (UserInvitation i) => i.TokenHash.SequenceEqual(tokenHash), ct);
     }
 
+    /// <inheritdoc />
     public void Add(UserInvitation invitation)
     {
         ValidateHash(invitation.TokenHash);
@@ -27,6 +30,7 @@ internal sealed class CosmosInvitationRepository(UserDataSession db) : IUserInvi
         db.Add(invitation);
     }
 
+    /// <inheritdoc />
     public async Task<bool> TryClaimAsync(Guid id, byte[] expectedRowVersion, InvitationClaim claim, CancellationToken ct = default)
     {
         ValidateHash(claim.ChallengeHash);

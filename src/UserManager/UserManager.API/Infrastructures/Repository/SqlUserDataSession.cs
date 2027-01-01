@@ -66,6 +66,7 @@ internal sealed class SqlUserDataSession(UserDbContext db) : UserDataSession
     private sealed class SqlTransaction(IDbContextTransaction transaction) : Transaction
     {
         internal override Task CommitAsync(CancellationToken ct) => transaction.CommitAsync(ct);
+        /// <inheritdoc />
         public override ValueTask DisposeAsync() => transaction.DisposeAsync();
     }
 }

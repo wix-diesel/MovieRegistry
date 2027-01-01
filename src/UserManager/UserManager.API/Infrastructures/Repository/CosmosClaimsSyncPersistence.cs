@@ -7,6 +7,7 @@ namespace UserManager.API.Infrastructures.Repository;
 
 internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimeProvider clock) : IClaimsSyncPersistence
 {
+    /// <inheritdoc />
     public IClaimsSyncSession CreateSession() => new Session(store, clock);
 
     private sealed class Session(CosmosStateStore store, TimeProvider clock) : IClaimsSyncSession
@@ -15,8 +16,10 @@ internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimePr
         private string? etag;
         private bool inFlight;
 
+        /// <inheritdoc />
         public Task OpenAsync(CancellationToken ct) => Task.CompletedTask;
 
+        /// <inheritdoc />
         public Task<ClaimsSyncTarget?> ReadAsync(Guid userId, CancellationToken ct)
         {
             var db = new CosmosUserDataSession(store, clock);
@@ -33,6 +36,7 @@ internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimePr
             }, ct);
         }
 
+        /// <inheritdoc />
         public async Task<bool> TryLockAsync(string issuer, string uid, CancellationToken ct)
         {
             var id = $"claims-lock:{UserDataKeys.Hash(issuer, uid)}";
@@ -53,6 +57,7 @@ internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimePr
             }
         }
 
+        /// <inheritdoc />
         public async Task<bool> SaveAsync(ClaimsSyncTarget target, CancellationToken ct)
         {
             var db = new CosmosUserDataSession(store, clock);
@@ -81,6 +86,7 @@ internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimePr
             }
         }
 
+        /// <inheritdoc />
         public async Task BeginFirebaseWriteAsync(long? version, CancellationToken ct)
         {
             // 更新が未確定の場合も排他を保持する。時刻やリース期限で横取りしない。
@@ -88,6 +94,7 @@ internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimePr
             await SetInFlightAsync(true, version, ct);
         }
 
+        /// <inheritdoc />
         public async Task EndFirebaseWriteAsync(CancellationToken ct)
         {
             await SetInFlightAsync(false, null, ct);
@@ -111,6 +118,7 @@ internal sealed class CosmosClaimsSyncPersistence(CosmosStateStore store, TimePr
             }
         }
 
+        /// <summary>Firebase 更新が未確定の状態を除き、所有中の UID 排他を解放する。</summary>
         public async ValueTask DisposeAsync()
         {
             if (lease is null || inFlight)

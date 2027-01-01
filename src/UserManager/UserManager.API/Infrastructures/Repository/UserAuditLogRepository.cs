@@ -7,6 +7,7 @@ public class UserAuditLogRepository : IUserAuditLogRepository
 {
     private readonly UserDataSession _context;
 
+    /// <summary>監査ログを保存するセッションを受け取る。</summary>
     public UserAuditLogRepository(UserDataSession context)
     {
         _context = context;

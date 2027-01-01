@@ -93,6 +93,7 @@ public abstract class UserDataSession
     internal abstract class Transaction : IAsyncDisposable
     {
         internal abstract Task CommitAsync(CancellationToken ct);
+        /// <summary>トランザクションのリソースと未確定の変更を解放する。</summary>
         public abstract ValueTask DisposeAsync();
     }
 }

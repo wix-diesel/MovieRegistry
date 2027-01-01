@@ -85,29 +85,49 @@ public partial class UserService
         }, ct, write: true);
 
     /// <inheritdoc />
-    public Task<Result<UserDto?>> UploadFirebaseThumbnailAsync(ClaimsIdentity identity, Stream stream,
-        string contentType, CancellationToken ct) =>
-        WithFirebaseProfileAsync(identity, async (profile, token) =>
+    public async Task<Result<UserDto?>> UploadFirebaseThumbnailAsync(ClaimsIdentity identity, Stream stream,
+        string contentType, CancellationToken ct)
+    {
+        var versioned = _db is CosmosUserDataSession;
+        string? previousBlob = null;
+        var result = await WithFirebaseProfileAsync(identity, async (profile, token) =>
         {
             var user = profile.User;
-            if (!IsProfileOwner(identity, user) || _db.InTransaction && _db is CosmosUserDataSession &&
-                !HasCurrentClaims(identity, profile))
+            if (!IsProfileOwner(identity, user) || _db.InTransaction && versioned && !HasCurrentClaims(identity, profile))
                 return null;
-            if (_db is CosmosUserDataSession)
+            if (versioned)
+            {
                 await RequireDocumentsAsync(user.UserId, token);
+                previousBlob = UserMapper.GetThumbnailBlobName(user);
+            }
 
-            var blobName = _db is CosmosUserDataSession
-                ? $"thumbnails/{user.UserId:D}/{Guid.NewGuid():N}" : $"thumbnails/{user.UserId}";
+            var blobName = versioned ? $"thumbnails/{user.UserId:D}/{Guid.NewGuid():N}" : $"thumbnails/{user.UserId:D}";
             await using var transaction = _db.InTransaction ? null : await _db.BeginAsync(token);
             user.ThumbnailUrl = blobName;
-            // 更新競合や監査の確定失敗は、固定キーへの上書き前に検出する。
+            // 固定キーを使う経路では、保存失敗を Blob の上書き前に検出する。
             await SaveProfileChangeAsync(user, UserAuditActions.ThumbnailUpdate, token);
             await _thumbnailStorage.UploadAsync(blobName, stream, contentType, token);
-            // コミットの結果が不明でも、既存の参照先となる Blob は削除しない。
             if (transaction is not null)
                 await transaction.CommitAsync(token);
             return _mapper.ToFirebaseDto(user, profile.Sync);
         }, ct, write: true);
+
+        // 新しい参照先の確定が確認できたときだけ、差し替え前の Blob を回収する。
+        if (result.IsSuccessful && result.Value is not null && previousBlob is not null)
+        {
+            using var cleanupBudget = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try
+            {
+                await _thumbnailStorage.DeleteAsync(previousBlob, cleanupBudget.Token);
+            }
+            catch (Exception)
+            {
+                _logger.LogWarning("差し替え前のサムネイルを削除できませんでした。");
+            }
+        }
+
+        return result;
+    }
 
     private async Task<Result<UserDto?>> WithFirebaseProfileAsync(ClaimsIdentity identity,
         Func<FirebaseProfile, CancellationToken, Task<UserDto?>> operation, CancellationToken ct, bool write = false)

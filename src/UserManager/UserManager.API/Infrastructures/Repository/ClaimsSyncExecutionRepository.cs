@@ -42,8 +42,10 @@ internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbConte
 
     internal sealed class Session(UserDbContext db) : IClaimsSyncSession
     {
+        /// <inheritdoc />
         public Task OpenAsync(CancellationToken ct) => db.Database.OpenConnectionAsync(ct);
 
+        /// <inheritdoc />
         public Task<ClaimsSyncTarget?> ReadAsync(Guid userId, CancellationToken ct)
         {
             var resumeReceipts = ResumeReceipts(db, userId);
@@ -55,6 +57,7 @@ internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbConte
                  resumeReceipts.Any(audit => audit.DesiredVersion == state.DesiredVersion))).SingleOrDefaultAsync(ct);
         }
 
+        /// <inheritdoc />
         public async Task<bool> TryLockAsync(string issuer, string uid, CancellationToken ct)
         {
             var resource = "ClaimsSync:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{issuer}\n{uid}")));
@@ -75,6 +78,7 @@ internal sealed class ClaimsSyncExecutionRepository(DbContextOptions<UserDbConte
             };
         }
 
+        /// <inheritdoc />
         public async Task<bool> SaveAsync(ClaimsSyncTarget target, CancellationToken ct)
         {
             var state = target.State;

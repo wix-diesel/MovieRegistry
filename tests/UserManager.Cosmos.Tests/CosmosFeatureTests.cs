@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using DotNext;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Hosting;
 using MovieCollector.Shared.Authorization;
@@ -295,6 +297,83 @@ public sealed class CosmosFeatureTests(CosmosEmulatorFixture fixture) : IClassFi
         Assert.Single(await other.QueryAsync((DocumentAction a) => a.UserId == user.UserId, Ct));
     }
 
+    /// <summary>新しい参照先が確定した後に旧 Blob を削除し、削除の失敗時も画像更新は成功とする。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThumbnailReclaimsPreviousBlobAfterCommit(bool cleanupFails)
+    {
+        var (_, store) = await fixture.CreateStoreAsync(Ct);
+        var db = Session(store);
+        var user = await SeedAsync(db, "thumbnail", AppRoles.User);
+        var previous = cleanupFails ? $"thumbnails/{user.UserId:D}/{Guid.NewGuid():N}" : $"thumbnails/{user.UserId:D}";
+        user.ThumbnailUrl = previous;
+        await db.SaveChangesAsync(Ct);
+
+        string? uploaded = null;
+        string? observedDuringDelete = null;
+        var storage = new Mock<IThumbnailStorageService>(MockBehavior.Strict);
+        storage.Setup(s => s.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), "image/png", It.IsAny<CancellationToken>()))
+            .Callback<string, Stream, string, CancellationToken>((name, _, _, _) => uploaded = name)
+            .Returns(Task.CompletedTask);
+        storage.Setup(s => s.DeleteAsync(previous, It.IsAny<CancellationToken>()))
+            .Returns(async (string _, CancellationToken ct) =>
+            {
+                observedDuringDelete = (await Session(store).UserAsync(user.UserId, ct))!.ThumbnailUrl;
+                if (cleanupFails)
+                    throw new IOException("旧画像の削除に失敗しました。");
+            });
+
+        using var image = new MemoryStream();
+        var service = ProfileService(Session(store), storage.Object);
+        var result = await service.UploadFirebaseThumbnailAsync((ClaimsIdentity)Principal(user, "thumbnail").Identity!,
+            image, "image/png", Ct);
+
+        Assert.True(result.IsSuccessful, result.Error?.Message);
+        Assert.NotNull(uploaded);
+        Assert.NotEqual(previous, uploaded);
+        Assert.Equal(uploaded, observedDuringDelete);
+        storage.Verify(s => s.DeleteAsync(previous, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>画像の保存後に業務更新が競合した場合は、どちらの Blob も削除しない。</summary>
+    [Fact]
+    public async Task ThumbnailPreservesBothBlobsIfCommitFails()
+    {
+        var (_, store) = await fixture.CreateStoreAsync(Ct);
+        var db = Session(store);
+        var user = await SeedAsync(db, "thumbnail-conflict", AppRoles.User);
+        var previous = $"thumbnails/{user.UserId:D}/{Guid.NewGuid():N}";
+        user.ThumbnailUrl = previous;
+        await db.SaveChangesAsync(Ct);
+
+        var storage = new Mock<IThumbnailStorageService>(MockBehavior.Strict);
+        storage.Setup(s => s.UploadAsync(It.IsAny<string>(), It.IsAny<Stream>(), "image/png", It.IsAny<CancellationToken>()))
+            .Returns(async (string _, Stream _, string _, CancellationToken ct) =>
+            {
+                var concurrent = Session(store);
+                var current = await concurrent.UserAsync(user.UserId, ct);
+                current!.UserName = "変更済み";
+                await concurrent.SaveChangesAsync(ct);
+            });
+
+        using var image = new MemoryStream();
+        var service = ProfileService(Session(store), storage.Object);
+        var result = await service.UploadFirebaseThumbnailAsync((ClaimsIdentity)Principal(user, "thumbnail-conflict").Identity!,
+            image, "image/png", Ct);
+
+        Assert.IsAssignableFrom<DbUpdateConcurrencyException>(result.Error);
+        Assert.Equal(previous, (await Session(store).UserAsync(user.UserId, Ct))!.ThumbnailUrl);
+        storage.Verify(s => s.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static UserService ProfileService(UserDataSession db, IThumbnailStorageService storage)
+    {
+        var documents = new DocumentStatusService(db, new CosmosIdentityRepository(db));
+        var authorization = new LocalDocumentAuthorization(documents, new HttpContextAccessor(), new ConfigurationBuilder().Build());
+        return new(NullLogger<UserService>.Instance, new UserRepository(db), new UserMapper(), storage, db, authorization);
+    }
+
     /// <summary>片方向、相互登録、停止、解除とコード再発行の公開条件を確認する。</summary>
     [Fact]
     public async Task FriendLookupRequiresBothDirectionsAndBothActiveUsers()
@@ -364,6 +443,7 @@ public sealed class CosmosFeatureTests(CosmosEmulatorFixture fixture) : IClassFi
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
+        /// <inheritdoc />
         public override DateTimeOffset GetUtcNow() => now;
     }
 }
